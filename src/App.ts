@@ -1,0 +1,248 @@
+import * as THREE from 'three';
+import { GhibliAvatar } from './avatar/GhibliAvatar';
+import { HouseBuilder } from './world/HouseBuilder';
+import { Bike } from './world/Bike';
+import { Cat } from './world/Cat';
+import type { Him } from './world/Cat';
+import { Environment } from './world/Environment';
+import { InteractionSystem } from './world/InteractionSystem';
+import type { Interactable } from './world/furniture';
+import { Pathfinder } from './world/Pathfinder';
+import { ARRIVE, CAMERA_AZIMUTH, GATE, KEY_LIGHT, OUTSIDE_NAME, ROOMS, roomAt } from './world/layout';
+import type { RoomId } from './world/layout';
+import { RING_FRAG, RING_VERT } from './world/shaders';
+import { CameraRig } from './systems/CameraRig';
+import { InputController } from './systems/InputController';
+import type { SoundManager } from './systems/SoundManager';
+import type { Achievements } from './systems/Achievements';
+import { store } from './systems/Storage';
+import { links } from './data/portfolioData';
+import type { LinkId } from './data/portfolioData';
+import type { GameId, HudController, ModalName } from './ui/HudController';
+import { icon } from './ui/icons';
+
+export type Mode = 'day' | 'night';
+/** The three ways to see the portfolio: the open dollhouse, over his shoulder with the roof on, and the plain page. */
+export type ViewName = 'house' | 'tpp' | 'classic';
+type View3D = Exclude<ViewName, 'classic'>;
+type Pause = 'hidden' | 'modal' | 'classic' | 'lost';
+interface Shared { hud: HudController; sound: SoundManager; feats: Achievements; mode: Mode; mobile: boolean; /** the visitor pressed V */ toggleView(): void }
+
+/** Low on phones, small windows, weak machines and software renderers. */
+export function autoQuality(mobile: boolean, gl?: WebGL2RenderingContext | WebGLRenderingContext): boolean {
+  const nav = navigator as Navigator & { deviceMemory?: number }; if (mobile || innerWidth < 800 || (nav.deviceMemory ?? 8) < 4 || (nav.hardwareConcurrency ?? 8) < 4) return false;
+  const info = gl?.getExtension('WEBGL_debug_renderer_info'), name = info ? String(gl!.getParameter(info.UNMASKED_RENDERER_WEBGL)) : ''; return !/swiftshader|llvmpipe|software|basic render/i.test(name);
+}
+
+/** The 3D house: owns the renderer, the loop and the rules for what happens when he walks, sits, opens and plays. */
+export class App {
+  readonly rig = new CameraRig(); avatar!: GhibliAvatar; house!: HouseBuilder; bike!: Bike; cat!: Cat; high = true; frames = 0;
+  private readonly renderer: THREE.WebGLRenderer; private readonly scene = new THREE.Scene(); private env!: Environment; private talk!: InteractionSystem; private path!: Pathfinder; /** routes for the motorbike: round the house if possible, else through its doors */ private lanes!: Pathfinder[]; private input!: InputController; private readonly ring: THREE.Mesh; private readonly ringU: { uLife: { value: number }; uCol: { value: THREE.Vector3 } };
+  private raf = 0; private last = 0; private time = 0; private readonly paused = new Set<Pause>(); private stopTimer = 0; private w = 1; private h = 1; private dpr = 1; private room: RoomId = 'living'; private readonly lamp = new THREE.Vector3(); private seatId = ''; private leaving = ''; private pendingShot = false; private autoDoors: boolean; private readonly autoOpened = new Set<string>(); private slow = 0; private fpsT = 0; private fpsN = 0; private grace = 4; /** Drawing size on phones, lowered a step at a time when they cannot keep up. */ private res = 1; private readonly reins = { gas: 0, turn: 0, to: null as [number, number] | null, fast: false, brake: false }; private readonly aim: [number, number] = [0, 0]; private readonly him: Him = { x: 0, z: 0, yaw: 0, v: 0, seat: '', riding: false, bike: { x: 0, z: 0, yaw: 0, v: 0 } }; private rested = 0; private met = false; private readonly doorsSeen: Set<string>; private readonly off: (() => void)[] = []; private ringOn = false;
+  /** Third-person view, and the change of view in progress. */ third = false; private swap: { to: View3D; t: number; dark: boolean } | null = null; private readonly keyDir = new THREE.Vector3(...KEY_LIGHT); private readonly calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  constructor(private readonly root: HTMLElement, private readonly S: Shared) {
+    const saved = store.get<boolean | null>('high', null), canvas = document.createElement('canvas'); canvas.className = 'stage'; canvas.setAttribute('aria-label', 'A 3D dollhouse you can walk around'); canvas.setAttribute('role', 'img'); root.prepend(canvas);
+    this.high = saved ?? autoQuality(S.mobile); this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', stencil: false }); if (saved === null) this.high = autoQuality(S.mobile, this.renderer.getContext());
+    this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace;   // the shaders already write finished screen colours; this also lets shadow and main passes share programs
+    this.renderer.autoClear = false; this.renderer.setClearColor(0x000000); this.renderer.info.autoReset = false; this.autoDoors = store.get('autoDoors', S.mobile); this.doorsSeen = new Set(store.get<string[]>('doors', []));
+    this.ringU = { uLife: { value: 0 }, uCol: { value: new THREE.Vector3(1, .86, .45) } }; this.ring = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 1.05).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ uniforms: this.ringU, vertexShader: RING_VERT, fragmentShader: RING_FRAG, transparent: true, depthWrite: false })); this.ring.renderOrder = 3; this.ring.visible = false; this.scene.add(this.ring);
+  }
+
+  /** Builds everything in slices, reporting progress, so the loading bar keeps moving. */
+  async load(progress: (f: number) => void): Promise<void> {
+    const breathe = () => new Promise<void>(r => setTimeout(r, 0)); performance.mark('start'); progress(.14); await breathe();
+    this.house = new HouseBuilder(this.renderer, this.high); await breathe();
+    this.avatar = await GhibliAvatar.create(f => progress(.14 + f * .30)); this.renderer.compile(this.avatar.root, this.rig.camera); performance.mark('avatar'); await breathe();   // shaders compile in the background from here on
+    this.house.build(); this.bike = new Bike(this.house); this.cat = new Cat(this.house); performance.mark('house'); progress(.62); await breathe(); this.env = new Environment(this.house.uniforms, this.house.collisions); performance.mark('garden'); progress(.70); await breathe();
+    const { house, avatar: a } = this; this.scene.add(house.group, this.env.group, a.root); let n = 0; await Promise.race([house.load(() => progress(.70 + ++n * .09)), new Promise(r => setTimeout(r, 6000))]);   // slow pictures must not hold up the house
+    performance.mark('pictures'); { const doors = house.doors.map(d => 'door-' + d.def.id), room = (x: number, z: number) => roomAt(x, z) !== 'outside' || house.doors.some(d => Math.hypot(house.doorX(d) - x, house.doorZ(d) - z) < 1.4) ? .42 : .62; this.path = new Pathfinder(house.collisions, new Set([...doors, 'gate'])); this.lanes = [new Pathfinder(house.collisions, new Set(['gate', 'bike']), room), new Pathfinder(house.collisions, new Set([...doors, 'gate', 'bike']), room)]; } a.resolve = p => house.collisions.resolve(p); a.onStep = run => this.S.sound.step(run, this.room === 'outside'); a.ground = (x, z, y) => house.collisions.ground(x, z, y); a.headroom = (x, z) => house.headroom(x, z); a.onHop = hit => { if (hit) this.S.sound.land(hit, this.room === 'outside'); else this.S.sound.jump(); }; this.bike.onParked = () => { this.path.rebuild(); this.cat.moved(); }; this.bike.onBump = k => { this.S.sound.bump(k); if (this.S.mobile) navigator.vibrate?.(20 + 40 * k); }; a.setKeyLight(new THREE.Vector3(...KEY_LIGHT), this.rig.azimuth);
+    this.cat.onSay = (what, x, z) => { const p = a.position, d = Math.hypot(x - p.x, z - p.z), v = Math.max(0, 1 - d / 9) * (roomAt(x, z) === this.room ? 1 : .45); if (v > .03) this.S.sound.cat(what, v); }; this.cat.onChange = () => this.S.hud.setCat(this.cat.following);
+    this.talk = new InteractionSystem(house, this.S.hud.world, i => this.label(i), () => this.interact(), i => i.kind === 'cat' ? 'Pet the cat' : '', () => this.second()); this.setMode(this.S.mode, true); this.S.feats.count && ['welcome', 'couch', 'channel', 'sesame', 'code', 'arcade'].forEach((id, i) => house.setAchievement(i, this.S.feats.has(id as never)));
+    const s = ROOMS.living; a.place(s.spawn[0], s.spawn[1], s.yaw); this.resize(); this.applyQuality(); this.rig.snap(a.position, 'living'); a.update(.016, this.view()); house.update(.016, 0, 'living');
+    try { await this.renderer.compileAsync(this.scene, this.rig.camera); } catch { /* compiled on first draw instead */ } performance.mark('shaders'); progress(.97); await breathe(); this.render(); this.wire(); performance.mark('ready'); progress(1);
+  }
+  start(): void { if (!this.third) this.rig.playIntro(this.avatar.position, 'living'); this.setPaused('hidden', document.hidden); this.run(); }
+
+  private wire(): void {
+    const S = this.S, el = this.renderer.domElement, listen = (t: EventTarget, type: string, fn: (e: Event) => void) => { t.addEventListener(type, fn); this.off.push(() => t.removeEventListener(type, fn)); };
+    this.input = new InputController(el, {
+      gesture: () => S.sound.unlock(), tap: (x, y) => this.tap(x, y), leave: () => { this.talk.hover = null; this.avatar.setPointer(null); this.rig.setPointer(0, 0); },
+      hover: (x, y) => { this.avatar.setPointer(this.third ? null : { x, y }); if (!this.third) this.rig.setPointer(x / this.w * 2 - 1, y / this.h * 2 - 1); const p = this.rig.introPlaying ? null : this.talk.pick(x, y, this.w, this.h, this.rig.camera).item; if (p !== this.talk.hover) { this.talk.hover = p; el.style.cursor = p ? 'pointer' : ''; if (p) S.sound.hover(); } },
+      action: a => { if (a === 'interact') this.interact(); else if (a === 'jump') this.jump(); else if (a === 'second') this.second(); else if (a === 'call') this.callCat(); else if (a === 'laugh') this.avatar.laugh(); else if (a === 'view') S.toggleView(); else if (this.avatar.busySitting || this.bike.ridden) this.stand(); }, zoom: f => this.rig.zoomBy(f), orbit: d => this.rig.orbitBy(d),
+      look: (dx, dy) => { if (!this.swap) this.rig.follow.look(dx, dy); }, touched: () => S.hud.setTouch(), press: () => { if (this.bike.ridden) return; if (this.talk.near || this.avatar.seated) this.interact(); else { const p = this.talk.pick(this.w / 2, this.h / 2, this.w, this.h, this.rig.camera); if (p.item) this.goUse(p.item); } }, lock: on => { this.talk.hover = null; S.hud.setLocked(on); },
+    });
+    this.input.attachStick(S.hud.zone, S.hud.stick); this.input.attachPad(S.hud.pad); const ro = new ResizeObserver(() => this.resize()); ro.observe(this.root); this.off.push(() => ro.disconnect());
+    listen(document, 'visibilitychange', () => { this.setPaused('hidden', document.hidden); S.sound.suspend(document.hidden); }); listen(el, 'webglcontextlost', e => { e.preventDefault(); this.setPaused('lost', true); }); listen(el, 'webglcontextrestored', () => location.reload());
+  }
+
+  /* ================= looks ================= */
+  setMode(mode: Mode, instant = false): void { this.S.mode = mode; this.house.setLightingMode(mode, instant); this.avatar.setLightingMode(mode, instant); this.kick(); }
+  toggleQuality(): void { this.high = !this.high; store.set('high', this.high); this.applyQuality(); this.S.hud.toast(this.high ? 'High quality' : 'Low quality', icon.gauge); }
+  setAutoDoors(on: boolean): void { this.autoDoors = on; store.set('autoDoors', on); }
+  private applyQuality(): void { this.house.setShadowSize(this.high ? 2048 : 1024); this.avatar.setShadowSize(this.high ? 1024 : 0); this.env.setQuality(this.high); this.S.hud.setQuality(this.high); this.resize(); this.grace = 3; this.kick(); }
+  private resize(): void {
+    const w = this.root.clientWidth || innerWidth, h = this.root.clientHeight || innerHeight, mobile = this.S.mobile; this.w = w; this.h = h; this.dpr = Math.min(devicePixelRatio || 1, this.high ? 2 : mobile ? 1.5 : 1) * (mobile ? this.res : 1);
+    this.renderer.setPixelRatio(this.dpr); this.renderer.setSize(w, h, false); this.rig.resize(w, h); this.house.resize(w, h, this.dpr, this.rig.camera.fov); this.env.resize(w, h, this.dpr); this.kick();
+  }
+  private readonly viewState = { camera: this.rig.camera, azimuth: 0, elevation: 0, width: 1, height: 1, dpr: 1 };
+  private view(): typeof this.viewState { const v = this.viewState; v.azimuth = this.rig.azimuth; v.elevation = this.rig.elevation; v.width = this.w; v.height = this.h; v.dpr = this.dpr; return v; }
+
+  /* ================= the two 3D views ================= */
+  /** Lowers the roof onto the house and steps in behind him, or steps out and lifts it off again. */
+  setView(v: View3D, instant = false): void {
+    const on = v === 'tpp', { house, S } = this; if (this.swap ? this.swap.to === v : this.third === on) return; S.hud.setView(v); this.endRing(); this.avatar.cancelPath(); this.input?.letGo(); this.rig.skipIntro(); this.grace = Math.max(this.grace, 4);
+    if (!on && !this.third) { this.swap = null; this.dim(false); house.setRoof(false); S.sound.roof(false); return; }   // changed his mind while the roof was still coming down
+    if (instant || this.calm || !this.running) { this.swap = null; this.dim(false); house.setRoof(on, true); this.cut(on); return; }
+    if (on) { house.setRoof(true); if (!this.third) S.sound.roof(true); } else this.dim(true); this.swap = { to: v, t: 0, dark: !on };
+  }
+  private dim(on: boolean): void { this.root.querySelector('.fade')!.classList.toggle('on', on); }
+  private changeView(dt: number): void {
+    const s = this.swap; if (!s) return; s.t += dt; if (!s.dark) { if (this.house.roofClosed < 1) { s.t = 0; return; } if (s.t < .16) return; s.dark = true; s.t = 0; this.dim(true); return; } if (s.t < .2) return;
+    this.swap = null; this.cut(s.to === 'tpp'); this.dim(false); if (s.to === 'house') { this.house.setRoof(false); this.S.sound.roof(false); }
+  }
+  private cut(on: boolean): void {
+    const { rig, avatar: a, talk } = this, f = rig.follow; this.third = rig.third = on; talk.close = on; talk.hover = null; if (this.input) this.input.lookMode = on; this.env.setDome(on); this.house.setZones(on); if (!on) this.env.setOutdoors(true); this.rig.setPointer(0, 0); a.setPointer(null); a.root.visible = true;
+    if (on) { f.blocks = this.house.blocks; f.snap(a.position); if (this.seatId) f.behind(this.house.seats[this.seatId].yaw, true); else if (this.bike.ridden) f.behind(this.bike.yaw, true); else { f.yaw = CAMERA_AZIMUTH; f.pitch = .10; } } else a.setKeyLight(this.keyDir, CAMERA_AZIMUTH);
+    this.resize(); if (on) this.chase(0); else { const shot = this.seatId ? this.house.seats[this.seatId].zoom ?? null : null; rig.snap(a.position, this.room); rig.focus(shot); } this.kick();
+  }
+  private chase(dt: number): void { const a = this.avatar, f = this.rig.follow, b = this.bike, on = b.ridden; f.ride = b.rider.k; f.rush = b.rush; this.rig.chase(dt, a.position, a.facing, on ? Math.max(0, b.v) : a.state.v * a.scale, a.state.run > .5, a.state.sit, this.input?.locked ?? false); a.root.visible = !f.tooClose; this.env.setOutdoors(this.house.cull(this.rig.camera)); a.setKeyLight(this.keyDir, f.yaw); }
+
+  /* ================= the loop ================= */
+  /** Any reason in the set stops the loop. Windows let the camera settle for a moment first. */
+  setPaused(why: Pause, on: boolean): void { if (on) this.paused.add(why); else this.paused.delete(why); clearTimeout(this.stopTimer); if (this.input) { this.input.enabled = !this.paused.size; if (on) { this.input.release(); this.input.letGo(); this.S.sound.motorOff(); } } if (!this.paused.size) this.run(); else if (why === 'modal' && on) this.stopTimer = window.setTimeout(() => this.stop(), 750); else if (!this.paused.has('modal') || why !== 'modal') this.stop(); }
+  get running(): boolean { return this.raf !== 0; }
+  get stats(): { calls: number; triangles: number; textures: number; geometries: number; programs: number } { const i = this.renderer.info; return { calls: i.render.calls, triangles: i.render.triangles, textures: i.memory.textures, geometries: i.memory.geometries, programs: i.programs?.length ?? 0 }; }
+  private run(): void { if (this.raf) return; this.last = performance.now(); this.grace = Math.max(this.grace, 1.5); const tick = (now: number) => { this.raf = requestAnimationFrame(tick); const raw = (now - this.last) / 1000; this.last = now; this.watch(raw); this.frame(Math.min(.05, Math.max(0, raw))); }; this.raf = requestAnimationFrame(tick); }
+  private stop(): void { cancelAnimationFrame(this.raf); this.raf = 0; }
+  /** Redraw once if the loop is asleep behind a window. */
+  private kick(): void { if (!this.raf && this.talk && !this.paused.has('hidden') && !this.paused.has('lost')) this.render(); }
+  /** Steps down to Low when the frame rate stays poor and the visitor has not chosen a quality themselves. */
+  private watch(raw: number): void { if (this.grace > 0) { this.grace -= raw; return; } this.fpsT += raw; this.fpsN++; if (this.fpsT < 2) return; const fps = this.fpsN / this.fpsT; this.fpsT = this.fpsN = 0; if (this.S.mobile && fps < 44 && this.res > .62) { this.res = Math.max(.6, this.res * .86); this.resize(); this.grace = 1.2; return; } this.slow = fps < 33 ? this.slow + 1 : 0; if (this.slow >= 2 && this.high && store.get('high', null) === null) { this.high = false; this.slow = 0; this.applyQuality(); this.S.hud.toast('Switched to Low quality for smoother motion', icon.gauge); } }
+
+  private frame(dt: number): void {
+    const { avatar: a, house, rig, input, S } = this; this.time += dt; this.frames++;
+    if (this.bike.ridden) this.riding(dt); else { this.bike.update(dt, this.reins); const l = Math.hypot(input.x, input.y); if (l > 0 && !this.swap) { rig.skipIntro(); const s = Math.sin(rig.azimuth), c = Math.cos(rig.azimuth); a.setMoveInput(input.x * c - input.y * s, -input.x * s - input.y * c, input.run); this.endRing(); } else a.setMoveInput(0, 0, false); }
+    this.doorKeeper(); house.sampleLamp(a.position.x, a.position.z, this.lamp); a.setLamp(this.lamp.x, this.lamp.y, this.lamp.z); a.update(dt, this.view()); this.seats(); this.company(dt);
+    const active = !this.paused.size && !rig.introPlaying && !a.busySitting && !this.swap && !this.bike.ridden; this.talk.update(a.position, a.facing, rig.camera, this.w, this.h, active, this.rested); if (this.talk.room !== this.room) { this.room = this.talk.room; } S.hud.setRoom(this.room, this.room === 'outside' ? OUTSIDE_NAME : ROOMS[this.room].name); this.actions();
+    house.update(dt, this.time, this.room); this.changeView(dt); if (this.third) this.chase(dt); else rig.update(dt, a.position, this.room); this.bike.light(house.night, house.sees(this.bike.x, this.bike.z)); this.cat.light(); this.env.update(rig.camera); if (a.walked > 12) S.feats.unlock('welcome'); if (a.walked > 4) S.hud.fadeHint();
+    { const u = this.ringU.uLife; if (this.ringOn && !a.walking && !a.busySitting && !this.bike.travelling) this.ringOn = false; u.value += ((this.ringOn ? .82 + .18 * Math.sin(this.time * 7) : 0) - u.value) * (1 - Math.exp(-(this.ringOn ? 14 : 9) * dt)); this.ring.visible = u.value > .02; }
+    this.render();
+  }
+  private render(): void { const r = this.renderer; r.info.reset(); this.house.renderShadow(r); this.avatar.renderShadow(r, this.scene); r.setRenderTarget(null); r.clear(); r.render(this.scene, this.rig.camera); }
+  private endRing(): void { this.ringOn = false; }
+
+  /* ================= the motorbike ================= */
+  /** One frame in the saddle. The keys handle it like a bike in both views: gas, brake, left, right. The thumbstick does the same behind him, and from above it points where to go. */
+  private riding(dt: number): void {
+    const { input, bike, avatar: a, rig, reins: r, S } = this, l = Math.hypot(input.x, input.y); r.gas = r.turn = 0; r.to = null; r.fast = input.run; r.brake = input.hold; a.setMoveInput(0, 0, false);
+    if (l > 0 && !this.swap) { rig.skipIntro(); this.endRing(); if (this.third || !input.pointing) { const k = input.pointing ? 1 : 1 / Math.max(Math.abs(input.x), Math.abs(input.y)); r.gas = input.y * k; r.turn = -input.x * k; if (input.pointing && l > .3 && input.y > -.35) r.gas = Math.max(input.y, .30); } else { const s = Math.sin(rig.azimuth), c = Math.cos(rig.azimuth); this.aim[0] = input.x * c - input.y * s; this.aim[1] = -input.x * s - input.y * c; r.to = this.aim; } }
+    const steady = bike.steady; bike.update(dt, r); if (bike.steady && !steady) this.S.hud.setRiding(true); rig.wide = !bike.ridden ? 0 : this.room === 'outside' ? .8 + .9 * bike.rush : .25; rig.lead(bike.ridden ? bike.v * Math.sin(bike.yaw) : 0, bike.ridden ? bike.v * Math.cos(bike.yaw) : 0); if (!bike.ridden) { a.place(bike.rider.x, bike.rider.z, bike.rider.yaw); S.sound.motorOff(); S.hud.setRiding(false); this.endRing(); return; } a.setRide(bike.rider); if (bike.phase === 'dismount') S.sound.motorOff(); else S.sound.motor(bike.rpm, bike.load, bike.rush, this.third ? 1 : .72);
+  }
+  private mount(): void { const a = this.avatar; a.cancelPath(); this.endRing(); this.bike.mount(a.position, a.facing); this.path.rebuild(); this.cat.moved(); if (this.third) this.rig.follow.behind(this.bike.yaw); }
+  jump(): void { const a = this.avatar; if (this.paused.size || this.swap || this.bike.ridden) return; if (this.rig.introPlaying) { this.rig.skipIntro(); return; } if (a.busySitting) this.stand(); else a.jump(); }
+
+  /* ================= the cat ================= */
+  private company(dt: number): void {
+    const h = this.him, a = this.avatar, b = this.bike; h.x = a.position.x; h.z = a.position.z; h.yaw = a.facing; h.v = a.state.v * a.scale; h.seat = a.busySitting && !a.walking ? this.seatId : ''; h.riding = b.ridden && b.rider.k > .5; h.bike.x = b.x; h.bike.z = b.z; h.bike.yaw = b.yaw; h.bike.v = b.v; this.rested = h.v < .15 && !a.airborne ? this.rested + dt : 0; this.cat.update(dt, h);
+    if (!this.met && this.talk.near?.kind === 'cat' && this.rested > .4) { this.met = true; if (!this.cat.following) this.S.hud.toast(this.S.mobile || this.input.touch ? 'You can ask the cat to follow you' : 'Press E and the cat follows you, C calls it from anywhere', icon.paw); }
+  }
+  /** Comes along from now on, or stays behind. Works from anywhere in the house and the garden. */
+  callCat(): void { if (this.paused.size || this.swap || this.rig.introPlaying) return; const on = !this.cat.following; if (on) this.S.sound.whistle(); this.cat.setFollowing(on); this.S.hud.toast(on ? 'The cat is following you' : 'The cat goes its own way', icon.paw); }
+  /** The second thing to do with whatever is near. */
+  second(): void { if (this.paused.size || this.avatar.busySitting || this.bike.ridden) return; const c = this.cat, p = this.avatar.position; if (this.talk.near?.kind === 'cat' || (!c.aboard && Math.hypot(c.x - p.x, c.z - p.z) < 1.7 && roomAt(c.x, c.z) === this.room)) this.petCat(); }
+  private petCat(): void {
+    const a = this.avatar, c = this.cat; a.cancelPath(); this.endRing(); a.face(c.x, c.z); a.stroke(2.9); c.stroke(); const seen = () => { if (!this.running || c.aboard) return; const f = c.rig.face; this.talk.hearts([f.x, f.y + .12, f.z], this.rig.camera, this.w, this.h, icon.heart); }; setTimeout(seen, 700); setTimeout(seen, 1700);
+  }
+  private feedCat(): void { const c = this.cat, full = !c.hungry, [x, , z] = this.house.interactables.find(i => i.kind === 'bowls')!.anchor; this.avatar.face(x, z); if (full) { this.S.sound.whistle(); c.dinner(); this.S.hud.toast('Dinner time!', icon.bowl); } else { this.avatar.stroke(1.5); this.S.sound.pour(); c.refill(); this.S.hud.toast('Fresh food and water', icon.bowl); } }
+
+  /* ================= walking and doors ================= */
+  private tap(x: number, y: number): void {
+    if (this.swap) return; if (this.rig.introPlaying) { this.rig.skipIntro(); return; } const p = this.talk.pick(x, y, this.w, this.h, this.rig.camera); if (p.item) { this.goUse(p.item); return; }
+    if (this.third && !this.input.touch) { void this.input.capture().then(ok => { if (!ok && p.floor) this.walk(p.x, p.z); }); return; } if (p.floor) this.walk(p.x, p.z);
+  }
+  private walk(x: number, z: number, then?: () => void, quiet = false): boolean {
+    const a = this.avatar, on = this.bike.ridden; if (on && !this.bike.steady) return false; let map = this.path, path: number[] | null = null; if (on) for (map of [...this.lanes, this.path]) { path = map.find(this.bike.x, this.bike.z, x, z); if (path) break; } else path = map.find(a.position.x, a.position.z, x, z); if (!path) return false; let l = 0, px = a.position.x, pz = a.position.z; for (let i = 0; i < path.length; i += 2) { l += Math.hypot(path[i] - px, path[i + 1] - pz); px = path[i]; pz = path[i + 1]; }
+    if (on) this.bike.follow(this.squareUp(path), map); else a.followPath(path, l > 6, then); this.ring.position.set(px, .045, pz); this.ringOn = true; this.ringU.uLife.value = Math.max(.3, this.ringU.uLife.value); if (!quiet) this.S.sound.click(); return true;
+  }
+  /** A bike cannot go round a door post like a person: give it a point well before each doorway and one behind it, so that it goes through straight. */
+  private squareUp(path: number[]): number[] {
+    const out: number[] = []; let px = this.bike.x, pz = this.bike.z; for (let i = 0; i < path.length; i += 2) {
+      const x = path[i], z = path[i + 1]; for (const { def: d } of this.house.doors) { const along = d.axis === 'x', p0 = (along ? pz : px) - d.at, p1 = (along ? z : x) - d.at; if (p0 * p1 > 0 || p0 === p1) continue; const t = p0 / (p0 - p1), c = along ? px + (x - px) * t : pz + (z - pz) * t; if (Math.abs(c - d.c) > .62) continue; const side = Math.sign(p0) || -Math.sign(p1), put = (o: number) => { const q = [1, .8, .6].map(k => o * k).find(k => this.house.collisions.free(along ? d.c : d.at + k, along ? d.at + k : d.c, .42)); if (q !== undefined) out.push(along ? d.c : d.at + q, along ? d.at + q : d.c); }; while (out.length && Math.hypot(out[out.length - 2] - (along ? d.c : d.at), out[out.length - 1] - (along ? d.at : d.c)) < 1.3) out.length -= 2; if (Math.abs(p0) > 1.2 || i) put(side * 2.0); put(side * -1.1); }
+      const l = out.length; if (l < 2 || i === path.length - 2 || Math.hypot(x - out[l - 2], z - out[l - 1]) > 1.2) out.push(x, z); px = x; pz = z;
+    } return out;
+  }
+  /** Clicked on something: walk over, then use it. */
+  private goUse(i: Interactable): void {
+    if (this.bike.ridden) { if (i.kind !== 'bike') this.walk(i.spot[0], i.spot[1]); return; } const a = this.avatar, p = a.position; if (a.busySitting && i.ref === this.seatId && i.kind === 'seat') { this.interact(); return; } let [x, z] = i.spot;
+    if (i.kind === 'door') { const d = this.house.doors.find(q => q.def.id === i.ref)!, s = d.def.axis === 'x' ? Math.sign(p.z - z) || 1 : Math.sign(p.x - x) || 1; if (d.def.axis === 'x') z += s * .85; else x += s * .85; }
+    if (i.kind === 'gate') { x += (Math.sign(p.x - GATE.x) || -1) * 1.0; z = Math.max(GATE.z0 + .5, Math.min(GATE.z1 - .5, p.z)); }
+    if (i.kind === 'cat') { if (Math.hypot(p.x - this.cat.x, p.z - this.cat.z) < 1.25) this.petCat(); else { this.cat.wait(); this.walk(x, z, () => this.petCat()); } return; }
+    const reach = i.kind === 'door' ? 1.25 : i.kind === 'gate' ? 1.6 : i.kind === 'seat' ? 0 : .45; if (Math.hypot(p.x - x, p.z - z) < reach && !a.busySitting) { this.use(i); return; }
+    if (!this.walk(x, z, () => this.use(i))) this.use(i);
+  }
+  /** Opens doors for a click-to-walk path (and always, when auto-open is on), and closes them behind him. */
+  private doorKeeper(): void {
+    if (this.bike.ridden) { this.rideThrough(); return; } const { avatar: a, house } = this, p = a.position, going = a.walking || (this.autoDoors && !a.busySitting && a.state.v > 1);
+    for (const d of house.doors) { const dist = Math.hypot(house.doorX(d) - p.x, house.doorZ(d) - p.z); if (!d.open && going && dist < 1.30 && (this.autoDoors || this.crossing(d.def.axis, d.def.at, d.def.c))) { house.toggleDoor(d.def.id, p.x, p.z, true); this.autoOpened.add(d.def.id); this.opened('door-' + d.def.id); this.S.sound.door(true); } else if (d.open && dist > (this.third ? 4.4 : 2.3) && this.autoOpened.has(d.def.id) && Math.hypot(house.doorX(d) - this.bike.x, house.doorZ(d) - this.bike.z) > 1.4) { house.toggleDoor(d.def.id, p.x, p.z, false); this.autoOpened.delete(d.def.id); if (dist < 6) this.S.sound.door(false); } }
+    if (!house.gate.open && going && Math.abs(p.x - GATE.x) < 1.7 && p.z > GATE.z0 - .5 && p.z < GATE.z1 + .5 && (this.autoDoors || this.crossing('z', GATE.x, (GATE.z0 + GATE.z1) / 2, 1.8))) { house.toggleGate(p.x, p.z, true); this.opened('gate'); this.S.sound.gate(); }
+  }
+  /** On the bike his hands are full: the garage door and any door straight ahead open by themselves, and stay open until he is well clear. */
+  private rideThrough(): void {
+    const { house, bike: b } = this, w = b.v < -.1 ? -1 : 1, fx = Math.sin(b.yaw) * w, fz = Math.cos(b.yaw) * w, ahead = (x: number, z: number, reach: number) => { const dx = x - b.x, dz = z - b.z, along = dx * fx + dz * fz; return along > -.2 && along < reach && Math.abs(dx * fz - dz * fx) < (reach > 3 ? 2.2 : 1.0); }; if (!b.steady) return;
+    if (!house.gate.open && ahead(GATE.x, Math.max(GATE.z0 + .5, Math.min(GATE.z1 - .5, b.z)), 3.6 + Math.abs(b.v) * .6) && Math.abs(b.v) > .2) { house.toggleGate(b.x, b.z, true); this.opened('gate'); this.S.sound.gate(); }
+    for (const d of house.doors) { const x = house.doorX(d), z = house.doorZ(d), dist = Math.hypot(x - b.x, z - b.z); if (!d.open && Math.abs(b.v) > .2 && ahead(x, z, 2.3 + Math.abs(b.v) * .2)) { house.toggleDoor(d.def.id, b.x, b.z, true); this.autoOpened.add(d.def.id); this.opened('door-' + d.def.id); this.S.sound.door(true); } else if (d.open && dist > 4.4 && this.autoOpened.has(d.def.id)) { house.toggleDoor(d.def.id, b.x, b.z, false); this.autoOpened.delete(d.def.id); if (dist < 6) this.S.sound.door(false); } }
+  }
+  /** Does the current path go through this doorway? */
+  private crossing(axis: 'x' | 'z', at: number, c: number, half = .75): boolean { const a = this.avatar, pts = a.route; let x = a.position.x, z = a.position.z; for (let i = 0; i < pts.length; i += 2) { const nx = pts[i], nz = pts[i + 1], u0 = axis === 'x' ? z : x, u1 = axis === 'x' ? nz : nx, v0 = axis === 'x' ? x : z, v1 = axis === 'x' ? nx : nz; if ((u0 - at) * (u1 - at) <= 0 && u0 !== u1) { const v = v0 + (v1 - v0) * (at - u0) / (u1 - u0); if (Math.abs(v - c) < half) return true; } x = nx; z = nz; } return false; }
+  private opened(id: string): void { this.doorsSeen.add(id); store.set('doors', [...this.doorsSeen]); if (this.doorsSeen.has('gate') && this.doorsSeen.size >= 3) this.S.feats.unlock('sesame'); }
+
+  teleport(room: Exclude<RoomId, 'outside'>): void {
+    if (this.swap) return;
+    const S = this.S, r = ROOMS[room], fade = this.root.querySelector<HTMLElement>('.fade')!; S.sound.unlock(); S.sound.whoosh(); fade.classList.add('on'); this.endRing();
+    setTimeout(() => { if (this.seatId) this.freeChair(true); if (this.bike.ridden) { this.bike.drop(); S.sound.motorOff(); S.hud.setRiding(false); this.rig.wide = 0; this.rig.lead(0, 0); } const [ax, az, face] = ARRIVE[room]; if (this.third) this.avatar.place(ax, az, face); else this.avatar.place(r.spawn[0], r.spawn[1], r.yaw); if (this.cat.following) this.cat.bring(this.avatar.position.x, this.avatar.position.z, this.avatar.facing); this.room = room; this.rig.skipIntro(); this.rig.focus(null); if (this.third) { this.rig.follow.snap(this.avatar.position); this.rig.follow.behind(face, true); this.chase(0); } else this.rig.snap(this.avatar.position, room); fade.classList.remove('on'); }, 190);
+  }
+
+  /* ================= using things ================= */
+  private label(i: Interactable): string {
+    if (i.kind === 'door') { const d = this.house.doors.find(q => q.def.id === i.ref)!; return d.open ? 'Close door' : `Open ${d.def.label}`; } if (i.kind === 'gate') return this.house.gate.open ? 'Lower garage door' : 'Raise garage door'; if (i.kind === 'lamp') return this.house.lampOn ? 'Turn lamp off' : 'Turn lamp on'; if (i.kind === 'cat') return this.talk?.near !== i ? 'Pet the cat' : this.cat.following ? 'Tell the cat to stay' : 'Ask the cat to follow you'; if (i.kind === 'bowls') return this.cat.hungry ? 'Fill the bowls' : 'Call the cat to eat'; return i.label;
+  }
+  interact(): void { const a = this.avatar; if (this.paused.size) return; if (this.rig.introPlaying) { this.rig.skipIntro(); return; } if (this.bike.ridden) { this.stand(); return; } if (a.busySitting) { if (a.seated) this.useSeat(); return; } if (this.talk.near) this.use(this.talk.near); }
+  private use(i: Interactable): void {
+    const { S, house, avatar: a } = this, hud = S.hud, p = a.position; a.cancelPath(); this.endRing(); if (i.kind !== 'seat') a.interactPulse();
+    switch (i.kind) {
+      case 'door': { const d = house.toggleDoor(i.ref!, p.x, p.z)!; this.autoOpened.delete(i.ref!); S.sound.door(d.open); if (d.open) this.opened(i.id); break; }
+      case 'gate': { const was = house.gate.open; if (house.toggleGate(p.x, p.z) !== was) S.sound.gate(); if (house.gate.open) this.opened('gate'); break; }
+      case 'seat': this.sit(i.ref!); break; case 'tv': this.watchTv(); break; case 'lamp': house.toggleLamp(); S.sound.lamp(); break; case 'cat': a.face(this.cat.x, this.cat.z); this.cat.setFollowing(!this.cat.following); S.hud.toast(this.cat.following ? 'The cat is following you' : 'The cat goes its own way', icon.paw); break; case 'bowls': this.feedCat(); break; case 'bike': this.mount(); break;
+      case 'project': S.feats.unlock('code'); hud.openProjects(i.ref === '1' ? 'transformer' : 'rag'); break; case 'lab': S.feats.unlock('code'); hud.openProjects('lab'); break;
+      case 'about': hud.openAbout(i.ref ?? 'about'); break; case 'skills': case 'milestones': hud.openAbout(i.kind); break; case 'trophies': hud.openAchievements(); break; case 'contact': hud.openContact(); break; case 'arcade': void hud.openArcade(i.ref as GameId); break;
+      case 'link': { const l = links[i.ref as LinkId], act = (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation; if (act && !act.isActive) { hud.openContact(); break; } S.sound.click(); const e = document.createElement('a'); e.href = l.url; if (i.ref !== 'email') { e.target = '_blank'; e.rel = 'noopener'; } e.click(); break; }
+    }
+  }
+  private watchTv(): void { this.rig.focus('tvnear'); this.S.feats.unlock('channel'); this.pendingShot = true; this.S.hud.openTv(this.house.tv.index); }
+
+  private sit(id: string): void {
+    const s = this.house.seats[id], a = this.avatar, go = () => { this.seatId = id; this.leaving = ''; this.endRing(); if (s.chair) this.house.collisions.setEnabled(s.chair, false); a.sit(s, () => { this.S.sound.sit(); if (id === 'sofa') this.S.feats.unlock('couch'); }); if (s.zoom) this.rig.focus(s.zoom); if (this.third) this.rig.follow.behind(s.yaw, false, .18); };
+    if (s.entry && Math.hypot(a.position.x - s.entry[0], a.position.z - s.entry[1]) > .3) { if (!this.walk(s.entry[0], s.entry[1], go, true)) go(); } else go();
+  }
+  stand(): void { if (this.bike.ridden) { this.bike.dismount(); return; } if (!this.avatar.busySitting) return; this.avatar.standUp(); this.rig.focus(null); }
+  private useSeat(): void { if (this.seatId === 'sofa') this.watchTv(); else if (this.seatId === 'desk') { this.S.feats.unlock('code'); this.S.hud.openProjects(); } else if (this.seatId === 'gamer') void this.S.hud.openArcade('breaker'); else this.stand(); }
+  /** Keeps the chair out of his way until he has stepped clear of it. */
+  private seats(): void {
+    const a = this.avatar; if (this.seatId && !a.busySitting) { this.leaving = this.seatId; this.seatId = ''; this.rig.focus(null); } if (this.seatId && a.state.sitT > 0 && !a.seated && (this.input.x || this.input.y)) this.rig.focus(null);
+    if (this.leaving) { const s = this.house.seats[this.leaving]; if (Math.hypot(a.position.x - s.x, a.position.z - s.z) > .66) this.freeChair(false); }
+  }
+  private freeChair(now: boolean): void { for (const id of [this.leaving, now ? this.seatId : '']) { const c = id && this.house.seats[id].chair; if (c) this.house.collisions.setEnabled(c, true); } this.leaving = ''; if (now) this.seatId = ''; }
+  private actions(): void {
+    const { hud, mobile } = this.S, a = this.avatar, touch = mobile || this.input.touch; if (a.seated && !this.paused.size) { const use = { sofa: 'Watch TV', desk: 'Explore projects', gamer: 'Play Neural Breaker' }[this.seatId]; hud.setActions([...(use ? [{ id: 'interact' as const, label: use, key: touch ? undefined : 'E' }] : []), { id: 'stand', label: 'Stand up', key: touch ? undefined : 'Esc' }]); }
+    else if (this.bike.steady && !this.paused.size) hud.setActions([{ id: 'stand', label: 'Get off', key: touch ? undefined : 'E' }]);
+    else if (touch && this.talk.near && !a.busySitting && !this.paused.size) hud.setActions([{ id: 'interact', label: this.label(this.talk.near) }, ...(this.talk.near.kind === 'cat' ? [{ id: 'second' as const, label: 'Pet the cat' }] : [])]); else hud.setActions([]);
+  }
+
+  /** A window opened over the house, or closed again. */
+  onModal(name: ModalName | null): void { this.setPaused('modal', !!name); if (!name && this.pendingShot) { this.pendingShot = false; this.rig.focus(this.seatId ? this.house.seats[this.seatId].zoom ?? null : null); } }
+  celebrate(index: number): void { this.house?.setAchievement(index, true, true); this.kick(); }
+  resetTrophies(): void { for (let i = 0; i < 6; i++) this.house.setAchievement(i, false); this.doorsSeen.clear(); store.remove('doors'); this.avatar.walked = 0; }
+
+  dispose(): void { this.stop(); clearTimeout(this.stopTimer); this.off.forEach(f => f()); this.input?.dispose(); this.talk?.dispose(); this.env?.dispose(); this.cat?.dispose(); this.bike?.dispose(); this.S.sound.motorOff(); this.house?.dispose(); this.avatar?.dispose(); this.ring.geometry.dispose(); (this.ring.material as THREE.Material).dispose(); this.renderer.dispose(); this.renderer.domElement.remove(); }
+}

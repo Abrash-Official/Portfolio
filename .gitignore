@@ -1,0 +1,31 @@
+# Dependencies
+node_modules/
+
+# Build output (Netlify builds this itself)
+dist/
+.netlify/
+.vite/
+*.tsbuildinfo
+
+# Original source folder: its images are already in public/assets/img,
+# and the resume PDF contains a phone number
+/assets/
+
+# Secrets and local settings
+.env
+.env.*
+!.env.example
+*.local
+
+# Logs
+*.log
+npm-debug.log*
+
+# Editors and operating systems
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.claude/settings.local.json
+.DS_Store
+Thumbs.db
+desktop.ini

@@ -1,0 +1,25 @@
+{
+  "name": "abrash-house-portfolio",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Interactive 3D house portfolio of Abrash Arshad",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "check": "node scripts/check-assets.mjs",
+    "build": "tsc --noEmit && node scripts/check-assets.mjs && vite build",
+    "bake:hand": "node scripts/bake-hand.mjs",
+    "preview": "vite preview"
+  },
+  "engines": { "node": ">=20.19" },
+  "dependencies": {
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "@fontsource-variable/nunito": "^5.2.5",
+    "@types/three": "0.180.0",
+    "typescript": "^5.9.3",
+    "vite": "^7.1.0"
+  }
+}

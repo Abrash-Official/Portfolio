@@ -1,129 +1,110 @@
-<h1 align="center">Abrash Arshad's Portfolio</h1>
+# Abrash Arshad: 3D House Portfolio
 
-<p align="center">
-  <b>AI Engineer / Fast Learner — portfolio site with full-page scrolling and project case studies.</b><br>
-  <a href="https://abrash.dev/">Live Portfolio</a>
-</p>
+An interactive, hand-painted 3D house built with Vite, TypeScript and Three.js. No 3D model files, no physics engine: every wall, cushion, roof tile and trophy is generated in code.
 
----
+## Three views
 
-## About
+| View | What it is | Direct link |
+|---|---|---|
+| 3D | The open dollhouse, seen from above | `/` |
+| TPP | Third-person view: the camera follows the character, with ceilings and a roof on the house | `/#tpp` |
+| 2D | A plain page with the same content. It does not download the 3D code | `/#classic` |
 
-Personal portfolio for **Abrash Arshad**, built as a single-page experience with animated section transitions, a projects hub, and detailed case-study pages for featured work in AI/ML and full-stack development.
+Switch with the buttons at the top, or press V to go between 3D and TPP.
 
-- **Live site:** [abrash.dev](https://abrash.dev/)
-- **Stack:** HTML5, CSS3, JavaScript (static, no build step)
-
----
-
-## Features
-
-- **Hero** — Full-screen intro with parallax moon/clouds and letter animations
-- **Projects (01)** — Home section linking to a scrollable projects hub
-- **About Me (02)** — Bio, passion areas, and animated skill bars
-- **Contact (03)** — Email and social links
-- **Projects hub** — Overview plus two featured projects with detail pages
-- **Project case studies** — RAG Chatbot and Transformer Learning Hub with live demo and GitHub links
-- **SPA-style routing** — Client-side navigation between home, projects, and detail views
-- **Responsive layout** — Desktop and mobile layouts with side section navigation on home
-
----
-
-## Featured Projects
-
-| Project | Live Demo | Repository |
-|--------|-----------|------------|
-| RAG Chatbot | [rag-bot-learning.netlify.app](https://rag-bot-learning.netlify.app/) | [Rag_Chatbot](https://github.com/Abrash-Official/Rag_Chatbot) |
-| Transformer Learning Hub | [learn-transformers.netlify.app](https://learn-transformers.netlify.app/) | [Learn_Transformers](https://github.com/drwasimahmadkhan/Learn_Transformers) |
-
----
-
-## Tech Stack
-
-**Site**
-- HTML5, CSS3, JavaScript
-- [fullPage.js](https://github.com/alvarotrigo/fullPage.js) — section scrolling
-- [Barba.js](https://barba.js.org/) — page transitions
-- [anime.js](https://animejs.com/) — motion and transitions
-- [Parallax.js](https://matthew.wagerfield.com/parallax/) — hero parallax
-
-**Projects (highlights)**
-- Python, FastAPI, LangChain, ChromaDB, Groq
-- HTML, CSS, JavaScript
-
----
-
-## Getting Started
-
-1. **Clone the repository**
-
-```bash
-git clone <your-repo-url>
-cd next_portfolio
-```
-
-2. **Serve locally** (recommended — routing works best over HTTP, not `file://`)
-
-```bash
-npx serve .
-```
-
-3. Open the URL shown in the terminal (e.g. `http://localhost:3000`).
-
-No install or build step is required.
-
----
-
-## Site Structure
+## Run it
 
 ```
-next_portfolio/
-├── index.html              # Home + inline detail page templates
-├── sitemap.xml
-├── README.md
-└── assets/
-    ├── css/                # Styles (common, fullPage, awwwards overrides)
-    ├── js/
-    │   ├── router.js       # SPA routing (home, projects, rag, transformer, about)
-    │   └── common.min.js   # fullPage init, menu, animations
-    ├── img/                # Images, project previews, icons, skills
-    └── font/               # Futura web fonts
+npm install
+npm run dev        # http://localhost:5173
+npm run build      # type check, asset check, then dist/
+npm run preview    # serve dist/ locally
 ```
 
-### Routes
+Needs Node 20.19 or newer.
 
-| Route | Description |
-|-------|-------------|
-| `/` or `#top` | Hero |
-| `#projects` | Projects section on home |
-| `./projects` | Projects hub |
-| `./rag` | RAG Chatbot case study |
-| `./transformer` | Transformer Learning Hub case study |
-| `./about` or `#about` | About Me |
-| `#contact` | Contact section |
+## Change the content
 
----
+Everything the site says lives in [`src/data/portfolioData.ts`](src/data/portfolioData.ts): bio, links, projects, skills, milestones, TV channels, achievements. The page title, share text and JSON-LD are in [`index.html`](index.html).
 
-## About Me
+To offer a résumé, put a PDF in `public/assets/` and set `profile.resume` to its path (for example `/assets/Abrash_Resume.pdf`). It is off by default.
 
-Hi, I'm **Abrash Arshad**, a Computer Science undergraduate at the Institute for Arts and Culture, Lahore (CGPA: 3.5/4). I'm focused on machine learning, robotics, and building intelligent systems.
+Files under `/assets/*` are cached for a year. When you replace a picture, give it a new file name so visitors see it.
 
-- **Languages:** Python, C++ (basic), JavaScript
-- **Tools:** NumPy, Pandas, Matplotlib, LangChain, FastAPI
-- **Interests:** Computer vision, NLP, RAG systems, DSA
-- **LeetCode:** 130+ problems solved
+## Controls
 
----
+| | Desktop | Touch |
+|---|---|---|
+| Walk | WASD, arrow keys, or click the floor | Thumbstick, or tap the floor |
+| Run | Hold Shift (long click-walks run too) | Push the thumbstick to the edge |
+| Jump | Space | Jump button |
+| Use things | E nearby, or click them | Tap them, or the button that appears |
+| Stand up | Esc, Space, or just walk | Stand up button |
+| Laugh | L | |
+| Look around | Scroll to zoom, drag to turn. In TPP, click once to look with the mouse and press Esc to free it | Pinch to zoom, drag to turn |
+| Switch 3D / TPP | V, or the buttons at the top | The buttons at the top |
 
-## Contact
+In TPP a click on the floor does not walk: use WASD, or on touch the thumbstick.
 
-- **Email:** [abrash.official100@gmail.com](mailto:abrash.official100@gmail.com)
-- **LinkedIn:** [linkedin.com/in/abrasharshad](https://www.linkedin.com/in/abrasharshad/)
-- **LeetCode:** [leetcode.com/u/Abrash-Official](https://leetcode.com/u/Abrash-Official/)
-- **GitHub:** [github.com/Abrash-Official](https://github.com/Abrash-Official)
+He can hop onto the coffee table, the gallery bench, the stools and the tyres, and over the garden fence.
 
----
+### The motorbike
 
-<p align="center">
-  <b>Thank you for visiting my portfolio!</b>
-</p>
+It stands in the garage. Walk up to it and press E (or tap it) to get on. The garage door and any door ahead open by themselves.
+
+| | Desktop | Touch |
+|---|---|---|
+| Ride | W gas, S brake and reverse, A and D steer, the same in 3D and TPP | In TPP: stick up for gas, sideways to steer, down to reverse. In 3D: the stick points the way |
+| Ride there by itself (3D) | Click where to go | Tap where to go |
+| Faster | Hold Shift | Push the stick to the edge |
+| Brake | Space | Brake button |
+| Get off | E or Esc | Get off button |
+
+It is slow indoors and fast outside. It stays where you leave it until the page is reloaded.
+
+### The cat
+
+It lives its own life: it wanders through every room and the garden, uses the flaps in the doors, naps, washes, sits on the furniture, and eats and drinks from its two bowls by the garage door.
+
+| | Desktop | Touch |
+|---|---|---|
+| Ask it to follow you, or to stay | E next to it | The button that appears |
+| Pet it | F next to it, or click it | Pet button, or tap it |
+| Call it from anywhere, or let it go | C, or the paw button at the top | *Cat* in the menu |
+| Fill the bowls, or call it to eat when they are full | E next to the bowls | The button that appears |
+
+While it follows you it comes along through doors and room buttons, sits next to you on the sofa, and rides on the back of the motorbike.
+
+### Phones and tablets
+
+On small screens the rooms and settings are in the menu at the top right, which also has full screen where the browser allows it. *Add to Home Screen* opens the house like an app (`public/manifest.webmanifest`). If a phone cannot keep up, the picture is drawn a little less sharply.
+
+## Deploy to Netlify
+
+`netlify.toml` holds all the settings.
+
+- **From Git:** push this folder to GitHub, then in Netlify choose *Add new project*, *Import an existing project*, and pick the repository. The build command and publish folder are filled in.
+- **Drag and drop:** run `npm run build` and drop the `dist` folder on https://app.netlify.com/drop. The same caching and redirect rules ship inside it as `_headers` and `_redirects`.
+
+Then add `abrash.dev` under *Domain management*.
+
+## Where things are
+
+```
+src/main.ts                 start-up: loader, theme, 2D view, loads the 3D house
+src/App.ts                  the 3D house: loop, quality, walking, doors, interactions
+src/avatar/                 the character (geometry, shaders, animation)
+src/world/HouseBuilder.ts   walls, doors, lights, shadows, draw calls, which rooms are in sight in TPP
+src/world/roof.ts           ceilings, full outer walls, windows and roof, built the first time TPP opens
+src/world/furniture.ts      what is in each room
+src/world/layout.ts         floor plan
+src/world/Bike.ts           the motorbike: model, riding, getting on and off
+src/world/Cat.ts            the cat: where it goes, following, eating, riding along
+src/world/catBody.ts        its shape and movements
+src/world/                  collisions, path finding, interactions, sky, textures
+src/systems/FollowCamera.ts the third-person camera
+src/systems/                dollhouse camera, input, sound, storage, achievements
+src/games/                  Data Snake and Neural Breaker (loaded on demand)
+src/ui/                     HUD, windows, 2D view, icons
+reference/character.html    the original character study
+```

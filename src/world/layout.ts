@@ -1,0 +1,72 @@
+/** The floor plan. x runs east, z runs south (towards the camera), 1 unit is about a metre. */
+export type RoomId = 'living' | 'projects' | 'achievements' | 'gaming' | 'garage' | 'outside';
+export interface Rect { x0: number; z0: number; x1: number; z1: number }
+
+export const ROOMS: Record<Exclude<RoomId, 'outside'>, Rect & { name: string; spawn: [number, number]; yaw: number }> = {
+  living: { x0: -5.5, z0: -3, x1: 5.5, z1: 8, name: 'Living Room', spawn: [-.6, 5.1], yaw: .5 },
+  projects: { x0: -13, z0: -11, x1: -.5, z1: -3, name: 'Projects Studio', spawn: [-4.6, -5.2], yaw: .3 },
+  achievements: { x0: -.5, z0: -11, x1: 13, z1: -3, name: 'Achievement Gallery', spawn: [4.6, -4.7], yaw: .3 },
+  gaming: { x0: -13, z0: -3, x1: -5.5, z1: 5.5, name: 'Arcade Lounge', spawn: [-7.4, 3.6], yaw: .2 },
+  garage: { x0: 5.5, z0: -3, x1: 13, z1: 6.5, name: 'Garage Workshop', spawn: [7.4, 3.5], yaw: .4 },
+};
+/** Where he appears in the third-person view: x, z and the way he faces, with room behind him for the camera. */
+export const ARRIVE: Record<Exclude<RoomId, 'outside'>, [number, number, number]> = { living: [-.7, 4.7, 3.05], projects: [-5.2, -5.7, 3.5], achievements: [1.9, -5.5, 2.35], gaming: [-8.0, 3.0, 3.85], garage: [7.5, 1.7, 2.8] };
+export const ROOM_IDS = Object.keys(ROOMS) as Exclude<RoomId, 'outside'>[];
+export const OUTSIDE_NAME = 'Garden';
+
+export function roomAt(x: number, z: number): RoomId {
+  for (const id of ROOM_IDS) { const r = ROOMS[id]; if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) return id; }
+  return 'outside';
+}
+
+export const WALL_T = .16, WALL_H = 2.35, WALL_LOW = .46, DOOR_W = 1.24, DOOR_H = 2.06;
+/** Ceiling height when the roof is on (third-person view). */
+export const CEIL = 2.95;
+export const WALL_COL: Record<RoomId, string> = { living: '#f2ddb6', projects: '#a3c2b0', achievements: '#dfb974', gaming: '#6a5aa6', garage: '#c9bda8', outside: '#f4e6ca' };
+
+/** Interior walls stand up behind the visitor and sink away in front of them, like a pop-up book. Bone index = position + 1. */
+export interface WallDef { axis: 'x' | 'z'; at: number; from: number; to: number; sides: [RoomId, RoomId] }
+export const WALLS: WallDef[] = [
+  { axis: 'x', at: -3, from: -12.92, to: -5.5, sides: ['projects', 'gaming'] },
+  { axis: 'x', at: -3, from: -5.5, to: -.5, sides: ['projects', 'living'] },
+  { axis: 'x', at: -3, from: -.5, to: 5.5, sides: ['achievements', 'living'] },
+  { axis: 'x', at: -3, from: 5.5, to: 12.92, sides: ['achievements', 'garage'] },
+  { axis: 'z', at: -.5, from: -10.92, to: -3.08, sides: ['projects', 'achievements'] },
+  { axis: 'z', at: -5.5, from: -2.92, to: 7.92, sides: ['gaming', 'living'] },
+  { axis: 'z', at: 5.5, from: -2.92, to: 7.92, sides: ['living', 'garage'] },
+];
+/** Which interior walls (by index) step down while the visitor is in a room. */
+export const LOWERED: Record<RoomId, number[]> = {
+  living: [6], projects: [0, 1, 2, 4, 5], achievements: [2, 3, 6], gaming: [5], garage: [], outside: [0, 1, 2, 3, 4, 5, 6],
+};
+
+export interface DoorDef { id: string; axis: 'x' | 'z'; at: number; c: number; rooms: [RoomId, RoomId]; label: string; sign: [string, string] }
+export const DOORS: DoorDef[] = [
+  { id: 'projects', axis: 'x', at: -3, c: -3.9, rooms: ['projects', 'living'], label: 'Projects Studio', sign: ['LIVING ROOM', 'PROJECTS'] },
+  { id: 'achievements', axis: 'x', at: -3, c: 3.9, rooms: ['achievements', 'living'], label: 'Achievement Gallery', sign: ['LIVING ROOM', 'ACHIEVEMENTS'] },
+  { id: 'gaming', axis: 'z', at: -5.5, c: 3.6, rooms: ['gaming', 'living'], label: 'Arcade Lounge', sign: ['ARCADE', 'LIVING ROOM'] },
+  { id: 'garage', axis: 'z', at: 5.5, c: 3.5, rooms: ['living', 'garage'], label: 'Garage', sign: ['LIVING ROOM', 'GARAGE'] },
+  { id: 'front', axis: 'x', at: 8, c: 2.6, rooms: ['living', 'outside'], label: 'Front Door', sign: ['GARDEN', 'WELCOME'] },
+];
+/** The roll-up garage door, in the east wall. */
+export const GATE = { x: 13, z0: 1.6, z1: 5.0, h: 2.1, panels: 5 };
+
+/** The cat's corner of the living room: its bed and its bowls. */
+export const CAT_BED: [number, number] = [4.55, 6.6], BOWLS = { food: [4.98, 5.10], water: [4.98, 5.56] } as { food: [number, number]; water: [number, number] };
+/** Every door has a small flap at the bottom: width, height and how far off the floor. */
+export const FLAP = { w: .30, h: .35, y: .04 };
+
+/** The island: a rounded rectangle the visitor may walk on. */
+export const ISLAND = { cx: .6, cz: -.6, rx: 20.5, rz: 16.2, pow: 3.4 };
+/** < 1 inside the island. */
+export const islandAt = (x: number, z: number, shrink = 0): number => {
+  const a = Math.abs(x - ISLAND.cx) / (ISLAND.rx - shrink), b = Math.abs(z - ISLAND.cz) / (ISLAND.rz - shrink);
+  return Math.pow(Math.pow(a, ISLAND.pow) + Math.pow(b, ISLAND.pow), 1 / ISLAND.pow);
+};
+
+/** Towards the key light. Shared by the house, its shadow map and the avatar. */
+export const KEY_LIGHT: [number, number, number] = [-.36, .72, .60];
+export const CAMERA_AZIMUTH = .50, CAMERA_PITCH = .74;
+
+/* Bones: rigid parts animated inside the one house mesh. */
+export const BONE = { STATIC: 0, WALL: 1, DOOR: 8, GATE: 13, TROPHY: 18, /** what is left in the cat's bowls */ FOOD: 24, LAMP: 25, ROOF: 26, /** motorbike: frame, bars, front wheel, back wheel, stand */ BIKE: 27, WATER: 32, /** the cat flap in each door */ FLAP: 33, COUNT: 38 } as const;
