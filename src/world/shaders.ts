@@ -1,5 +1,5 @@
 import { SHADOW_GLSL } from '../avatar/shaders';
-import { BONE, CEIL } from './layout';
+import { BONE, CEIL, ISLAND } from './layout';
 
 /** Surface effects, chosen per vertex. */
 export const FX = { NONE: 0, LEAF: 1, PLANKS: 2, TILES: 3, CONCRETE: 4, CARPET: 5, GRASS: 6, GRAIN: 7, LED: 8, ROCK: 9, PAVING: 10, NEON: 11, GOLD: 12, SHINGLE: 13, BRICK: 14 } as const;
@@ -148,6 +148,24 @@ export const DOME_FRAG = /* glsl */ `
     if(el<.03){ float h=max(.012,-d.y+.012); vec2 q=d.xz/h*.055+vec2(uTime*.0012,0.); float lod=clamp(log2(.030/h)+1.,0.,6.); vec4 s=textureLod(uClouds,q,lod), t=textureLod(uClouds,q*2.7+.3,lod+1.);   // the cloud sea
       float m=s.r+(t.r-.5)*.35, f=smoothstep(.03,-.05,el); vec3 sd=mix(vec3(.86,.83,.81),vec3(1.,.975,.92),smoothstep(.44,.60,m)), sn=mix(vec3(.12,.12,.33),vec3(.27,.26,.54),smoothstep(.44,.60,m)); float haze=exp(-h*9.); sd=mix(sd,vec3(.99,.86,.62),haze); sn=mix(sn,vec3(.22,.20,.46),haze); day=mix(day,sd,f); nite=mix(nite,sn,f); }
     vec3 c=mix(day,nite,uNight); c*=1.+(hash(floor(gl_FragCoord.xy/uPx)+.5)-.5)*.035; gl_FragColor=vec4(c,1.); }`;
+
+/** The painted sea round the island: shallow turquoise at the rocks, a ring of lapping foam, drifting ripple streaks and a glint of sun or moon, melting into the haze far out. */
+export const WATER_VERT = /* glsl */ `varying vec3 vW; void main(){ vW=(modelMatrix*vec4(position,1.)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`;
+export const WATER_FRAG = /* glsl */ `
+  varying vec3 vW; uniform float uTime,uNight,uPx; uniform vec3 uKey,uKeyCol,uHaze; uniform vec4 uIsland; ${NOISE}
+  void main(){ vec2 q=(vW.xz-uIsland.xy)/uIsland.zw; float a=atan(q.x,q.y), e=pow(pow(abs(q.x),${ISLAND.pow.toFixed(2)})+pow(abs(q.y),${ISLAND.pow.toFixed(2)}),${(1 / ISLAND.pow).toFixed(4)})/(1.+.022*sin(a*5.+1.)+.014*sin(a*11.));
+    if(e<.96)discard;
+    vec2 g=vW.xz; float d=distance(cameraPosition,vW), shore=1.-smoothstep(1.,1.35,e);
+    vec3 sd=mix(vec3(.24,.55,.68),vec3(.44,.78,.76),shore), sn=mix(vec3(.07,.10,.27),vec3(.15,.22,.44),shore), c=mix(sd,sn,uNight);
+    float n1=vn(g*vec2(.55,1.6)+vec2(uTime*.18,uTime*.05)), n2=vn(g*vec2(1.3,.42)-vec2(uTime*.07,uTime*.21)+9.), rip=smoothstep(.70,.74,n1*.55+n2*.55);
+    c=mix(c,c*vec3(1.16,1.12,1.04)+.04,rip*(1.-smoothstep(25.,70.,d)));
+    float w=e-1.+(vn(g*1.4+uTime*.3)-.5)*.035, lap=.5+.5*sin(w*90.-uTime*1.8), foam=(1.-smoothstep(.0,.035,w))+smoothstep(.80,.92,lap)*(1.-smoothstep(.03,.09,w));
+    c=mix(c,mix(vec3(1.,.97,.90),vec3(.55,.58,.80),uNight),clamp(foam,0.,1.)*step(-.02,w)*.92);
+    vec3 v=normalize(cameraPosition-vW), n=normalize(vec3((n1-.5)*.16,1.,(n2-.5)*.16)), r=reflect(-v,n); float sp=smoothstep(.975,.99,dot(r,uKey))*(1.-smoothstep(40.,110.,d));
+    c*=mix(vec3(1.),uKeyCol,.35); c+=mix(vec3(1.,.93,.70),vec3(.80,.85,1.),uNight)*sp*.55;
+    c=mix(c,uHaze,smoothstep(20.,120.,d)*.75);
+    c*=1.+(hash(floor(gl_FragCoord.xy/uPx)+.5)-.5)*.035;
+    gl_FragColor=vec4(c,mix(.78,1.,smoothstep(1.,1.2,e))*(1.-smoothstep(100.,145.,d))); }`;
 
 /** Pollen by day, fireflies by night. */
 export const MOTE_VERT = /* glsl */ `attribute vec4 aSeed; uniform float uTime,uNight,uSize; varying float vA; void main(){ vec3 p=position; float t=uTime*(.25+aSeed.x*.35); p+=vec3(sin(t+aSeed.y*9.),sin(t*1.3+aSeed.z*7.)*.45,cos(t*.9+aSeed.w*8.))*(.5+aSeed.x); vA=mix(.35,.5+.5*sin(uTime*(1.1+aSeed.z*2.)+aSeed.y*20.),uNight); vec4 v=viewMatrix*vec4(p,1.); gl_PointSize=min(uSize*(.6+aSeed.w)*mix(.7,1.5,uNight)/max(.2,-v.z),uSize*.20); gl_Position=projectionMatrix*v; }`;

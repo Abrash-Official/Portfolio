@@ -1,8 +1,11 @@
 import * as THREE from 'three';
 import { MeshBatch, FX, hex } from './MeshBatch';
 import type { CollisionSystem } from './CollisionSystem';
-import { DOME_FRAG, GRASS_FRAG, GRASS_VERT, MOTE_FRAG, MOTE_VERT, SKY_FRAG, SKY_VERT } from './shaders';
+import { DOME_FRAG, GRASS_FRAG, GRASS_VERT, MOTE_FRAG, MOTE_VERT, SKY_FRAG, SKY_VERT, WATER_FRAG, WATER_VERT } from './shaders';
 import { GATE, ISLAND, ROOM_IDS, ROOMS, islandAt } from './layout';
+
+/** Sea level: just under the grassy lip, so the rock shelves down into the water. */
+const WATER_Y = -.8;
 
 export type Uniforms = Record<string, THREE.IUniform>;
 export const seeded = (s: number) => () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
@@ -36,7 +39,7 @@ function cloudMap(n = 512): THREE.DataTexture {
 
 /** Sky, wind-blown grass and drifting pollen or fireflies. */
 export class Environment {
-  readonly group = new THREE.Group(); private readonly own: { dispose(): void }[] = []; private readonly clouds: THREE.DataTexture; private readonly sky: THREE.ShaderMaterial; private readonly grass: THREE.Mesh; private readonly full: number; private readonly motes: THREE.Points; private readonly calm: boolean; private readonly skyMesh: THREE.Mesh; private dome: THREE.Mesh | null = null; private readonly quad: THREE.PlaneGeometry; private readonly ray = new THREE.Matrix3();
+  readonly group = new THREE.Group(); private readonly own: { dispose(): void }[] = []; private readonly clouds: THREE.DataTexture; private readonly sky: THREE.ShaderMaterial; private readonly grass: THREE.Mesh; private readonly full: number; private readonly motes: THREE.Points; private readonly calm: boolean; private readonly skyMesh: THREE.Mesh; private dome: THREE.Mesh | null = null; private readonly quad: THREE.PlaneGeometry; private readonly ray = new THREE.Matrix3(); private readonly water: THREE.Mesh;
 
   constructor(private readonly U: Uniforms, col: CollisionSystem) {
     this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches; const quad = this.quad = this.keep(new THREE.PlaneGeometry(2, 2));
@@ -57,6 +60,10 @@ export class Environment {
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); g.setIndex(I); g.setAttribute('aAt', new THREE.InstancedBufferAttribute(new Float32Array(at), 4)); g.setAttribute('aTint', new THREE.InstancedBufferAttribute(new Float32Array(tint), 4)); this.full = g.instanceCount = at.length / 4;
     this.grass = new THREE.Mesh(g, this.keep(new THREE.ShaderMaterial({ uniforms: U, vertexShader: GRASS_VERT, fragmentShader: GRASS_FRAG, side: THREE.DoubleSide }))); this.add(this.grass, 1);
 
+    const sea = this.keep(new THREE.CircleGeometry(150, 96)); sea.rotateX(-Math.PI / 2);
+    this.water = new THREE.Mesh(sea, this.keep(new THREE.ShaderMaterial({ uniforms: { uTime: U.uTime, uNight: U.uNight, uPx: U.uPx, uKey: U.uKey, uKeyCol: U.uKeyCol, uHaze: U.uHaze, uIsland: { value: new THREE.Vector4(ISLAND.cx, ISLAND.cz, ISLAND.rx, ISLAND.rz) } }, vertexShader: WATER_VERT, fragmentShader: WATER_FRAG, transparent: true, depthWrite: false })));
+    this.water.position.set(ISLAND.cx, WATER_Y, ISLAND.cz); this.add(this.water, -1);   // first of the see-through things, so glass and halos still draw over it
+
     const n = 150, mp = new Float32Array(n * 3), ms = new Float32Array(n * 4); for (let i = 0; i < n; i++) { const a = rnd() * 6.283, k = Math.sqrt(rnd()); mp[i * 3] = ISLAND.cx + Math.sin(a) * k * 20; mp[i * 3 + 1] = .5 + rnd() * 3.2; mp[i * 3 + 2] = ISLAND.cz + Math.cos(a) * k * 16; for (let j = 0; j < 4; j++) ms[i * 4 + j] = rnd(); }
     const mg = this.keep(new THREE.BufferGeometry()); mg.setAttribute('position', new THREE.BufferAttribute(mp, 3)); mg.setAttribute('aSeed', new THREE.BufferAttribute(ms, 4));
     this.motes = new THREE.Points(mg, this.keep(new THREE.ShaderMaterial({ uniforms: { uTime: U.uTime, uNight: U.uNight, uSize: { value: 1 } }, vertexShader: MOTE_VERT, fragmentShader: MOTE_FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }))); this.add(this.motes, 21);
@@ -72,7 +79,7 @@ export class Environment {
     if (this.dome) this.dome.visible = on; this.skyMesh.visible = !on;
   }
   /** Nothing in the garden needs drawing while it is out of sight. */
-  setOutdoors(on: boolean): void { this.grass.visible = on; }
+  setOutdoors(on: boolean): void { this.grass.visible = on; this.water.visible = on; }
   update(camera: THREE.PerspectiveCamera): void {
     if (this.dome?.visible) { const e = camera.matrixWorld.elements, t = Math.tan(camera.fov * Math.PI / 360), a = t * camera.aspect; this.ray.set(e[0] * a, e[4] * t, -e[8], e[1] * a, e[5] * t, -e[9], e[2] * a, e[6] * t, -e[10]); return; }
     (this.sky.uniforms.uShift.value as THREE.Vector2).set(camera.position.x * .006, -camera.position.z * .004); }
