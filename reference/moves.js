@@ -865,7 +865,7 @@ async function buildBody(onProgress) {
   const foldL = spline(mirror([[0, 0.24, -1.42], [0.62, 0.2, -1.27], [0.97, 0.08, -0.8], [1.02, -0.12, -0.3], [0.96, -0.42, 0.06], [0.79, -0.78, 0.44], [0.58, -1.1, 0.74]], 0.82));
   const edgeL = spline(mirror([[0, -0.62, -1.72], [0.95, -0.62, -1.62], [1.55, -0.52, -1.05], [1.7, -0.55, -0.25], [1.68, -0.98, 0.5], [1.56, -1.62, 1.03]]));
   const footL = spline(mirror([[0, -0.55, -1.3], [0.62, -0.55, -1.16], [0.9, -0.62, -0.66], [0.92, -0.75, -0.2], [0.86, -0.92, 0.1], [0.7, -1.14, 0.46], [0.5, -1.38, 0.76]], 0.84));
-  const over = (p) => {
+  const over2 = (p) => {
     if (p.y > torso.hi) return 1;
     const w = torso.w(p.y), c = torso.c(p.y), d = p.z > c ? torso.f(p.y) - c : c - torso.b(p.y), k = Math.pow(Math.pow(Math.abs(p.x) / w, TN) + Math.pow(Math.abs(p.z - c) / d, TN), 1 / TN);
     return Math.hypot(p.x, p.z - c) * (1 - 1 / Math.max(k, 0.01));
@@ -873,7 +873,7 @@ async function buildBody(onProgress) {
   const collarPt = (s, v2) => {
     const a = foldL.getPoint(s), b = edgeL.getPoint(s), p = a.clone().lerp(b, v2), h = 0.15 * Math.sin(Math.PI * Math.pow(v2, 0.62)), o = V(p.x * 0.6, 0.75, p.z + 0.45).normalize();
     p.addScaledVector(o, h);
-    for (let k = 0; k < 60 && over(p) < 0.055 + 0.05 * v2; k++) p.addScaledVector(o, 0.012);
+    for (let k = 0; k < 60 && over2(p) < 0.055 + 0.05 * v2; k++) p.addScaledVector(o, 0.012);
     return p;
   };
   const cLen = foldL.getLength();
@@ -1778,6 +1778,16 @@ var MeshBatch = class {
       if (k.ink !== "none") put(this.hull.idx, q.map(([u, v2]) => at("h", u, v2, () => this.hullVert(P2[v2][u][0], P2[v2][u][1], P2[v2][u][2], N2[v2][u][0], N2[v2][u][1], N2[v2][u][2]))));
     }
   }
+  /** A loose shape: points, their normals, and triangles that may run either way round. */
+  patch(P2, N2, tri, k) {
+    this.fill.marks.push(this.fill.idx.length);
+    const C = hex(k.c), at = P2.map((p, i) => this.vert(this.fill, p[0], p[1], p[2], N2[i][0], N2[i][1], N2[i][2], C, k));
+    for (const [a, b, c] of tri) {
+      const u = [0, 1, 2].map((i) => P2[b][i] - P2[a][i]), v2 = [0, 1, 2].map((i) => P2[c][i] - P2[a][i]), n = N2[a];
+      if ((u[1] * v2[2] - u[2] * v2[1]) * n[0] + (u[2] * v2[0] - u[0] * v2[2]) * n[1] + (u[0] * v2[1] - u[1] * v2[0]) * n[2] > 0) this.fill.idx.push(at[a], at[b], at[c]);
+      else this.fill.idx.push(at[a], at[c], at[b]);
+    }
+  }
   /** A picture: centre at (x,y,z), facing +z before the current transform. uv: [u0,v0,u1,v1]. */
   decal(w, h, x, y, z, uv, glow = 0, tint = "#ffffff", lamp = 0) {
     const b = this.decals, k = { c: tint, glow, lamp }, C = hex(tint), i = this.vert(b, x - w / 2, y - h / 2, z, 0, 0, 1, C, k, uv[0], uv[1]);
@@ -1905,14 +1915,17 @@ function buildCoconut(light) {
 import * as THREE5 from "three";
 var STEM = new THREE5.Vector3(0, 0.86, 0.41);
 var RAKE = new THREE5.Vector3(0, 0.56, -0.3).normalize();
+var WHEELS = { front: { z: 0.74, r: 0.3 }, rear: { z: -0.7, r: 0.32 } };
 var STAND = new THREE5.Vector3(0.12, 0.25, -0.1);
 var SADDLE = { y: 0.815, z: -0.27 };
 var GRIP = { x: 0.335, y: 0.905, z: 0.235 };
 var PEG = { x: 0.215, y: 0.37, z: -0.3 };
+var PILLION = { y: 0.925, z: -0.61 };
 var GRIP_HOLD = { x: 0, y: 0.035, z: -0.075, wrist: 12, fist: 72 };
+var SUPER = { stem: STEM, rake: RAKE, ...WHEELS, stand: STAND, saddle: SADDLE, grip: GRIP, peg: PEG, pillion: PILLION, lean: 0.72, hang: 0.9 };
 var v = new THREE5.Vector3();
-function gripAt(side, steer, out) {
-  return out.copy(v.set(side * GRIP.x, GRIP.y, GRIP.z).sub(STEM).applyAxisAngle(RAKE, steer).add(STEM));
+function gripAt(side, steer, out, F = SUPER) {
+  return out.copy(v.set(side * F.grip.x, F.grip.y, F.grip.z).sub(F.stem).applyAxisAngle(F.rake, steer).add(F.stem));
 }
 
 // src/world/mount.ts
@@ -1923,10 +1936,10 @@ var smooth2 = (a, b, v2) => {
 };
 var mix2 = (a, b, t) => a + (b - a) * t;
 var HALF = 0.125;
-var STEP = SADDLE.z + 0.09;
-var OVER = [[0.3, 0.2, 0, STEP, 0], [0.38, 0.3, 0.4, -0.66, 0.7], [0.46, 0.14, 0.96, -0.84, 0.9], [0.53, -0.16, 0.98, -0.74, 0.8], [0.61, -0.38, 0.5, -0.4, 0.4], [0.7, -0.33, 0, -0.2, 0]];
-function mountPose(m, from) {
-  const side = from.x < 0 ? -1 : 1, a = smooth2(0, 0.26, m), c = smooth2(0.44, 0.66, m), x = mix2(mix2(from.x, side * 0.36, a), 0, c), z = mix2(mix2(from.z, STEP, a), SADDLE.z, c), yaw = from.yaw * (1 - smooth2(0, 0.24, m)), up = Math.sin(Math.PI * clamp2((m - 0.3) / 0.4));
+var over = (STEP) => [[0.3, 0.2, 0, STEP, 0], [0.38, 0.3, 0.4, -0.66, 0.7], [0.46, 0.14, 0.96, -0.84, 0.9], [0.53, -0.16, 0.98, -0.74, 0.8], [0.61, -0.38, 0.5, -0.4, 0.4], [0.7, -0.33, 0, -0.2, 0]];
+function mountPose(m, from, F = SUPER) {
+  const { saddle: SADDLE2, peg: PEG2 } = F, STEP = SADDLE2.z + 0.09, OVER = over(STEP);
+  const side = from.x < 0 ? -1 : 1, a = smooth2(0, 0.26, m), c = smooth2(0.44, 0.66, m), x = mix2(mix2(from.x, side * 0.36, a), 0, c), z = mix2(mix2(from.z, STEP, a), SADDLE2.z, c), yaw = from.yaw * (1 - smooth2(0, 0.24, m)), up = Math.sin(Math.PI * clamp2((m - 0.3) / 0.4));
   const start = (s) => [from.x + Math.cos(from.yaw) * HALF * s, from.z - Math.sin(from.yaw) * HALF * s];
   const feet = [-1, 1].map((s) => {
     const stays = s === side, [x0, z0] = start(s), near = stays ? 0.47 : 0.2, t0 = stays ? 0.12 : 0, t = clamp2((m - t0) / 0.15), k = t * t * (3 - 2 * t);
@@ -1946,9 +1959,9 @@ function mountPose(m, from) {
       p[3] += 0.3 * up;
       p[1] += 0.035 * up;
     }
-    return [mix2(p[0], s * PEG.x, g) + s * arc, mix2(p[1], PEG.y, g) + arc, mix2(p[2], PEG.z - 0.0625, g), p[3] * (1 - g)];
+    return [mix2(p[0], s * PEG2.x, g) + s * arc, mix2(p[1], PEG2.y, g) + arc, mix2(p[2], PEG2.z - 0.0625, g), p[3] * (1 - g)];
   });
-  return { x, z, yaw, hip: smooth2(0.4, 0.6, m), lean: 0.34 * smooth2(0.12, 0.34, m) * (1 - smooth2(0.7, 0.98, m)) + 0.16 * up + 0.72 * smooth2(0.7, 0.98, m), roll: -side * 0.2 * up, hands: smooth2(0.1, 0.28, m), feet };
+  return { x, z, yaw, hip: smooth2(0.4, 0.6, m), lean: 0.34 * smooth2(0.12, 0.34, m) * (1 - smooth2(0.7, 0.98, m)) + 0.16 * up + F.lean * smooth2(0.7, 0.98, m), roll: -side * 0.2 * up, hands: smooth2(0.1, 0.28, m), feet };
 }
 
 // src/avatar/shaders.ts
@@ -2332,7 +2345,12 @@ var HUB = V(0, -9.3, -0.25);
 var AFLOAT = 1.3;
 var CRAWL = { x: curve([[0, -0.06], [0.16, -0.02], [0.32, 0.1], [0.46, -0.04], [0.6, 0.12], [0.68, 0.34], [0.78, 0.58], [0.88, 0.42], [1, -0.06]]), y: curve([[0, 0.93], [0.16, 0.97], [0.32, 0.6], [0.46, 0.02], [0.6, -0.72], [0.68, -0.78], [0.78, -0.32], [0.88, 0.36], [1, 0.93]]), z: curve([[0, 0.16], [0.16, 0.2], [0.32, 0.62], [0.46, 0.74], [0.6, 0.38], [0.68, 0.04], [0.78, -0.2], [0.88, -0.2], [1, 0.16]]) };
 var TAU2 = Math.PI * 2;
-var RIDING = mountPose(1, { x: 0.7, z: 0, yaw: 0 });
+var RIDING = /* @__PURE__ */ new Map();
+var riding = (F) => {
+  let m = RIDING.get(F);
+  if (!m) RIDING.set(F, m = mountPose(1, { x: 0.7, z: 0, yaw: 0 }, F));
+  return m;
+};
 var GhibliAvatar = class _GhibliAvatar {
   constructor(body) {
     this.body = body;
@@ -2602,6 +2620,8 @@ var GhibliAvatar = class _GhibliAvatar {
     roll: 0,
     nod: 0,
     bob: 0,
+    level: 0,
+    gaze: 0,
     /** the torso settles into the hips when he sits */
     sink: 0,
     shift: V()
@@ -2936,7 +2956,7 @@ var GhibliAvatar = class _GhibliAvatar {
     chest.position.copy(HIP).add(pose.shift);
     chest.position.y -= pose.sink;
     chest.scale.set(1 + br * 15e-4, 1 + br * 22e-4, 1 + br * 6e-3);
-    head.rotation.set(S.pitch - lean * 0.82 + pose.nod - la * 0.1 + (la ? Math.sin(t * 22) * 0.012 * la : 0) + br * 6e-3 + pulse * 0.13, S.yaw + 0.06 * away - pose.twist * 0.9, 0.08 - S.yaw * 0.1 - pose.roll * 0.8 + Math.sin(t * 0.45) * 0.012 * (calm ? 0 : 1));
+    head.rotation.set(S.pitch - lean * 0.82 + pose.nod - la * 0.1 + (la ? Math.sin(t * 22) * 0.012 * la : 0) + br * 6e-3 + pulse * 0.13, S.yaw + 0.06 * away - pose.twist * 0.9 + pose.gaze, 0.08 - S.yaw * 0.1 - pose.roll * 0.8 + pose.level + Math.sin(t * 0.45) * 0.012 * (calm ? 0 : 1));
     const A = S.angle = wrapAngle(man.rotation.y + S.body + head.rotation.y - view.azimuth) / rad(1);
     G.uUnit.value = 2 * camDist * Math.tan(rad(view.camera.fov / 2)) / (view.height * view.dpr) / SCALE;
     G.uPx.value = Math.max(1, view.dpr);
@@ -3287,7 +3307,7 @@ var GhibliAvatar = class _GhibliAvatar {
   /** Two steps make a cycle. While a foot carries him it is nailed to the ground, so he never skates; hip and knee are solved from the foot. */
   stride(dt, pulse) {
     const S = this.state, { pose, legs, pelvis, pelvisInv, hipQ } = this, go = S.go, sit = S.sit, body = this.groundU.uBody.value;
-    pose.lean = pose.twist = pose.roll = pose.nod = pose.bob = 0;
+    pose.lean = pose.twist = pose.roll = pose.nod = pose.bob = pose.level = pose.gaze = 0;
     pose.shift.set(0, 0, 0);
     body.set(0, 0, 5.2, 0);
     if (sit > 0) {
@@ -3373,14 +3393,19 @@ var GhibliAvatar = class _GhibliAvatar {
       this.drivePose(dt, r.car);
       return;
     }
-    const { pose, pelvis, pelvisInv, hipQ, legs } = this, S = this.state, M = r.mount ?? (RIDING.lean = 0.72, RIDING), k = r.mount ? r.k : 1, buzz = this.calm ? 0 : Math.sin(S.t * 41) * 0.018 * k, drop = SADDLE.y / SCALE + FLOOR + 1.35 + 9.55, c = Math.cos(M.yaw), q = Math.sin(M.yaw);
+    const { pose, pelvis, pelvisInv, hipQ, legs } = this, S = this.state, F = r.bike ?? SUPER, M = r.mount ?? riding(F), k = r.mount ? r.k : 1, buzz = this.calm ? 0 : Math.sin(S.t * 41) * 0.018 * k, drop = F.saddle.y / SCALE + FLOOR + 1.35 + 9.55, c = Math.cos(M.yaw), q = Math.sin(M.yaw);
     pose.shift.set(0, drop * M.hip + buzz, 0);
     pose.bob = 0;
-    pose.lean = M.lean + 0.14 * Math.min(1, r.speed / 9) * k;
+    pose.lean = M.lean + (0.03 + 0.15 * F.lean) * Math.min(1, r.speed / 9) * k;
     pose.nod = -0.04 * k;
     pose.twist = -r.steer * 0.18 * k;
     pose.roll = M.roll * 0.55;
-    pelvis.makeTranslation(HUB.x, HUB.y + pose.shift.y, HUB.z).multiply(tm().makeRotationFromEuler(tmpE.set(0.16 * k + M.lean * 0.22 * (1 - k), 0, M.roll))).multiply(tm().makeTranslation(-HUB.x, -HUB.y, -HUB.z));
+    const over2 = -r.roll * Math.min(1, r.speed / 9) * k, off = F.hang ?? 0;
+    pose.shift.x = Math.sin(over2) * off * 0.16 / SCALE;
+    pose.roll -= over2 * off * 0.3;
+    pose.level = over2 * 0.42;
+    pose.gaze = over2 * 0.38;
+    pelvis.makeTranslation(HUB.x + pose.shift.x * 0.8, HUB.y + pose.shift.y, HUB.z).multiply(tm().makeRotationFromEuler(tmpE.set(0.16 * k + M.lean * 0.22 * (1 - k), 0, M.roll))).multiply(tm().makeTranslation(-HUB.x, -HUB.y, -HUB.z));
     legs.matrix.copy(pelvis);
     pelvisInv.copy(pelvis).invert();
     hipQ.setFromRotationMatrix(pelvis);
@@ -3444,11 +3469,11 @@ var GhibliAvatar = class _GhibliAvatar {
       this.holdWheel(r.car);
       return;
     }
-    const M = r.mount ?? RIDING;
+    const F = r.bike ?? SUPER, M = r.mount ?? riding(F);
     if (M.hands <= 0) return;
     const c = Math.cos(M.yaw), q = Math.sin(M.yaw);
     for (let n = 0; n < 2; n++) {
-      const s = n ? 1 : -1, g = gripAt(s, r.steer, tv()), dx = g.x + s * GRIP_HOLD.x - M.x, dz = g.z + GRIP_HOLD.z - M.z;
+      const s = n ? 1 : -1, g = gripAt(s, r.steer, tv(), F), dx = g.x + s * GRIP_HOLD.x - M.x, dz = g.z + GRIP_HOLD.z - M.z;
       this.grab(n, tv((dx * c - dz * q) / SCALE, (g.y + GRIP_HOLD.y) / SCALE + FLOOR, (dx * q + dz * c) / SCALE), M.hands, tv(s * 0.75, -0.62, -0.42), -GRIP_HOLD.wrist, GRIP_HOLD.fist);
     }
   }
@@ -3496,8 +3521,8 @@ var GhibliAvatar = class _GhibliAvatar {
   crawlArms() {
     const S = this.state, k = S.swim * S.flat;
     for (let n = 0; n < 2; n++) {
-      const s = n ? 1 : -1, p = (S.sw + n * 0.5) % 1, R = this.armRest[n], over = smooth(0.62, 0.74, p) * (1 - smooth(0.9, 1, p)), D = tv(R.S.x + s * CRAWL.x(p) * R.reach, R.S.y + CRAWL.y(p) * R.reach, R.S.z + CRAWL.z(p) * R.reach).applyMatrix4(this.chest.matrix);
-      this.grab(n, D, k, tv(s * mix(0.9, 0.25, over), mix(0.25, 0.1, over), mix(-0.25, -1, over)), mix(-4, 14, over), 6);
+      const s = n ? 1 : -1, p = (S.sw + n * 0.5) % 1, R = this.armRest[n], over2 = smooth(0.62, 0.74, p) * (1 - smooth(0.9, 1, p)), D = tv(R.S.x + s * CRAWL.x(p) * R.reach, R.S.y + CRAWL.y(p) * R.reach, R.S.z + CRAWL.z(p) * R.reach).applyMatrix4(this.chest.matrix);
+      this.grab(n, D, k, tv(s * mix(0.9, 0.25, over2), mix(0.25, 0.1, over2), mix(-0.25, -1, over2)), mix(-4, 14, over2), 6);
     }
   }
   /** On a seat: his hands on his thighs. By the fire: both forearms on his knees, hands loosely together. In the hammock: one hand behind his head. */

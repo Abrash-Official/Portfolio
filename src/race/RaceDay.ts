@@ -46,6 +46,8 @@ export class RaceDay {
     const lights = race.red * 2 + (race.green ? 1 : 0), key = lights + race.phase; if (key !== this.shown) { this.shown = key; this.signal(race.red, race.green); hud.lights(race.phase === 'lights' ? race.red : -1); }
     hud.race({ time: clockText(me.done || Math.max(0, t)), lap: race.phase === 'race' || race.phase === 'done' ? `Lap ${Math.min(LAPS, me.lap + 1)}/${LAPS}` : me.since < 0 ? 'Out lap' : `Lap ${me.lap + 1}`, last: clockText(me.last || Infinity), best: clockText(me.best), speed: Math.round(Math.abs(s.v) * 3.6 * MODEL), gear: s.v < -.3 ? 'R' : String(cog), cut: me.cut });
   }
-  /** The nearest place on the track, facing the right way. */
-  rescue(x: number, z: number): { x: number; z: number; yaw: number } { const w = trackAt(x, z); return placeAt(w.at, Math.max(-2.5, Math.min(2.5, w.side))); }
+  /** The nearest place on the track that `free` says yes to, facing the right way: he is put down a little further back if something stands there. */
+  rescue(x: number, z: number, free: (x: number, z: number) => boolean = () => true): { x: number; z: number; yaw: number } {
+    const w = trackAt(x, z), at = w.at, side = Math.max(-2.5, Math.min(2.5, w.side)); for (let back = 0; back < 60; back += 2) for (const s of [side, side > 0 ? -2.2 : 2.2, 0]) { const p = placeAt(at - back / TRACK.length, s); if (free(p.x, p.z)) return p; } return placeAt(at, side);
+  }
 }

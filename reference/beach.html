@@ -503,6 +503,16 @@ var MeshBatch = class {
       if (k.ink !== "none") put(this.hull.idx, q.map(([u, v]) => at("h", u, v, () => this.hullVert(P[v][u][0], P[v][u][1], P[v][u][2], N[v][u][0], N[v][u][1], N[v][u][2]))));
     }
   }
+  /** A loose shape: points, their normals, and triangles that may run either way round. */
+  patch(P, N, tri, k) {
+    this.fill.marks.push(this.fill.idx.length);
+    const C = hex(k.c), at = P.map((p, i) => this.vert(this.fill, p[0], p[1], p[2], N[i][0], N[i][1], N[i][2], C, k));
+    for (const [a, b, c] of tri) {
+      const u = [0, 1, 2].map((i) => P[b][i] - P[a][i]), v = [0, 1, 2].map((i) => P[c][i] - P[a][i]), n = N[a];
+      if ((u[1] * v[2] - u[2] * v[1]) * n[0] + (u[2] * v[0] - u[0] * v[2]) * n[1] + (u[0] * v[1] - u[1] * v[0]) * n[2] > 0) this.fill.idx.push(at[a], at[b], at[c]);
+      else this.fill.idx.push(at[a], at[c], at[b]);
+    }
+  }
   /** A picture: centre at (x,y,z), facing +z before the current transform. uv: [u0,v0,u1,v1]. */
   decal(w, h, x, y, z, uv, glow = 0, tint = "#ffffff", lamp = 0) {
     const b = this.decals, k = { c: tint, glow, lamp }, C = hex(tint), i = this.vert(b, x - w / 2, y - h / 2, z, 0, 0, 1, C, k, uv[0], uv[1]);

@@ -468,6 +468,16 @@ var MeshBatch = class {
       if (k.ink !== "none") put(this.hull.idx, q.map(([u, v2]) => at("h", u, v2, () => this.hullVert(P[v2][u][0], P[v2][u][1], P[v2][u][2], N[v2][u][0], N[v2][u][1], N[v2][u][2]))));
     }
   }
+  /** A loose shape: points, their normals, and triangles that may run either way round. */
+  patch(P, N, tri, k) {
+    this.fill.marks.push(this.fill.idx.length);
+    const C = hex(k.c), at = P.map((p, i) => this.vert(this.fill, p[0], p[1], p[2], N[i][0], N[i][1], N[i][2], C, k));
+    for (const [a, b, c] of tri) {
+      const u = [0, 1, 2].map((i) => P[b][i] - P[a][i]), v2 = [0, 1, 2].map((i) => P[c][i] - P[a][i]), n = N[a];
+      if ((u[1] * v2[2] - u[2] * v2[1]) * n[0] + (u[2] * v2[0] - u[0] * v2[2]) * n[1] + (u[0] * v2[1] - u[1] * v2[0]) * n[2] > 0) this.fill.idx.push(at[a], at[b], at[c]);
+      else this.fill.idx.push(at[a], at[c], at[b]);
+    }
+  }
   /** A picture: centre at (x,y,z), facing +z before the current transform. uv: [u0,v0,u1,v1]. */
   decal(w, h, x, y, z, uv, glow = 0, tint = "#ffffff", lamp = 0) {
     const b = this.decals, k = { c: tint, glow, lamp }, C = hex(tint), i = this.vert(b, x - w / 2, y - h / 2, z, 0, 0, 1, C, k, uv[0], uv[1]);
@@ -569,9 +579,10 @@ var SADDLE = { y: 0.815, z: -0.27 };
 var GRIP = { x: 0.335, y: 0.905, z: 0.235 };
 var PEG = { x: 0.215, y: 0.37, z: -0.3 };
 var PILLION = { y: 0.925, z: -0.61 };
+var SUPER = { stem: STEM, rake: RAKE, ...WHEELS, stand: STAND, saddle: SADDLE, grip: GRIP, peg: PEG, pillion: PILLION, lean: 0.72, hang: 0.9 };
 var v = new THREE2.Vector3();
-function gripAt(side, steer, out) {
-  return out.copy(v.set(side * GRIP.x, GRIP.y, GRIP.z).sub(STEM).applyAxisAngle(RAKE, steer).add(STEM));
+function gripAt(side, steer, out, F = SUPER) {
+  return out.copy(v.set(side * F.grip.x, F.grip.y, F.grip.z).sub(F.stem).applyAxisAngle(F.rake, steer).add(F.stem));
 }
 
 // src/world/superbike.ts
@@ -742,45 +753,106 @@ function buildSuperbike(on, uv, colours = BIKE_COLOURS) {
   on(PART.STAND, (b) => b.bar([[STAND.x, STAND.y, STAND.z], [STAND.x + 0.1, 0.06, STAND.z + 0.01], [STAND.x + 0.125, 0.012, STAND.z + 0.07]], 0.013, blk, 6));
 }
 
+// src/systems/voices.ts
+var even = (n, bank = (i) => i % 2) => Array.from({ length: n }, (_, i) => [i * 720 / n, bank(i)]);
+var CROSS = even(8, (i) => [0, 1, 0, 0, 1, 0, 1, 1][i]);
+var FLAT = even(8);
+var VOICES = {
+  // cars
+  chiron: { idle: 850, red: 6900, fire: even(16), pipe: 42, ring: 0.5, open: 2100, tone: [[120, 6], [420, 4]], rough: 0.25, bite: 1.5, turbo: 0.85, pop: 0.25 },
+  jesko: { idle: 900, red: 8500, fire: FLAT, pipe: 68, ring: 0.58, open: 4600, tone: [[240, 5], [1250, 6]], rough: 0.3, bite: 2.2, turbo: 0.8, pop: 0.9 },
+  aventador: { idle: 1e3, red: 8500, fire: even(12), apart: 0.03, pipe: 88, ring: 0.56, open: 6200, tone: [[850, 7], [1750, 8]], rough: 0.16, bite: 2.3, pop: 1 },
+  f40: { idle: 1e3, red: 7750, fire: FLAT, pipe: 74, ring: 0.55, open: 3500, tone: [[300, 6], [900, 5]], rough: 0.35, bite: 2, turbo: 1, pop: 0.6 },
+  p1: { idle: 950, red: 8500, fire: FLAT, pipe: 62, ring: 0.52, open: 3300, tone: [[210, 6], [760, 5]], rough: 0.25, bite: 1.9, turbo: 1, pop: 0.6 },
+  "911": { idle: 900, red: 9e3, fire: even(6), pipe: 96, ring: 0.68, open: 5600, tone: [[430, 6], [1350, 7]], rough: 0.28, bite: 2.1, pop: 0.45 },
+  gtr: { idle: 950, red: 8e3, fire: even(6, () => 0), pipe: 58, ring: 0.58, open: 3700, tone: [[290, 5], [900, 7]], rough: 0.22, bite: 1.8, turbo: 0.95, pop: 0.5 },
+  mustang: { idle: 760, red: 6500, fire: CROSS, apart: 0.3, pipe: 46, ring: 0.6, open: 2700, tone: [[105, 6], [330, 5]], rough: 0.85, bite: 2.1, pop: 0.45 },
+  formula: { idle: 3800, red: 12500, fire: [[0, 0], [90, 0], [240, 0], [330, 0], [480, 0], [570, 0]], pipe: 125, ring: 0.52, open: 5200, tone: [[620, 5], [1900, 5]], rough: 0.2, bite: 2.5, turbo: 0.7, pop: 0.7, gears: 0.8 },
+  fiat: { idle: 850, red: 5200, fire: even(2, () => 0), pipe: 92, ring: 0.4, open: 1700, tone: [[190, 5], [640, 6]], rough: 0.6, bite: 1.2, gears: 0.25 },
+  gwagon: { idle: 650, red: 6800, fire: CROSS, apart: 0.3, pipe: 40, ring: 0.55, open: 2e3, tone: [[88, 7], [250, 5]], rough: 0.45, bite: 1.9, turbo: 0.35, pop: 0.7 },
+  // motorbikes
+  superbike: { idle: 1350, red: 14e3, fire: even(4, () => 0), pipe: 110, ring: 0.62, open: 5400, tone: [[460, 5], [1500, 6]], rough: 0.3, bite: 2.2, blower: 1, pop: 0.5 },
+  panigale: { idle: 1450, red: 14e3, fire: [[0, 0], [90, 1], [290, 0], [380, 1]], apart: 0.2, pipe: 82, ring: 0.6, open: 4600, tone: [[230, 6], [980, 6]], rough: 0.5, bite: 2.3, pop: 0.8 },
+  cruiser: { idle: 820, red: 5600, fire: [[0, 0], [315, 0]], pipe: 44, ring: 0.5, open: 1900, tone: [[82, 7], [260, 5]], rough: 0.8, bite: 2, pop: 0.45 },
+  gs: { idle: 1150, red: 9e3, fire: even(2), pipe: 66, ring: 0.48, open: 2300, tone: [[140, 6], [480, 4]], rough: 0.45, bite: 1.7, pop: 0.3 },
+  ktm: { idle: 1900, red: 11500, fire: [[0, 0]], pipe: 88, ring: 0.46, open: 4200, tone: [[210, 6], [1050, 6]], rough: 0.6, bite: 2.5, pop: 0.5 },
+  thruxton: { idle: 1050, red: 7600, fire: [[0, 0], [270, 1]], apart: 0.15, pipe: 58, ring: 0.55, open: 2500, tone: [[125, 6], [420, 5]], rough: 0.6, bite: 1.9, pop: 0.45 },
+  vespa: { idle: 1650, red: 8600, fire: [[0, 0]], pipe: 128, ring: 0.34, open: 1500, tone: [[240, 5], [720, 5]], rough: 0.4, bite: 1 }
+};
+
 // src/systems/SuperbikeEngine.ts
 var TYRES = { road: { f: 210, q: 0.5, rush: 0.07, grit: 0, open: 1 }, grass: { f: 1500, q: 0.5, rush: 0.075, grit: 0.05, open: 0.92 }, sand: { f: 620, q: 0.4, rush: 0.2, grit: 0.34, open: 0.58 }, water: { f: 1150, q: 0.35, rush: 0.34, grit: 0.08, open: 0.5 } };
 var clamp = (x) => Math.max(0, Math.min(1, x));
-var BIKE = { idle: 45, red: 450, deep: 1, rough: 1, whine: 1 };
-function howl(c, hz, n, V) {
-  const sr = 32e3, len = Math.round(sr * n / hz), buf = c.createBuffer(1, len, sr), d = buf.getChannelData(0), tail = Math.round(sr * 0.06), up = Math.log2(hz / V.idle) / 3.3, uneven = (v2) => 1 + (v2 - 1) * V.rough;
-  const pipe = (k2) => {
-    const a = new Float32Array(tail);
-    for (const [f, v2, q] of [[96, 0.75 - 0.45 * up, 48], [178, 0.85 - 0.3 * up, 62], [310, 0.8, 85], [520, 0.62, 120], [860, 0.4, 170], [1420, 0.2, 260], [2300, 0.09, 380]]) for (let i = 0; i < tail; i++) {
-      const t = i / sr;
-      a[i] += v2 * Math.exp(-q * t) * Math.sin(2 * Math.PI * f * k2 * V.deep * t) * (1 - Math.exp(-t * 1400));
-    }
-    return a;
-  }, pipes = [1, 0.972, 1.021, 0.988].map(uneven).map(pipe), loud = [1, 0.86, 0.94, 0.8].map((v2) => Math.max(0.25, uneven(v2)));
-  for (let i = 0; i < n; i++) {
-    const p = pipes[i % 4], at = Math.round((i + (Math.random() - 0.5) * 0.018 * V.rough) / hz * sr) + len, v2 = loud[i % 4] * (0.94 + 0.12 * Math.random()), puff = 0.16 + 0.1 * Math.random();
-    let lp = 0;
-    for (let k2 = 0; k2 < tail; k2++) {
-      const t = k2 / sr;
-      let q = p[k2] * v2;
-      if (t < 0.012) {
-        lp += (Math.random() * 2 - 1 - lp) * 0.35;
-        q += lp * puff * Math.exp(-t * 320);
+function howl(c, rev, V) {
+  const sr = 32e3, T = 120 / rev, n = Math.max(4, Math.round(0.65 / T)), len = Math.round(sr * n * T), sum = new Float32Array(len), two = V.fire.some((f) => f[1]), apart = V.apart ?? 0.07;
+  const loud = V.fire.map((_, i) => 1 - V.rough * 0.38 * ((i * 7 + 3) % 5) / 4), width = Math.max(35e-5, Math.min(34e-4, 60 / rev * 0.085));
+  for (const side of two ? [0, 1] : [0]) {
+    const x = new Float32Array(len), y = new Float32Array(len), span = Math.min(len, Math.ceil(width * 9 * sr));
+    for (let k2 = 0; k2 < n; k2++) V.fire.forEach(([deg, bank], i) => {
+      if (bank !== side) return;
+      const at = Math.round((k2 + deg / 720 + (Math.random() - 0.5) * 6e-3 * V.rough) / n * len) + len, v2 = loud[i] * (1 + (Math.random() - 0.5) * 0.34 * V.rough);
+      let hiss = 0;
+      for (let j = 0; j < span; j++) {
+        const t = j / sr / width, p = t * Math.exp(1 - t) - 0.16 * Math.min(1, t / 3) * Math.exp(-t / 3);
+        hiss += (Math.random() * 2 - 1 - hiss) * 0.5;
+        x[(at + j) % len] += v2 * p * (1 + hiss * 0.55);
       }
-      d[(at + k2) % len] += q;
+    });
+    const d = sr / (2 * V.pipe * (side ? 1 + 0.15 * apart : 1)), d0 = Math.floor(d), f = d - d0;
+    let lp = 0;
+    for (let r = 0; r < 3; r++) for (let i = 0; i < len; i++) {
+      const a = y[(i - d0 + len * 9) % len], b = y[(i - d0 - 1 + len * 9) % len];
+      lp += (a + (b - a) * f - lp) * 0.55;
+      y[i] = x[i] - V.ring * lp;
     }
+    const g = side ? 1 - apart : 1, lag = side ? Math.round(sr * 35e-4 * apart) : 0;
+    for (let i = 0; i < len; i++) sum[(i + lag) % len] += y[i] * g;
   }
-  let mean = 0, e = 0;
-  for (let i = 0; i < len; i++) mean += d[i] / len;
-  for (let i = 0; i < len; i++) {
-    d[i] -= mean;
-    e += d[i] * d[i] / len;
+  const w = new Float32Array(len);
+  for (let i = 0; i < len; i++) w[i] = 0.22 * sum[i] + 2.8 * (sum[i] - sum[(i - 1 + len) % len]);
+  const eq = (b0, b1, b2, a0, a1, a2) => {
+    let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+    for (let r = 0; r < 2; r++) for (let i = 0; i < len; i++) {
+      const x = w[i], y = (b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2) / a0;
+      x2 = x1;
+      x1 = x;
+      y2 = y1;
+      y1 = y;
+      if (r) out[i] = y;
+    }
+    w.set(out);
+  }, out = new Float32Array(len);
+  for (const [hz, db] of V.tone) {
+    const q = 2 * Math.PI * hz / sr, al = Math.sin(q) / 2.2, A = 10 ** (db / 40), k2 = -2 * Math.cos(q);
+    eq(1 + al * A, k2, 1 - al * A, 1 + al / A, k2, 1 - al / A);
   }
-  const k = 1.1 / Math.sqrt(e);
-  for (let i = 0; i < len; i++) d[i] = Math.tanh(d[i] * k) * 0.62;
-  return buf;
+  {
+    const q = 2 * Math.PI * V.open / sr, al = Math.sin(q) / 1.3, k2 = Math.cos(q);
+    eq((1 - k2) / 2, 1 - k2, (1 - k2) / 2, 1 + al, -2 * k2, 1 - al);
+  }
+  {
+    const q = 2 * Math.PI * 38 / sr, al = Math.sin(q) / 1.4, k2 = Math.cos(q);
+    eq((1 + k2) / 2, -1 - k2, (1 + k2) / 2, 1 + al, -2 * k2, 1 - al);
+  }
+  const level = () => {
+    let e = 0, lp = 0;
+    for (let i = 0; i < len * 2; i++) {
+      const v2 = w[i % len];
+      lp += (v2 - lp) * 0.045;
+      if (i >= len) e += (v2 - lp) ** 2 * 0.8 + v2 * v2 * 0.2;
+    }
+    return Math.sqrt(e / len) || 1;
+  };
+  let k = V.bite * 0.55 / level();
+  for (let i = 0; i < len; i++) w[i] = Math.tanh(w[i] * k + 0.12) - 0.1194;
+  k = 0.25 / level();
+  const buf = c.createBuffer(1, len, sr), o = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) o[i] = Math.max(-1, Math.min(1, w[i] * k));
+  return { b: buf, rev: n * 120 * sr / len };
 }
+var LOOPS = 6;
 var SuperbikeEngine = class _SuperbikeEngine {
-  constructor(c, out, V = BIKE) {
+  constructor(c, out, V = VOICES.superbike) {
     this.c = c;
     this.out = out;
     this.V = V;
@@ -794,9 +866,9 @@ var SuperbikeEngine = class _SuperbikeEngine {
         for (let i = 0; i < len; i++) e[(i0 + i) % e.length] += (Math.random() * 2 - 1) * v2 * (1 - i / len) ** 2;
       }
       const span = V.red / V.idle;
-      K.cache = { c, v: V, n: n2, g, b: [0.063, 0.38, 0.68, 0.949].map((k) => V.idle * span ** k).map((hz) => ({ hz, b: howl(c, hz, Math.max(32, Math.round(hz * 1.2 / 4) * 4), V) })) };
+      K.cache = { c, v: V, n: n2, g, b: Array.from({ length: LOOPS }, (_, i) => howl(c, V.idle * span ** (i / (LOOPS - 1)), V)) };
     }
-    const t = this.t0 = c.currentTime, { b, n, g: grains } = K.cache, gain = (v2 = 0) => {
+    const t = this.t0 = this.then = c.currentTime, { b, n, g: grains } = K.cache, gain = (v2 = 0) => {
       const g = c.createGain();
       g.gain.value = v2;
       return g;
@@ -822,8 +894,8 @@ var SuperbikeEngine = class _SuperbikeEngine {
       s.buffer = q.b;
       s.loop = true;
       s.connect(v2).connect(this.low);
-      s.start(t, Math.random() * q.b.duration);
-      return { s, v: v2, hz: q.hz };
+      s.start(t);
+      return { s, v: v2, rev: q.rev };
     });
     this.whineVol = gain();
     this.whineVol.connect(out);
@@ -880,6 +952,8 @@ var SuperbikeEngine = class _SuperbikeEngine {
   gritVol;
   t0;
   held = 0;
+  then = 0;
+  spool = 0;
   quiet = 0;
   near = 1;
   static cache = null;
@@ -888,13 +962,14 @@ var SuperbikeEngine = class _SuperbikeEngine {
   skidVol;
   /** Engine speed, throttle and road speed, 0 to 1; `near` is how close it sounds, `ground` what the tyres are on. */
   update(rpm, load, rush, near = 1, ground = "road", slip = 0) {
-    const c = this.c, t = c.currentTime, age = t - this.t0, on = age < 0.3 ? 0 : 1, rev = age < 1.6 ? 0.34 * Math.exp(-Math.max(0, age - 0.3) * 3.6) : 0, r = clamp(rpm + rev), hz = this.V.idle + (this.V.red - this.V.idle) * clamp((r - 0.13) / 0.82) ** 1.12, at = Math.log2(hz), last = this.loops.length - 1;
+    const c = this.c, t = c.currentTime, age = t - this.t0, on = age < 0.3 ? 0 : 1, rev = age < 1.6 ? 0.34 * Math.exp(-Math.max(0, age - 0.3) * 3.6) : 0, r = clamp(rpm + rev), V = this.V, up = clamp((r - 0.12) / 0.83) ** 1.08, turns = (V.idle + (V.red - V.idle) * up) * (1 + V.rough * 0.022 * (1 - up) ** 3 * (Math.sin(t * 7.3) + Math.sin(t * 11.9))), at = Math.log2(turns), gap = Math.log2(V.red / V.idle) / (LOOPS - 1), last = this.loops.length - 1, dt = Math.min(0.1, Math.max(0, t - this.then));
+    this.then = t;
     this.near = near;
     this.loops.forEach((q, i) => {
-      let k = Math.max(0, 1 - Math.abs(at - Math.log2(q.hz)) / 1);
-      if (!i && hz < q.hz || i === last && hz > q.hz) k = 1;
-      q.s.playbackRate.setTargetAtTime(hz / q.hz, t, 0.025);
-      q.v.gain.setTargetAtTime(Math.sqrt(k), t, 0.03);
+      let k = Math.max(0, 1 - Math.abs(at - Math.log2(q.rev)) / gap);
+      if (!i && turns < q.rev || i === last && turns > q.rev) k = 1;
+      q.s.playbackRate.setTargetAtTime(turns / q.rev, t, 0.025);
+      q.v.gain.setTargetAtTime(k, t, 0.03);
     });
     const G = TYRES[ground], roll = near * clamp(rush * 2.6) ** 0.8, dig = ground === "sand" ? 0.35 * load * r : 0;
     this.tyreTone.frequency.setTargetAtTime(G.f * (0.75 + 0.9 * rush), t, 0.1);
@@ -902,23 +977,31 @@ var SuperbikeEngine = class _SuperbikeEngine {
     this.tyreVol.gain.setTargetAtTime(G.rush * roll, t, 0.1);
     this.gritVol.gain.setTargetAtTime(G.grit * near * Math.min(1, roll / Math.max(near, 0.01) + dig), t, 0.08);
     this.grit.playbackRate.setTargetAtTime(0.75 + 1.1 * rush, t, 0.1);
-    this.low.frequency.setTargetAtTime((560 + 1500 * r + 1900 * load * (0.35 + 0.65 * r)) * G.open, t, 0.05);
-    this.vol.gain.setTargetAtTime(on * near * (0.105 + 0.03 * r + 0.075 * load), t, on ? 0.05 : 0.02);
-    const f = 850 + 3300 * r, sing = this.V.whine * on * near * r * (0.18 + 0.82 * load);
+    this.low.frequency.setTargetAtTime(Math.min(7e3, V.open * (0.22 + 0.38 * r + 1 * load * (0.35 + 0.65 * r)) + 260) * G.open, t, 0.05);
+    this.vol.gain.setTargetAtTime(on * near * (0.15 + 0.055 * r + 0.125 * load), t, on ? 0.05 : 0.02);
+    const blow = V.blower ?? 0, turbo = V.turbo ?? 0, box = V.gears ?? 0;
+    this.spool += ((load > 0.2 ? clamp(load * (0.15 + 1.1 * r)) : 0.08) - this.spool) * (1 - Math.exp(-(load > 0.2 ? 2.6 : 1.5) * dt));
+    const f = blow ? 850 + 3300 * r : turbo ? 1500 + 5200 * this.spool : 300 + 2300 * rush, sing = on * near * (blow ? blow * r * (0.18 + 0.82 * load) : turbo ? turbo * 0.42 * this.spool ** 1.6 : box * 0.8 * rush * (0.4 + 0.6 * load));
     this.whine[0].frequency.setTargetAtTime(f, t, 0.05);
-    this.whine[1].frequency.setTargetAtTime(f * 0.5, t, 0.05);
+    this.whine[1].frequency.setTargetAtTime(box && !blow ? 300 + 2300 * rush : f * 0.5, t, 0.05);
     this.whine[2].frequency.setTargetAtTime(f * 1.503, t, 0.05);
-    this.whineVol.gain.setTargetAtTime(0.03 * sing, t, 0.06);
+    this.whineVol.gain.setTargetAtTime(0.03 * sing + 0.01 * on * near * box * rush, t, 0.06);
     this.rushTone.frequency.setTargetAtTime(f * 0.8, t, 0.06);
-    this.rushVol.gain.setTargetAtTime(0.045 * sing, t, 0.06);
+    this.rushVol.gain.setTargetAtTime(0.055 * sing, t, 0.06);
     const cry = ground === "road" ? Math.max(0, slip - 0.12) : 0;
     this.skidVol.gain.setTargetAtTime(near * 0.55 * cry, t, 0.05);
     this.skidTone.frequency.setTargetAtTime(860 + 420 * slip + 60 * Math.sin(t * 23), t, 0.04);
     this.windVol.gain.setTargetAtTime(near * 0.1 * rush * rush, t, 0.15);
     this.windTone.frequency.setTargetAtTime(320 + 620 * rush, t, 0.2);
-    if (load > 0.55 && r > 0.35 && this.V.whine > 0.3) this.held = Math.min(1, this.held + 0.03);
-    else if (load < 0.28 && this.held > 0.25 && t > this.quiet) {
-      this.chirp(this.held * r);
+    if (load > 0.5 && r > 0.35) this.held = Math.min(1, this.held + 1.8 * dt);
+    else if (load < 0.26 && this.held > 0.25 && t > this.quiet) {
+      const h = this.held * r;
+      if (blow) this.chirp(h);
+      else if (turbo) {
+        this.burst("bandpass", 2600, 1e3, 0.9, 0, 0.3, 0.16 * turbo * h * near);
+        if (turbo > 0.9) this.chirp(h * 0.5);
+      }
+      if (V.pop) this.crackle(V.pop * h);
       this.held = 0;
       this.quiet = t + 1.1;
     } else if (load < 0.1) this.held = 0;
@@ -927,6 +1010,15 @@ var SuperbikeEngine = class _SuperbikeEngine {
   shift(hard = 1) {
     this.burst("lowpass", 1500, 240, 0.9, 0.012, 0.075, 0.26 * hard * this.near);
     this.burst("bandpass", 2600, 900, 1.4, 0, 0.035, 0.1 * hard * this.near);
+  }
+  crackle(k) {
+    let at = 0.1;
+    for (let i = 0, n = 2 + Math.round(6 * k * Math.random() + 2 * k); i < n; i++) {
+      const v2 = (0.1 + 0.22 * Math.random()) * k * this.near;
+      this.burst("lowpass", 1700 + 900 * Math.random(), 260, 0.8, at, 0.05, v2);
+      this.burst("bandpass", 3e3, 1300, 1, at, 0.018, v2 * 0.5);
+      at += 0.035 + Math.random() * 0.11;
+    }
   }
   chirp(k) {
     let at = 0;
@@ -1045,10 +1137,16 @@ var BikeModel = class {
   bones = Array.from({ length: 5 }, () => new THREE3.Matrix4());
   local = Array.from({ length: 5 }, () => new THREE3.Matrix4());
   spin = 0;
+  frame;
   own = [];
-  constructor(o = {}) {
+  constructor(o = {}, design) {
+    this.frame = design?.frame ?? SUPER;
     const colours = { paint: o.paint ?? BIKE_COLOURS.paint, accent: o.accent ?? BIKE_COLOURS.accent }, art = stickers(o.name ?? "ABRASH", o.plate ?? "ABR 130", colours.accent, parseInt(colours.paint.slice(3, 5), 16) < 150), b = new MeshBatch(() => [0, 0, 0, 0]);
-    buildSuperbike((part, fn) => b.withBone(part, () => fn(b)), art.uv, colours);
+    {
+      const on = (part, fn) => b.withBone(part, () => fn(b));
+      if (design) design.build(on);
+      else buildSuperbike(on, art.uv, colours);
+    }
     const v3 = (h) => new THREE3.Vector3(...[1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255));
     const U = this.uniforms = {
       uBones: { value: this.bones },
@@ -1081,13 +1179,13 @@ var BikeModel = class {
   }
   /** Call once a frame, after changing `pose`. */
   update(dt) {
-    const { pose: p, local: L } = this, { front: F, rear: R } = WHEELS, T = (x, y, z) => new THREE3.Matrix4().makeTranslation(x, y, z), about = (v2, m) => T(v2.x, v2.y, v2.z).multiply(m).multiply(T(-v2.x, -v2.y, -v2.z));
+    const { pose: p, local: L } = this, { front: F, rear: R, stem: STEM2, rake: RAKE2, stand: STAND2 } = this.frame, T = (x, y, z) => new THREE3.Matrix4().makeTranslation(x, y, z), about = (v2, m) => T(v2.x, v2.y, v2.z).multiply(m).multiply(T(-v2.x, -v2.y, -v2.z));
     this.spin = (this.spin + p.speed * dt / F.r) % (Math.PI * 200);
     L[PART.BODY].makeRotationZ(p.lean);
-    L[PART.BARS].copy(L[0]).multiply(about(STEM, new THREE3.Matrix4().makeRotationAxis(RAKE, p.steer)));
+    L[PART.BARS].copy(L[0]).multiply(about(STEM2, new THREE3.Matrix4().makeRotationAxis(RAKE2, p.steer)));
     L[PART.FRONT].copy(L[1]).multiply(about(new THREE3.Vector3(0, F.r, F.z), new THREE3.Matrix4().makeRotationX(this.spin)));
     L[PART.REAR].copy(L[0]).multiply(about(new THREE3.Vector3(0, R.r, R.z), new THREE3.Matrix4().makeRotationX(this.spin * F.r / R.r)));
-    L[PART.STAND].copy(L[0]).multiply(about(STAND, new THREE3.Matrix4().makeRotationX((1 - p.stand) * 1.45)));
+    L[PART.STAND].copy(L[0]).multiply(about(STAND2, new THREE3.Matrix4().makeRotationX((1 - p.stand) * 1.45)));
   }
   dispose() {
     for (const d of this.own) d.dispose();

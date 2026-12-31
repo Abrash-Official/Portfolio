@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { LIGHT_SLOTS } from './lights';
 import { MeshBatch } from './MeshBatch';
-import { PILLION as SEAT } from './bikeFrame';
 import type { HouseBuilder } from './HouseBuilder';
 import { Pathfinder } from './Pathfinder';
 import type { Interactable } from './furniture';
@@ -14,7 +13,7 @@ import { BEAM_VERT, BLOB_FRAG } from './shaders';
 const SIZE = .94, wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (x: number, a: number, b: number): number => Math.max(a, Math.min(b, x)), smooth = (a: number, b: number, x: number): number => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, between = (a: number, b: number): number => a + Math.random() * (b - a), pick = <T>(l: T[]): T => l[Math.floor(Math.random() * l.length)];
 
 /** What the cat needs to know about the visitor. */
-export interface Him { x: number; z: number; yaw: number; v: number; seat: string; riding: boolean; /** in a car */ driving: boolean; bike: { x: number; z: number; yaw: number; v: number } }
+export interface Him { x: number; z: number; yaw: number; v: number; seat: string; riding: boolean; /** in a car */ driving: boolean; bike: { x: number; z: number; yaw: number; v: number; /** the bike as it stands and leans, and the seat behind him */ at: THREE.Matrix4; seat: { y: number; z: number } } }
 export type CatSound = 'meow' | 'purr' | 'eat' | 'drink' | 'flap' | 'hop';
 /** Somewhere to jump up to, and where to jump from. */
 interface Perch { x: number; z: number; y: number; from: [number, number]; yaw?: number; poses: PoseName[] }
@@ -24,7 +23,7 @@ const BED: Perch = { x: CAT_BED[0], z: CAT_BED[1], y: .138, from: [4.02, 6.12], 
 const SOFA: Perch = { x: .72, z: 2.13, y: .525, from: [.74, 1.42], yaw: Math.PI, poses: ['loaf', 'sit', 'groom', 'sleep'] };
 const PERCHES: Perch[] = [SOFA, { x: -4.55, z: 6.0, y: .445, from: [-4.5, 5.35], poses: ['sit', 'groom'] }, { x: -3.0, z: 6.95, y: .445, from: [-2.35, 6.9], poses: ['sit'] }, { x: 11.9, z: -6.6, y: .505, from: [11.2, -6.6], yaw: -Math.PI / 2, poses: ['loaf', 'sit', 'groom'] }, { x: -2.35, z: -8.3, y: .175, from: [-2.95, -7.75], poses: ['loaf', 'sit'] }];
 /** The back of the motorbike's seat, in the bike's own frame. */
-const PILLION = new THREE.Vector3(0, SEAT.y, SEAT.z), NOSE = .47, /** from its middle to a bowl it eats from */ REACH = .37;
+const NOSE = .47, /** from its middle to a bowl it eats from */ REACH = .37;
 
 /** The cat of the house. Left alone it wanders through every room and the garden, eats, drinks, washes and sleeps. Asked to, it follows the visitor, even onto the motorbike. */
 export class Cat {
@@ -67,6 +66,7 @@ export class Cat {
 
   /* ================= every frame ================= */
   update(dt: number, him: Him): void {
+    this.mount = him.bike;
     const { rig, house } = this, d = Math.hypot(him.x - this.x, him.z - this.z), x0 = this.x, z0 = this.z, yaw0 = this.yaw; this.hunger += dt / 110; this.thirst += dt / 90; this.sleepy += dt / 230; this.wary -= dt; rig.busy = 0; rig.look.yaw = rig.look.pitch = 0; this.duck = false; this.dodge -= dt;
     if (house.gate.open !== this.gateWas) { this.gateWas = house.gate.open; this.map.stale(); if (this.route.length) this.reroute(); }
     if (this.pour > 0) { const b = house.bowls, was = this.pour; this.pour = Math.max(0, was - dt); if (was > .75) b.food = Math.min(1, b.food + dt * 1.5); else b.water = Math.min(1, b.water + dt * 1.5); }
@@ -78,7 +78,7 @@ export class Cat {
     house.pet.x = this.x; house.pet.z = this.z; const i = this.item, k = d > .01 ? Math.min(.55, d) / d : 0; i.room = roomAt(this.x, this.z); i.spot[0] = this.x + (him.x - this.x) * k; i.spot[1] = this.z + (him.z - this.z) * k; i.anchor[0] = this.x; i.anchor[1] = this.y + .70; i.anchor[2] = this.z; i.shy = this.following; i.r = this.aboard || this.hop || this.fond > 0 ? 0 : .85; const h = .30; i.box = this.aboard ? [0, -9, 0, 0, -9, 0] : [this.x - h, this.y, this.z - h, this.x + h, this.y + .55, this.z + h];
   }
   private place(): void {
-    const { rig, blob } = this; if (this.aboard) rig.root.copy((this.house.uniforms.uBones.value as THREE.Matrix4[])[BONE.BIKE]).multiply(this.m.makeTranslation(PILLION.x, PILLION.y, PILLION.z)).multiply(this.m.makeScale(SIZE, SIZE, SIZE)); else rig.root.makeRotationY(this.yaw).multiply(this.m.makeRotationX(-this.tilt)).scale(this.s.set(SIZE, SIZE, SIZE)).setPosition(this.x, this.y, this.z);
+    const { rig, blob } = this; if (this.aboard) rig.root.copy(this.mount!.at).multiply(this.m.makeTranslation(0, this.mount!.seat.y, this.mount!.seat.z)).multiply(this.m.makeScale(SIZE, SIZE, SIZE)); else rig.root.makeRotationY(this.yaw).multiply(this.m.makeRotationX(-this.tilt)).scale(this.s.set(SIZE, SIZE, SIZE)).setPosition(this.x, this.y, this.z);
     const low = rig.pose === 'sleep' ? 1 : 0, up = this.hop ? clamp((this.y - Math.min(this.hop.y0, this.hop.y1)) * 1.6, 0, .7) : 0, floor = this.hop ? Math.min(this.hop.y0, this.hop.y1) : this.perch ? this.y - (this.perch === BED ? 0 : .002) : this.y; blob.matrix.makeRotationY(this.yaw).scale(this.s.set(.19 + .10 * low, 1, .36 - .06 * low)).setPosition(this.x, floor + .022, this.z); blob.matrixWorldNeedsUpdate = true; this.blobU.uA.value = this.aboard ? 0 : .40 * (1 - up);
   }
   private say(what: CatSound): void { this.onSay?.(what, this.x, this.z); }
@@ -153,7 +153,8 @@ export class Cat {
     this.house.doors.forEach((d, i) => { if (d.open || Math.abs(d.angle) > .6) return; const along = d.def.axis === 'x', s = (along ? this.z : this.x) - d.def.at, across = (along ? this.x : this.z) - d.def.c; if (Math.abs(s) > .62 || Math.abs(across) > .26) return; const dir = Math.sign(along ? Math.cos(this.yaw) : Math.sin(this.yaw)), u = s * dir; if (u > -.60 && u < .36) this.duck = true; if (u > -NOSE && u < .30) { const f = this.house.flaps[i], a = 1.28 * smooth(-NOSE, -.18, u); if (!f.a && !f.v) this.say('flap'); f.push = (along ? -dir : dir) * Math.max(.02, a); } });
     if (this.duck) this.rig.pose = 'duck';
   }
-  private saddle(out: THREE.Vector3): THREE.Vector3 { return out.copy(PILLION).applyMatrix4((this.house.uniforms.uBones.value as THREE.Matrix4[])[BONE.BIKE]); }
+  /** the bike it sits on, or is about to jump on to */ private mount: Him['bike'] | null = null;
+  private saddle(out: THREE.Vector3): THREE.Vector3 { const b = this.mount!; return out.set(0, b.seat.y, b.seat.z).applyMatrix4(b.at); }
 
   /** Close behind him wherever he goes: at his feet when he stops, beside him on the sofa, behind him on the motorbike. */
   private follow(dt: number, him: Him, d: number): void {

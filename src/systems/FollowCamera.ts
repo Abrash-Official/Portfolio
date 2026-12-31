@@ -31,7 +31,8 @@ export class FollowCamera {
   private readonly calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   /** Mouse, finger or stick: radians. */
-  look(dx: number, dy: number): void { if (this.first && this.ride > .5) this.glance = Math.max(-2.3, Math.min(2.3, this.glance - dx)); this.yaw = wrap(this.yaw - dx); this.pitch = Math.max(-.62, Math.min(1.12, this.pitch + dy)); this.rest = 0; this.turnTo = null; }
+  look(dx: number, dy: number): void { if (this.first && this.ride > .5) this.glance = Math.max(-this.reach, Math.min(this.reach, this.glance - dx)); this.yaw = wrap(this.yaw - dx); this.pitch = Math.max(-.62, Math.min(1.12, this.pitch + dy)); this.rest = 0; this.turnTo = null; }
+  /** how far to the side he is looking in the saddle or at the wheel, and how far his neck lets him: radians, + is left */ get aside(): number { return this.first && this.ride > .5 ? this.glance : 0; } reach = 1.6;
   zoomBy(f: number): void { this.far = Math.max(1.5, Math.min(6, this.far * f)); }
   /** Swing round until the camera is behind someone facing `facing`. */
   behind(facing: number, now = false, off = 0): void { const y = wrap(facing + Math.PI + off); this.glance = 0; if (now) { this.yaw = y; this.pitch = !this.first ? .15 : this.ride > .5 && !this.car ? .36 : .05; this.turnTo = null; } else this.turnTo = y; this.rest = 9; }

@@ -4,7 +4,8 @@ import type { Bucket } from './geo';
 import { buildBody, PAL, HIP, PIVOT, LIFT, FLOOR, FEET, DRAG } from './body';
 import type { Body, ToonDef } from './body';
 import { buildCoconut, STRAW } from './coconut';
-import { GRIP_HOLD, SADDLE, gripAt } from '../world/bikeFrame';
+import { GRIP_HOLD, SUPER, gripAt } from '../world/bikeFrame';
+import type { BikeFrame } from '../world/bikeFrame';
 import { mountPose } from '../world/mount';
 import type { MountPose } from '../world/mount';
 import { AVATAR_VERT, AVATAR_FRAG, EYE_VERT, EYE_FRAG, GROUND_VERT, GROUND_FRAG, shadowTarget } from './shaders';
@@ -21,7 +22,7 @@ const HOP = 3.95, GRAVITY = 11;
 
 export interface AvatarView { camera: THREE.PerspectiveCamera; azimuth: number; elevation: number; width: number; height: number; dpr: number }
 /** Astride the motorbike. k runs from standing beside it (0) to in the saddle (1); angles in radians, speed in world units per second. */
-export interface Ride { x: number; y: number; z: number; yaw: number; roll: number; steer: number; k: number; speed: number; /** nose down on a slope */ pitch?: number; /** getting on or off; leave it out and he simply rides */ mount?: MountPose; /** in a car instead: how high its seat is, where the steering wheel is seen from his hips (up and ahead), and how far it is turned */ car?: { /** how far he leans back, in radians: more under a low roof */ back: number; y: number; hy: number; hz: number; turn: number } }
+export interface Ride { /** the motorbike's own measurements */ bike?: BikeFrame; x: number; y: number; z: number; yaw: number; roll: number; steer: number; k: number; speed: number; /** nose down on a slope */ pitch?: number; /** getting on or off; leave it out and he simply rides */ mount?: MountPose; /** in a car instead: how high its seat is, where the steering wheel is seen from his hips (up and ahead), and how far it is turned */ car?: { /** how far he leans back, in radians: more under a low roof */ back: number; y: number; hy: number; hz: number; turn: number } }
 export interface Seat { x: number; z: number; height: number; yaw: number; recline?: number; /** something to lie down on: which way his feet point then, and how far he shuffles over */ lie?: { yaw: number; dx: number; dz: number; /** how much higher he lies than he sat, or lower on sloping ground */ dy?: number }; /** something low without a back: he leans on his knees, 0 to 1 */ hunch?: number }
 type SeatState = 'none' | 'approach' | 'turn' | 'lower' | 'seated' | 'rise';
 interface Follower { k: number; a: number; v: number; b: number; w: number }
@@ -60,7 +61,9 @@ const AFLOAT = 1.30;
 const CRAWL = { x: curve([[0, -.06], [.16, -.02], [.32, .10], [.46, -.04], [.60, .12], [.68, .34], [.78, .58], [.88, .42], [1, -.06]]), y: curve([[0, .93], [.16, .97], [.32, .60], [.46, .02], [.60, -.72], [.68, -.78], [.78, -.32], [.88, .36], [1, .93]]), z: curve([[0, .16], [.16, .20], [.32, .62], [.46, .74], [.60, .38], [.68, .04], [.78, -.20], [.88, -.20], [1, .16]]) };
 const TAU = Math.PI * 2;
 /** In the saddle. */
-const RIDING: MountPose = mountPose(1, { x: .7, z: 0, yaw: 0 });
+const RIDING = new Map<BikeFrame, MountPose>();
+/** Firmly in the saddle of that bike. */
+const riding = (F: BikeFrame): MountPose => { let m = RIDING.get(F); if (!m) RIDING.set(F, m = mountPose(1, { x: .7, z: 0, yaw: 0 }, F)); return m; };
 
 /**
  * The Ghibli figure from reference/character.html, living in real world space.
@@ -127,7 +130,7 @@ export class GhibliAvatar {
   private readonly cloth3: Follower[] = [11, 13, 18].map(k => ({ k, a: 0, v: 0, b: 0, w: 0 }));
   private readonly hemF = [0, 0]; private readonly laceF = [0, 0];
   private readonly was = { shin: [0, 0], y: [0, 0], hy: NaN, hx: NaN, by: NaN, bob: 0, tw: 0 };
-  private readonly pose = { lean: 0, twist: 0, roll: 0, nod: 0, bob: 0, /** the torso settles into the hips when he sits */ sink: 0, shift: V() };
+  private readonly pose = { lean: 0, twist: 0, roll: 0, nod: 0, bob: 0, level: 0, gaze: 0, /** the torso settles into the hips when he sits */ sink: 0, shift: V() };
   private readonly pelvis = new THREE.Matrix4(); private readonly pelvisInv = new THREE.Matrix4(); private readonly hipQ = quat();
   private readonly f3a = [0, 0, 0]; private readonly f3b = [0, 0, 0]; private readonly f3c = [0, 0, 0]; private readonly f3d = [0, 0, 0];
   private readonly f3e = [0, 0, 0]; private readonly f3f = [0, 0, 0]; private readonly f3g = [0, 0, 0]; private readonly f3h = [0, 0, 0]; private readonly f3i = [0, 0, 0];
@@ -331,7 +334,7 @@ export class GhibliAvatar {
     man.rotation.y = -.06 * (1 - S.go) * (1 - Math.max(S.sit, rk)) + S.turn; man.rotation.z = R ? R.roll : 0; man.rotation.x = R?.pitch ?? 0; man.position.set(0, -FLOOR, 0); pose.sink = 0; if (R) { man.position.applyEuler(man.rotation); } this.stride(dt, pulse); const lean = pose.lean;
     if (S.swim > 0) { const f = S.flat; if (this.held) { man.quaternion.copy(this.held.q); man.position.copy(HUB).applyQuaternion(man.quaternion).negate(); } else { man.rotation.x = mix(1.45, 1.50, S.crawl) * f; man.position.copy(HUB).applyEuler(man.rotation).negate(); man.position.y += HUB.y - FLOOR + S.swim * (6.2 * f + (calm ? 0 : .35 * Math.sin(S.t * 1.7) * (1 - f) + .22 * f * Math.sin(S.sw * TAU * 2))); man.position.z += HUB.z; } }
     chest.rotation.set(S.pitch * .03 + lean, S.body + pose.twist, -.026 + pose.roll + (calm ? 0 : Math.sin(t * .6) * .004)); chest.position.copy(HIP).add(pose.shift); chest.position.y -= pose.sink; chest.scale.set(1 + br * .0015, 1 + br * .0022, 1 + br * .006);
-    head.rotation.set(S.pitch - lean * .82 + pose.nod - la * .10 + (la ? Math.sin(t * 22) * .012 * la : 0) + br * .006 + pulse * .13, S.yaw + .06 * away - pose.twist * .9, .080 - S.yaw * .10 - pose.roll * .8 + Math.sin(t * .45) * .012 * (calm ? 0 : 1));
+    head.rotation.set(S.pitch - lean * .82 + pose.nod - la * .10 + (la ? Math.sin(t * 22) * .012 * la : 0) + br * .006 + pulse * .13, S.yaw + .06 * away - pose.twist * .9 + pose.gaze, .080 - S.yaw * .10 - pose.roll * .8 + pose.level + Math.sin(t * .45) * .012 * (calm ? 0 : 1));
     const A = S.angle = wrapAngle(man.rotation.y + S.body + head.rotation.y - view.azimuth) / rad(1);
     G.uUnit.value = 2 * camDist * Math.tan(rad(view.camera.fov / 2)) / (view.height * view.dpr) / SCALE; G.uPx.value = Math.max(1, view.dpr);
     const far = smooth(.05, .13, G.uUnit.value);
@@ -483,7 +486,7 @@ export class GhibliAvatar {
   /** Two steps make a cycle. While a foot carries him it is nailed to the ground, so he never skates; hip and knee are solved from the foot. */
   private stride(dt: number, pulse: number): void {
     const S = this.state, { pose, legs, pelvis, pelvisInv, hipQ } = this, go = S.go, sit = S.sit, body = this.groundU.uBody.value as THREE.Vector4;
-    pose.lean = pose.twist = pose.roll = pose.nod = pose.bob = 0; pose.shift.set(0, 0, 0); body.set(0, 0, 5.2, 0);
+    pose.lean = pose.twist = pose.roll = pose.nod = pose.bob = pose.level = pose.gaze = 0; pose.shift.set(0, 0, 0); body.set(0, 0, 5.2, 0);
     if (sit > 0) { this.sitPose(dt, sit, pulse); return; } if (this.ride) { this.ridePose(dt, this.ride); return; } if (S.swim > .02) { this.swimPose(dt); return; } const cup = this.sipping(), air = S.air, pat = S.pat, bend = S.bend + pat * 1.9, held = Math.max(go, air, Math.min(1, bend * 8), cup.hands);
     const r = S.run, beat = Math.max(S.v, S.step), T = TC(beat), d = DUTY(beat), a = S.v * T * d / 2, turn = this.man.rotation.y;
     const before = (S.ph * 2) % 1; S.ph = (S.ph + dt / T * (beat > .05 ? 1 - air * .85 : 0)) % 1; if (go > .5 && air < .3 && S.v > 4 && (S.ph * 2) % 1 < before) this.onStep?.(r > .5);
@@ -532,9 +535,9 @@ export class GhibliAvatar {
   /** Astride the motorbike: hips over the saddle, feet on the pegs. On the way there the feet, hips and hands follow mountPose. */
   private ridePose(dt: number, r: Ride): void {
     if (r.car) { this.drivePose(dt, r.car); return; }
-    const { pose, pelvis, pelvisInv, hipQ, legs } = this, S = this.state, M = r.mount ?? (RIDING.lean = .72, RIDING), k = r.mount ? r.k : 1, buzz = this.calm ? 0 : Math.sin(S.t * 41) * .018 * k, drop = (SADDLE.y / SCALE + FLOOR + 1.35) + 9.55, c = Math.cos(M.yaw), q = Math.sin(M.yaw);
-    pose.shift.set(0, drop * M.hip + buzz, 0); pose.bob = 0; pose.lean = M.lean + .14 * Math.min(1, r.speed / 9) * k; pose.nod = -.04 * k; pose.twist = -r.steer * .18 * k; pose.roll = M.roll * .55;   // tucked in behind the screen, lower the faster he goes
-    pelvis.makeTranslation(HUB.x, HUB.y + pose.shift.y, HUB.z).multiply(tm().makeRotationFromEuler(tmpE.set(.16 * k + M.lean * .22 * (1 - k), 0, M.roll))).multiply(tm().makeTranslation(-HUB.x, -HUB.y, -HUB.z)); legs.matrix.copy(pelvis); pelvisInv.copy(pelvis).invert(); hipQ.setFromRotationMatrix(pelvis);
+    const { pose, pelvis, pelvisInv, hipQ, legs } = this, S = this.state, F = r.bike ?? SUPER, M = r.mount ?? riding(F), k = r.mount ? r.k : 1, buzz = this.calm ? 0 : Math.sin(S.t * 41) * .018 * k, drop = (F.saddle.y / SCALE + FLOOR + 1.35) + 9.55, c = Math.cos(M.yaw), q = Math.sin(M.yaw);
+    pose.shift.set(0, drop * M.hip + buzz, 0); pose.bob = 0; pose.lean = M.lean + (.03 + .15 * F.lean) * Math.min(1, r.speed / 9) * k; pose.nod = -.04 * k; pose.twist = -r.steer * .18 * k; pose.roll = M.roll * .55; const over = -r.roll * Math.min(1, r.speed / 9) * k, off = F.hang ?? 0; pose.shift.x = Math.sin(over) * off * .16 / SCALE; pose.roll -= over * off * .30; pose.level = over * .42; pose.gaze = over * .38;   /* in a corner he shifts his weight, and keeps his head level and his eyes on the way out */   // tucked in behind the screen, lower the faster he goes
+    pelvis.makeTranslation(HUB.x + pose.shift.x * .8, HUB.y + pose.shift.y, HUB.z).multiply(tm().makeRotationFromEuler(tmpE.set(.16 * k + M.lean * .22 * (1 - k), 0, M.roll))).multiply(tm().makeTranslation(-HUB.x, -HUB.y, -HUB.z)); legs.matrix.copy(pelvis); pelvisInv.copy(pelvis).invert(); hipQ.setFromRotationMatrix(pelvis);
     for (let n = 0; n < 2; n++) {
       const s = n ? 1 : -1, R = this.legRest[n], [fx, fy, fz, tip] = M.feet[n], dx = (fx - M.x) / SCALE, dz = (fz - M.z) / SCALE, x = dx * c - dz * q, z = dx * q + dz * c, aim = tq().setFromAxisAngle(YAX, -FEET.turn * s * .7 * M.hip).multiply(tq().setFromAxisAngle(this.body.TIP[n + 2], tip));
       this.leg(n, tv(x + (R.A.x - FEET.x * s) * (1 - k), R.A.y + fy / SCALE + Math.sin(tip) * .9, z + (R.A.z - FEET.z) * (1 - k)), aim, 1, -tip * .4, 0, dt); this.foot(n, x, z, FEET.turn * s, fy / SCALE);
@@ -563,8 +566,8 @@ export class GhibliAvatar {
   /** Both hands reach for the grips, wherever the bars are turned and wherever he stands. */
   private holdBars(r: Ride): void {
     if (r.car) { this.holdWheel(r.car); return; }
-    const M = r.mount ?? RIDING; if (M.hands <= 0) return; const c = Math.cos(M.yaw), q = Math.sin(M.yaw);
-    for (let n = 0; n < 2; n++) { const s = n ? 1 : -1, g = gripAt(s, r.steer, tv()), dx = g.x + s * GRIP_HOLD.x - M.x, dz = g.z + GRIP_HOLD.z - M.z; this.grab(n, tv((dx * c - dz * q) / SCALE, (g.y + GRIP_HOLD.y) / SCALE + FLOOR, (dx * q + dz * c) / SCALE), M.hands, tv(s * .75, -.62, -.42), -GRIP_HOLD.wrist, GRIP_HOLD.fist); }
+    const F = r.bike ?? SUPER, M = r.mount ?? riding(F); if (M.hands <= 0) return; const c = Math.cos(M.yaw), q = Math.sin(M.yaw);
+    for (let n = 0; n < 2; n++) { const s = n ? 1 : -1, g = gripAt(s, r.steer, tv(), F), dx = g.x + s * GRIP_HOLD.x - M.x, dz = g.z + GRIP_HOLD.z - M.z; this.grab(n, tv((dx * c - dz * q) / SCALE, (g.y + GRIP_HOLD.y) / SCALE + FLOOR, (dx * q + dz * c) / SCALE), M.hands, tv(s * .75, -.62, -.42), -GRIP_HOLD.wrist, GRIP_HOLD.fist); }
   }
   /** How far he bends towards the counter, lifts the coconut and tips his head to the straw. */
   private sipping(): { reach: number; lift: number; suck: number; hands: number } { const t = this.state.sip; return t < 0 ? { reach: 0, lift: 0, suck: 0, hands: 0 } : { hands: smooth(.05, .50, t) * (1 - smooth(4.15, 4.6, t)), reach: smooth(.05, .50, t) * (1 - smooth(.62, 1.15, t)) + smooth(3.35, 3.85, t) * (1 - smooth(4.10, 4.5, t)), lift: smooth(.58, 1.35, t) * (1 - smooth(3.05, 3.85, t)), suck: smooth(1.25, 1.6, t) * (1 - smooth(2.8, 3.1, t)) }; }

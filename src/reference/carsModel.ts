@@ -8,6 +8,7 @@ import { SuperbikeEngine } from '../systems/SuperbikeEngine';
 import { drive } from '../race/drive';
 import { Paintbox } from './paintbox';
 
+export { VOICES } from '../systems/voices';
 export { SuperbikeEngine as CarEngine, drive };
 /** What there is: id, name, and a line about it. */
 export const CAR_LIST = CARS.map(({ id, name, line }) => ({ id, name, line }));

@@ -91,14 +91,17 @@ It is slow indoors and fast on grass and paving. On sand it only reaches about h
 
 The road in front of the garage goes over a bridge to an island with a circuit. The *Race* button takes you straight there. Drive or ride onto the track and the clock starts at the line; a lap only counts if it goes all the way round without leaving the road.
 
-Beside the track is a showroom: Bugatti Chiron, Koenigsegg Jesko, Lamborghini Aventador, Ferrari F40, McLaren P1, Porsche 911 GT3, Nissan Skyline GT-R, Ford Mustang, a formula car, Fiat 500 and Mercedes G-Class. Each has its own speed, grip and engine sound.
+Beside the track is a showroom: Bugatti Chiron, Koenigsegg Jesko, Lamborghini Aventador, Ferrari F40, McLaren P1, Porsche 911 GT3, Nissan Skyline GT-R, Ford Mustang, a formula car, Fiat 500 and Mercedes G-Class. Next to them, right beside the road, stand six motorbikes: Ducati Panigale V4, Harley-Davidson Softail, BMW R 1250 GS, KTM 450 SX-F, Triumph Thruxton R and Vespa Primavera. Each has its own speed, grip and engine sound; the Harley leans less, the KTM and the BMW mind grass and sand less.
 
 | | Desktop | Touch |
 |---|---|---|
 | Get in a car, or out of it | E | Tap it, *Get out* button |
 | Drive | The same keys as the motorbike | The same as the motorbike |
-| Start a race: five lights, three laps | F in a car or on the motorbike | *Start a race* button |
+| Get on a motorbike, or off it | E | Tap it, *Get off* button |
+| Start a race: five lights, three laps | F in a car or on a motorbike | *Start a race* button |
 | Back onto the road when stuck | R | *Back on track* button |
+
+Before a race the road is cleared: cars and bikes that were left on the track go back to the showroom.
 
 Your best lap in each vehicle is kept in the browser, and after that its ghost drives along for you to beat. Other people cannot join yet: `src/race/` keeps every vehicle as a small packed state and a race takes any number of drivers, so a server that passes those states on is what is missing. The speedometer counts double, because the circuit is small.
 
@@ -144,8 +147,13 @@ src/world/superbike.ts      its shape and colours
 src/world/bikeFrame.ts      where the rider sits, holds on and puts their feet
 src/world/circuit.ts        where the race track, the bridge and the showroom are
 src/world/Speedway.ts       what they look like
+src/world/Rack.ts           the motorbikes of the showroom, drawn together
+src/world/bikeModels.ts     the shape, seat, handling and engine of each of them
+src/world/bikeKit.ts        what motorbikes are made with
 src/world/Cars.ts           the cars: getting in, driving, parking, the ghost
-src/world/carModels.ts      the shape, colours, handling and engine of each car
+src/world/carModels.ts      the list of cars, and the formula car
+src/world/supercars.ts      the shape, colours, handling and engine of the six sports cars
+src/world/classics.ts       the same for the Skyline, Mustang, Fiat 500 and G-Class
 src/world/carKit.ts         what car bodies are made with
 src/race/                   how cars drive, laps and races, recorded laps, vehicle states for multiplayer
 src/world/Cat.ts            the cat: where it goes, following, eating, riding along
@@ -166,7 +174,8 @@ src/systems/FollowCamera.ts the third-person and first-person camera
 src/systems/                dollhouse camera, input, sound, storage, achievements
 src/games/                  Data Snake and Neural Breaker (loaded on demand)
 src/ui/                     HUD, windows, 2D view, icons
-src/systems/SuperbikeEngine.ts  the engine sound
+src/systems/SuperbikeEngine.ts  the engine sound of every car and motorbike
+src/systems/voices.ts       what each engine is like: when its cylinders fire, its revs, pipes and turbos
 src/reference/              the pages round the standalone models
 reference/character.html    the original character study
 reference/bike.html         the motorbike on its own: open it in a browser
@@ -179,6 +188,8 @@ reference/animals.html      every fish, turtle, crab and bird on its own
 reference/animals.js        the same as a module: createAnimal('turtle')
 reference/cars.html         every car on its own, with its engine
 reference/cars.js           the same as a module: createCar('jesko')
+reference/bikes.html        every motorbike of the showroom on its own, with its engine
+reference/bikes.js          the same as a module: createBike('vespa')
 reference/track.html        the race track, showroom and bridge on their own
 reference/track.js          the same as a module: createTrack(renderer)
 reference/moves.html        the character sitting by the fire, swimming, wet, drinking, lying down, getting on the bike, attacked by a shark

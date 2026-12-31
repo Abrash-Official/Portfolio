@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { MeshBatch } from '../world/MeshBatch';
 import { BIKE_COLOURS, buildSuperbike, PART } from '../world/superbike';
 import type { BikeColours, BikeDecals } from '../world/superbike';
-import { GRIP, gripAt, PEG, PILLION, RAKE, SADDLE, STAND, STEM, WHEELS } from '../world/bikeFrame';
+import { GRIP, gripAt, PEG, PILLION, SADDLE, SUPER } from '../world/bikeFrame';
+import type { BikeFrame } from '../world/bikeFrame';
+import type { BikeDesign } from '../world/bikeModels';
 
 export { SuperbikeEngine } from '../systems/SuperbikeEngine';
 export { BIKE_COLOURS, GRIP, gripAt, PEG, PILLION, SADDLE };
@@ -53,10 +55,11 @@ function stickers(name: string, plate: string, accent: string, dark: boolean): {
  */
 export class BikeModel {
   readonly group = new THREE.Group(); readonly pose: BikePose = { speed: 0, steer: 0, lean: 0, stand: 1 };
-  readonly uniforms; private readonly bones = Array.from({ length: 5 }, () => new THREE.Matrix4()); private readonly local = Array.from({ length: 5 }, () => new THREE.Matrix4()); private spin = 0; private readonly own: { dispose(): void }[] = [];
+  readonly uniforms; private readonly bones = Array.from({ length: 5 }, () => new THREE.Matrix4()); private readonly local = Array.from({ length: 5 }, () => new THREE.Matrix4()); private spin = 0; private readonly frame: BikeFrame; private readonly own: { dispose(): void }[] = [];
 
-  constructor(o: BikeOptions = {}) {
-    const colours = { paint: o.paint ?? BIKE_COLOURS.paint, accent: o.accent ?? BIKE_COLOURS.accent }, art = stickers(o.name ?? 'ABRASH', o.plate ?? 'ABR 130', colours.accent, parseInt(colours.paint.slice(3, 5), 16) < 150), b = new MeshBatch(() => [0, 0, 0, 0]); buildSuperbike((part, fn) => b.withBone(part, () => fn(b)), art.uv, colours);
+  constructor(o: BikeOptions = {}, design?: BikeDesign) {
+    this.frame = design?.frame ?? SUPER;
+    const colours = { paint: o.paint ?? BIKE_COLOURS.paint, accent: o.accent ?? BIKE_COLOURS.accent }, art = stickers(o.name ?? 'ABRASH', o.plate ?? 'ABR 130', colours.accent, parseInt(colours.paint.slice(3, 5), 16) < 150), b = new MeshBatch(() => [0, 0, 0, 0]); { const on = (part: number, fn: (b: MeshBatch) => void) => b.withBone(part, () => fn(b)); if (design) design.build(on); else buildSuperbike(on, art.uv, colours); }
     const v3 = (h: string) => new THREE.Vector3(...[1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255));
     const U = this.uniforms = { uBones: { value: this.bones }, uRes: { value: new THREE.Vector2(1, 1) }, uInkPx: { value: o.ink ?? 1.5 }, uInk: { value: v3('#2a1a14') }, uAtlas: { value: art.map }, uGlow: { value: 1 }, /** towards the sun */ uKey: { value: new THREE.Vector3(.55, .72, .42).normalize() }, uKeyCol: { value: new THREE.Vector3(1.10, 1.02, .88) }, uShadeCol: { value: new THREE.Vector3(.62, .60, .78) } };
     const size = new THREE.Vector2(), add = (g: THREE.BufferGeometry, vertexShader: string, fragmentShader: string, side: THREE.Side, defines = {}) => { const m = new THREE.ShaderMaterial({ uniforms: U, vertexShader, fragmentShader, side, defines }), x = new THREE.Mesh(g, m); x.frustumCulled = false; this.own.push(g, m); this.group.add(x); return x; };
@@ -66,7 +69,7 @@ export class BikeModel {
   }
   /** Call once a frame, after changing `pose`. */
   update(dt: number): void {
-    const { pose: p, local: L } = this, { front: F, rear: R } = WHEELS, T = (x: number, y: number, z: number) => new THREE.Matrix4().makeTranslation(x, y, z), about = (v: THREE.Vector3, m: THREE.Matrix4) => T(v.x, v.y, v.z).multiply(m).multiply(T(-v.x, -v.y, -v.z)); this.spin = (this.spin + p.speed * dt / F.r) % (Math.PI * 200);
+    const { pose: p, local: L } = this, { front: F, rear: R, stem: STEM, rake: RAKE, stand: STAND } = this.frame, T = (x: number, y: number, z: number) => new THREE.Matrix4().makeTranslation(x, y, z), about = (v: THREE.Vector3, m: THREE.Matrix4) => T(v.x, v.y, v.z).multiply(m).multiply(T(-v.x, -v.y, -v.z)); this.spin = (this.spin + p.speed * dt / F.r) % (Math.PI * 200);
     L[PART.BODY].makeRotationZ(p.lean); L[PART.BARS].copy(L[0]).multiply(about(STEM, new THREE.Matrix4().makeRotationAxis(RAKE, p.steer))); L[PART.FRONT].copy(L[1]).multiply(about(new THREE.Vector3(0, F.r, F.z), new THREE.Matrix4().makeRotationX(this.spin)));
     L[PART.REAR].copy(L[0]).multiply(about(new THREE.Vector3(0, R.r, R.z), new THREE.Matrix4().makeRotationX(this.spin * F.r / R.r))); L[PART.STAND].copy(L[0]).multiply(about(STAND, new THREE.Matrix4().makeRotationX((1 - p.stand) * 1.45)));
   }

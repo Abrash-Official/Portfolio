@@ -8,7 +8,7 @@ import { shadowTarget } from '../avatar/shaders';
 import { LIGHT_SLOTS } from './lights';
 import { farShore, groundAt, ringAt, sandAt } from './layout';
 import { palm } from './beachProps';
-import { BAYS, BRIDGE, deckAt, gridSpot, HALF, HALL, paved, placeAt, RIM, SAMPLES, SPEEDWAY, TRACK, trackAt, YARD } from './circuit';
+import { BAYS, BRIDGE, deckAt, gridSpot, HALF, HALL, paved, placeAt, RIM, SAMPLES, SPEEDWAY, STALLS, TRACK, trackAt, YARD } from './circuit';
 import { GRASS_FRAG, GRASS_VERT } from './shaders';
 import { hex } from './MeshBatch';
 
@@ -106,15 +106,17 @@ export class Speedway {
   private showroom(b: MeshBatch, uv: Record<string, UV>): void {
     const { x0, x1, wings } = HALL, col = this.house.collisions, eave = 3.35, ridge = 5.5, xm = (x0 + x1) / 2, over = .9;
     for (const [wi, w] of wings.entries()) {
-      const { z0, z1, bays } = w, zc = (z0 + z1) / 2, l = z1 - z0, step = l / bays; b.slab(x0, z0, x1, z1, .05, { c: '#e9d9b6', fx: FX.TILES, seg: 2 }); b.box(x1 - x0 + .16, .05, l + .16, xm, -.03, zc, { c: '#b98a5c', ink: 'thin' });
+      const { z0, z1, posts } = w, bays = posts.length - 1, zc = (z0 + z1) / 2, l = z1 - z0; b.slab(x0, z0, x1, z1, .05, { c: '#e9d9b6', fx: FX.TILES, seg: 2 }); b.box(x1 - x0 + .16, .05, l + .16, xm, -.03, zc, { c: '#b98a5c', ink: 'thin' });
       // back wall with a wide window to the sea in every bay
       const y0 = .75, y1 = 2.55; b.box(.16, y0, l, x0, 0, zc, { c: WALL, ink: 'none' }); b.box(.16, eave - y1, l, x0, y1, zc, { c: WALL, ink: 'none', bottom: true });
-      for (let i = 0; i <= bays; i++) { const z = z0 + i * step; b.box(.34, eave, .34, x0, 0, z, grain(WOOD)); b.box(.30, eave, .30, x1, 0, z, grain(WOOD)); b.box(.46, .22, .46, x1, 0, z, { c: STONE }); col.add(x1, z, .34, .34); if (i < bays) { const c = z + step / 2; b.box(.1, .08, step, x0, y0, c, grain(DARK, { ink: 'thin' })); b.box(.08, y1 - y0, .06, x0, y0, c, grain(DARK, { ink: 'thin' })); for (const s of [-1, 1]) b.bar([[x1, eave - .75, z + (s > 0 ? 0 : step)], [x1, eave - .06, z + (s > 0 ? .7 : step - .7)]], .06, grain(WOOD, { ink: 'hull' }), 5); } }
+      for (let i = 0; i <= bays; i++) { const z = posts[i], step = (posts[i + 1] ?? z) - z; b.box(.34, eave, .34, x0, 0, z, grain(WOOD)); b.box(.30, eave, .30, x1, 0, z, grain(WOOD)); b.box(.46, .22, .46, x1, 0, z, { c: STONE }); col.add(x1, z, .34, .34); if (i < bays) { const c = z + step / 2; b.box(.1, .08, step, x0, y0, c, grain(DARK, { ink: 'thin' })); b.box(.08, y1 - y0, .06, x0, y0, c, grain(DARK, { ink: 'thin' })); for (const s of [-1, 1]) b.bar([[x1, eave - .75, z + (s > 0 ? 0 : step)], [x1, eave - .06, z + (s > 0 ? .7 : step - .7)]], .06, grain(WOOD, { ink: 'hull' }), 5); } }
       const end = wi ? z1 : z0; b.box(x1 - x0, eave, .16, xm, 0, end, { c: WALL }); col.addRect(x0, end - .1, x1, end + .1); col.addRect(x0 - .1, z0, x0 + .1, z1);
       this.house.farBlocks.push({ x0: x0 - over, y0: eave - .1, z0: z0 - .6, x1: x1 + over, y1: ridge, z1: z1 + .6, on: true, wall: false }, { x0: x0 - .1, y0: 0, z0, x1: x0 + .1, y1: eave, z1, on: true, wall: false }, { x0, y0: 0, z0: end - .1, x1, y1: eave, z1: end + .1, on: true, wall: false });
     }
     // a board beside every car
-    BAYS.forEach((p, i) => { const z = p.z - 1.55, x = x1 - .35; b.at(x, 0, z, Math.PI / 2, () => { b.cyl(.16, .15, .04, 0, .03, 0, hull(BLACK), 10); b.bar([[0, .05, 0], [0, .92, 0]], .025, hull(BLACK), 5); b.at(0, .98, .02, 0, () => { b.box(.90, .30, .04, 0, -.03, 0, grain(DARK, { bottom: true })); b.decal(.84, .245, 0, .12, .024, uv['car' + i], .12); }, -.5); }); Object.assign(col.add(x, z, .3, .5), { top: 1.1 }); });
+    BAYS.forEach((p, i) => { const z = p.z - 1.42, x = x1 - .35; b.at(x, 0, z, Math.PI / 2, () => { b.cyl(.16, .15, .04, 0, .03, 0, hull(BLACK), 10); b.bar([[0, .05, 0], [0, .92, 0]], .025, hull(BLACK), 5); b.at(0, .98, .02, 0, () => { b.box(.90, .30, .04, 0, -.03, 0, grain(DARK, { bottom: true })); b.decal(.84, .245, 0, .12, .024, uv['car' + i], .12); }, -.5); }); Object.assign(col.add(x, z, .3, .5), { top: 1.1 }); });
+    // and a low slanted plate in front of every motorbike, which he rides out over
+    STALLS.forEach((p, i) => b.at(x1 - .62, .035, p.z, Math.PI / 2, () => { b.box(1.0, .30, .03, 0, 0, 0, grain(DARK, { bottom: true })); b.decal(.94, .262, 0, .15, .018, uv['car' + (BAYS.length + i)], .12); }, -1.18));
     // the gate over the road
     const zg = BRIDGE.z, xg = x0 + .4; for (const s of [-1, 1]) { const z = zg + s * 3.32; b.box(.5, 5.0, .34, xg, 0, z, grain(WOOD)); b.box(.7, .4, .5, xg, 0, z, { c: STONE }); col.add(xg, z, .5, .34); }
   }
@@ -122,13 +124,13 @@ export class Speedway {
   /** Built last, so that the dollhouse view can leave them out and look into the halls. */
   private roofs(b: MeshBatch, uv: Record<string, UV>): void {
     const { x0, x1, wings } = HALL, eave = 3.35, ridge = 5.5, xm = (x0 + x1) / 2, over = .9, zg = BRIDGE.z, xg = x0 + .4; b.begin('roofs');
-    for (const { z0, z1, bays } of wings) {
-      const zc = (z0 + z1) / 2, l = z1 - z0, step = l / bays;
+    for (const { z0, z1, posts } of wings) {
+      const zc = (z0 + z1) / 2, l = z1 - z0, bays = posts.length - 1;
       b.box(.34, .34, l + .5, x1, eave - .06, zc, grain(DARK, { bottom: true })); b.box(.34, .30, l + .5, x0, eave - .06, zc, grain(DARK, { bottom: true }));
       for (const s of [-1, 1]) { const xe = s > 0 ? x1 + over : x0 - over, ye = eave - .1, h = ridge - ye, r = Math.hypot(xe - xm, h), nx = s * h / r, ny = Math.abs(xe - xm) / r; b.surface(Math.round(l / 1.6), 4, (u, v) => ({ p: [xe + (xm - xe) * v, ye + h * v + .10, z0 - .7 + (l + 1.4) * u], n: [nx, ny, 0], c: '#c9593c' }), { fx: FX.SHINGLE }); b.surface(Math.round(l / 1.6), 2, (u, v) => ({ p: [xe + (xm - xe) * v, ye + h * v, z0 - .7 + (l + 1.4) * u], n: [-nx, -ny, 0], c: '#c99a63' }), { fx: FX.PLANKS }); b.at(xe, ye - .02, zc, 0, () => b.box(.1, .2, l + 1.4, 0, 0, 0, { c: '#a9442c', bottom: true })); }
       b.bar([[xm, ridge + .14, z0 - .8], [xm, ridge + .14, z1 + .8]], .16, hull('#a9442c'), 8); for (const z of [z0 - .7, z1 + .7]) b.polyline([[x0 - over, eave, z], [xm, ridge + .1, z], [x1 + over, eave, z]]); for (const [z, s] of [[z0, -1], [z1, 1]]) b.extrude([[x0, eave], [x1, eave], [xm, ridge - .05]], .14, 0, 0, z, { c: CREAM, ink: s ? 'thin' : 'none' });
-      for (let i = 1; i < bays; i++) { const z = z0 + i * step; b.box(x1 - x0, .2, .16, xm, eave - .02, z, grain(WOOD, { ink: 'thin', bottom: true })); }
-      for (let i = 0; i < bays; i++) { const z = z0 + (i + .5) * step; for (const x of [xm - 1.6, xm + 1.6]) { b.bar([[x, eave + .9, z], [x, eave - .15, z]], .015, { c: BLACK, ink: 'none' }, 4); b.lathe([[.34, 0], [.30, .05], [.08, .22], [0, .24]], x, eave - .40, z, hull(TEAL), 12); b.ball(.12, .10, .12, x, eave - .38, z, { c: '#ffe2a0', glow: .9, ink: 'none', lamp: NIGHT + 1 }, 0, 6); } }
+      for (let i = 1; i < bays; i++) { const z = posts[i]; b.box(x1 - x0, .2, .16, xm, eave - .02, z, grain(WOOD, { ink: 'thin', bottom: true })); }
+      for (let i = 0; i < bays; i++) { const z = (posts[i] + posts[i + 1]) / 2; for (const x of [xm - 1.6, xm + 1.6]) { b.bar([[x, eave + .9, z], [x, eave - .15, z]], .015, { c: BLACK, ink: 'none' }, 4); b.lathe([[.34, 0], [.30, .05], [.08, .22], [0, .24]], x, eave - .40, z, hull(TEAL), 12); b.ball(.12, .10, .12, x, eave - .38, z, { c: '#ffe2a0', glow: .9, ink: 'none', lamp: NIGHT + 1 }, 0, 6); } }
       b.at(x1 + over + .06, eave + .02, zc, Math.PI / 2, () => { b.box(6.7, .86, .1, 0, 0, 0, grain(DARK)); b.decal(6.5, .70, 0, .43, .056, uv.showroom, .15); });
     }
     b.box(.55, 1.1, 7.5, xg, 4.55, zg, grain(DARK, { bottom: true })); for (const s of [-1, 1]) b.at(xg + s * .29, 5.1, zg, s * Math.PI / 2, () => b.decal(7.2, .80, 0, 0, 0, uv.speedway, .2)); for (const s of [-1, 1]) b.surface(6, 1, (u, v) => ({ p: [xg + s * (v ? 0 : .8), v ? 6.1 : 5.62, zg - 4.1 + 8.2 * u], n: [s * .5, .86, 0], c: '#c9593c' }), { fx: FX.SHINGLE }); b.polyline([[xg - .8, 5.62, zg - 4.1], [xg, 6.1, zg - 4.1], [xg + .8, 5.62, zg - 4.1]]); b.polyline([[xg - .8, 5.62, zg + 4.1], [xg, 6.1, zg + 4.1], [xg + .8, 5.62, zg + 4.1]]); for (const s of [-1, 1]) b.edge(xg + s * .8, 5.62, zg - 4.1, xg + s * .8, 5.62, zg + 4.1); b.edge(xg, 6.1, zg - 4.1, xg, 6.1, zg + 4.1);

@@ -1,4 +1,4 @@
-// Writes a page (one file, opens on its own) and a module for other three.js projects into reference/ for the bike, the shark, the beach, the animals, the cars, the race track and the character's moves,
+// Writes a page (one file, opens on its own) and a module for other three.js projects into reference/ for the bike, the shark, the beach, the animals, the cars, the showroom's motorbikes, the race track and the character's moves,
 // from the same source the portfolio uses. Run it after changing one of them:  npm run reference
 import { build } from 'esbuild';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -137,6 +137,37 @@ const moves = `/* ==============================================================
    AS A PICTURE ON A PAGE: <iframe src="moves.html?embed&move=swim"> is transparent, with no buttons.
    ===================================================================== */
 `;
+const bikes = `/* =====================================================================
+   GHIBLI MOTORBIKES: six bikes built in code, with no downloads. Ducati
+   Panigale V4, Harley-Davidson Softail, BMW R 1250 GS, KTM 450 SX-F,
+   Triumph Thruxton R and Vespa Primavera. The only outside file is
+   three.js. (The supercharged one from the garage is in bike.js.)
+
+   Made by scripts/reference.mjs from the portfolio's own source, so
+   change it there (src/world/bikeModels.ts) and run: npm run reference
+
+   USE IT IN A THREE.JS PROJECT (copy bikes.js next to your code):
+     import { createBike, BIKE_LIST, SuperbikeEngine, gripAt } from './bikes.js';
+     const bike = createBike('vespa');           BIKE_LIST: id, name, line, tune, voice, frame
+     scene.add(bike.group);                      a normal THREE.Group: move and turn it
+     bike.pose.speed = 12;                       metres a second, turns the wheels
+     bike.pose.steer = .1; bike.pose.lean = -.2; radians
+     bike.pose.stand = 0;                        side stand: 1 out, 0 folded
+     bike.update(dt);                            once a frame
+     bike.uniforms.uKey.value                    direction to the sun
+     bike.dispose();
+   SEAT A RIDER: frame.saddle, frame.grip, frame.peg and frame.pillion are
+   places on that bike in metres, frame.lean is how far he bends forward,
+   and gripAt(side, steer, vector, frame) gives a grip with the bars turned.
+   ITS ENGINE:
+     const engine = new SuperbikeEngine(audioContext, audioContext.destination, BIKE_LIST[0].voice);   (VOICES has every engine by name)
+     engine.update(rpm, load, rush);             0 to 1, every frame; engine.stop()
+
+   A bike faces +z, stands on y = 0, +x is the rider's left, in metres.
+   Four draw calls each.
+   AS A PICTURE ON A PAGE: <iframe src="bikes.html?embed&bike=vespa"> is transparent, with no buttons.
+   ===================================================================== */
+`;
 const cars = `/* =====================================================================
    GHIBLI CARS: Bugatti Chiron, Koenigsegg Jesko, Lamborghini Aventador
    and eight more. No model or image downloads: every shape and engine
@@ -254,6 +285,11 @@ const MODELS = {
   <button id="b-name" aria-live="polite">Bugatti Chiron</button>
   <button id="b-next" aria-label="Next car">Next</button>
   <button id="b-go" aria-pressed="false">Drive</button>
+  <button id="b-spin" aria-pressed="true">Turn round</button>` },
+  bikes: { title: 'Ghibli motorbikes', sky: 'linear-gradient(#7fb9bd,#cfe3cf 50%,#f5dfae)', label: 'Hand-painted 3D motorbikes: Ducati, Harley-Davidson, BMW, KTM, Triumph and Vespa. Drag to turn them.', wait: 'Painting the motorbikes…', about: bikes, controls: `  <button id="b-prev" aria-label="Previous motorbike">Back</button>
+  <button id="b-name" aria-live="polite">Ducati Panigale V4</button>
+  <button id="b-next" aria-label="Next motorbike">Next</button>
+  <button id="b-go" aria-pressed="false">Ride</button>
   <button id="b-spin" aria-pressed="true">Turn round</button>` },
   track: { whole: true, title: 'Ghibli race track', sky: 'linear-gradient(#5fb3c4,#cfe3cf 40%,#f5dfae)', label: 'Hand-painted 3D race track on an island, with a showroom, a stand and a bridge. Drag to turn it.', wait: 'Painting the race track…', about: track, controls: `  <button id="b-prev" aria-label="Previous place">Back</button>
   <button id="b-name" aria-live="polite">Whole track</button>

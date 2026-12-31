@@ -11,10 +11,15 @@ export const deckAt = (x: number): number => x <= BRIDGE.x0 || x >= BRIDGE.x1 ? 
 export const onDeck = (x: number, z: number): boolean => x > BRIDGE.start && x < BRIDGE.end && Math.abs(z - BRIDGE.z) < BRIDGE.half;
 
 /** The paved yard in front of the showroom, and the showroom's two wings with the road between them. */
-export const YARD = { x0: 57, z0: -20.4, x1: 71.4, z1: 30.2 };
-export const HALL = { x0: 58.4, x1: 66.4, high: 4.3, wings: [{ z0: -19.4, z1: -.2, bays: 5 }, { z0: 6.8, z1: 29.6, bays: 6 }] };
+export const YARD = { x0: 57, z0: -26.2, x1: 71.4, z1: 30.2 };
+const even_ = (a: number, b: number, n: number): number[] => Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n);
+/** `posts` stand between the bays. The two bays beside the road are for motorbikes, three in each. */
+export const HALL = { x0: 58.4, x1: 66.4, high: 4.3, wings: [{ z0: -25.3, z1: -.2, posts: [...even_(-25.3, -7.8, 5), -4, -.2] }, { z0: 6.8, z1: 29.6, posts: even_(6.8, 29.6, 6) }] };
+const CARS_IN = [5, 6];
 /** Where each car is shown: the middle of its bay, nose towards the track. */
-export const BAYS: { x: number; z: number }[] = HALL.wings.flatMap(w => Array.from({ length: w.bays }, (_, i) => ({ x: 62.7, z: w.z0 + (w.z1 - w.z0) * (i + .5) / w.bays })));
+export const BAYS: { x: number; z: number }[] = HALL.wings.flatMap((w, k) => Array.from({ length: CARS_IN[k] }, (_, i) => ({ x: 62.7, z: (w.posts[i] + w.posts[i + 1]) / 2 })));
+/** The same for the motorbikes, from the road into the hall. */
+export const STALLS: { x: number; z: number }[] = [0, 1].flatMap(k => [.68, 1.90, 3.12].map(d => ({ x: 64.2, z: -.2 - k * 3.8 - d })));
 
 /* ---------- the track ---------- */
 export const HALF = 4.7;

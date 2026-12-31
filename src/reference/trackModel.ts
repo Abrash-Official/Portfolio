@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CollisionSystem } from '../world/CollisionSystem';
 import { CARS } from '../world/carModels';
+import { BIKES } from '../world/bikeModels';
 import type { HouseBuilder } from '../world/HouseBuilder';
 import { Speedway } from '../world/Speedway';
 import type { Label } from '../world/Speedway';
@@ -15,7 +16,7 @@ export class TrackModel {
   readonly group = new THREE.Group(); readonly paint: Paintbox; /** what stands in the way: `collisions.free(x, z, radius)` */ readonly collisions = new CollisionSystem(); private readonly way: Speedway;
   /** `labels`: what the boards in front of the eleven bays say. */
   constructor(renderer: THREE.WebGLRenderer, o: { labels?: Label[]; ink?: number; high?: boolean } = {}) {
-    const box = this.paint = new Paintbox(o.ink, true); this.way = new Speedway({ uniforms: box.uniforms, mats: box.mats, renderer, group: this.group, collisions: this.collisions, farBlocks: [] } as unknown as HouseBuilder, o.labels ?? CARS, o.high ?? true);
+    const box = this.paint = new Paintbox(o.ink, true); this.way = new Speedway({ uniforms: box.uniforms, mats: box.mats, renderer, group: this.group, collisions: this.collisions, farBlocks: [] } as unknown as HouseBuilder, o.labels ?? [...CARS, ...BIKES], o.high ?? true);
     for (const x of this.way.group.children) x.onBeforeRender = (r, _s, c) => box.fit(r, c);
   }
   /** Once a frame. `night`: 0 day, 1 night with the lamps on. */

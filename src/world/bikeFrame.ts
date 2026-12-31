@@ -10,6 +10,13 @@ export const SADDLE = { y: .815, z: -.27 }, GRIP = { x: .335, y: .905, z: .235 }
 export const PILLION = { y: .925, z: -.61 };
 /** From the middle of a grip back to his wrist, and how far the hand bends and closes, in degrees. */
 export const GRIP_HOLD = { x: 0, y: .035, z: -.075, wrist: 12, fist: 72 };
+interface Spot { y: number; z: number }
+/** What a bike is to whoever rides it: the pin the bars turn about, the wheels, and where he touches it. */
+export interface BikeFrame { stem: THREE.Vector3; rake: THREE.Vector3; front: { z: number; r: number }; rear: { z: number; r: number }; stand: THREE.Vector3; saddle: Spot; grip: Spot & { x: number }; peg: Spot & { x: number }; pillion: Spot; /** how far he bends towards the bars, in radians */ lean: number; /** in a corner: how far he hangs off on the inside (1: like a racer); below 0 he stays upright and pushes the bike down under him */ hang?: number }
+/** The supercharged one in the garage. */
+export const SUPER: BikeFrame = { stem: STEM, rake: RAKE, ...WHEELS, stand: STAND, saddle: SADDLE, grip: GRIP, peg: PEG, pillion: PILLION, lean: .72, hang: .9 };
+/** A frame from plain numbers. `slant`: how far the fork leans back for every metre up. The pin of the bars follows from it. */
+export function frameOf(o: Omit<BikeFrame, 'stem' | 'rake' | 'stand'> & { slant: number; stand: [number, number, number] }): BikeFrame { const y = .84; return { ...o, stand: new THREE.Vector3(...o.stand), rake: new THREE.Vector3(0, 1, -o.slant).normalize(), stem: new THREE.Vector3(0, y, o.front.z - (y - o.front.r) * o.slant - .03) }; }
 const v = new THREE.Vector3();
 /** Where a grip is once the bars are turned. */
-export function gripAt(side: number, steer: number, out: THREE.Vector3): THREE.Vector3 { return out.copy(v.set(side * GRIP.x, GRIP.y, GRIP.z).sub(STEM).applyAxisAngle(RAKE, steer).add(STEM)); }
+export function gripAt(side: number, steer: number, out: THREE.Vector3, F: BikeFrame = SUPER): THREE.Vector3 { return out.copy(v.set(side * F.grip.x, F.grip.y, F.grip.z).sub(F.stem).applyAxisAngle(F.rake, steer).add(F.stem)); }
