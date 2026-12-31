@@ -39,6 +39,14 @@ const lampSampler: LampSampler = (x, y, z, nx, ny, nz) => {
   for (let i = 0; i < 4; i++) out[i] = Math.min(1, out[i]); return out;
 };
 
+/** Well clear of the house: what stands here dissolves instead of stopping the camera. */
+const inGarden = (x: number, z: number): boolean => [-.3, .3].every(a => [-.3, .3].every(b => roomAt(x + a, z + b) === 'outside'));
+const inBox = (q: number[], p: THREE.Vector3, r: number): boolean => p.x > q[0] - r && p.x < q[3] + r && p.y > q[1] - r && p.y < q[4] + r && p.z > q[2] - r && p.z < q[5] + r;
+/** Does the line from the camera to a point `up` above his feet pass through this box, grown by r? */
+function across(q: number[], c: THREE.Vector3, him: THREE.Vector3, up: number, r: number): boolean {
+  let t0 = 0, t1 = 1; const o = [c.x, c.y, c.z], e = [him.x, him.y + up, him.z]; for (let a = 0; a < 3; a++) { const d = e[a] - o[a] || 1e-9, m = (q[a] - r - o[a]) / d, n = (q[a + 3] + r - o[a]) / d; t0 = Math.max(t0, Math.min(m, n)); t1 = Math.min(t1, Math.max(m, n)); if (t0 > t1) return false; } return true;
+}
+
 /** The dollhouse: five rooms, their furniture and doors, merged into a handful of draw calls and animated through rigid bones. */
 export class HouseBuilder {
   readonly group = new THREE.Group(); readonly collisions = new CollisionSystem(); readonly interactables: Interactable[] = []; readonly seats: Record<string, SeatDef> = {};
@@ -54,7 +62,7 @@ export class HouseBuilder {
 
   readonly mats: Record<'fill' | 'hull' | 'edge' | 'decal' | 'glass' | 'depth' | 'halo', THREE.ShaderMaterial>;
 
-  constructor(renderer: THREE.WebGLRenderer, high: boolean) {
+  constructor(private readonly renderer: THREE.WebGLRenderer, high: boolean) {
     const aniso = Math.min(high ? 8 : 2, renderer.capabilities.getMaxAnisotropy()); this.atlas = new Atlas(high ? 1 : .5, aniso);
     this.doors = DOORS.map(def => ({ def, open: false, angle: 0, velocity: 0, target: 0, side: 1, opened: false })); this.tv = new TvScreen(aniso);
     const v3 = (h: string) => new THREE.Vector3(...hex(h)), key = new THREE.Vector3(...KEY_LIGHT).normalize();
@@ -71,11 +79,24 @@ export class HouseBuilder {
     { const g = new THREE.PlaneGeometry(.01, .01), s = new THREE.Scene(); for (const m of Object.values(this.mats)) s.add(new THREE.Mesh(g, m)); renderer.compile(s, new THREE.Camera()); g.dispose(); }   // starts compiling now, while the rooms are being built
   }
 
+  /* ================= things in the way ================= */
+  private readonly veil = { boxes: [] as number[][][], k: new Float32Array(1).fill(1), on: false, meshes: [] as { x: THREE.Mesh; plain: THREE.Material; soft: THREE.Material }[], last: new THREE.Vector3() };
+  /** Trees, bushes and posts never stop the third-person camera. Whatever it dives into, or whatever comes between it and him, dissolves and comes back afterwards. */
+  unveil(camera: THREE.Vector3, him: THREE.Vector3, dt: number): void {
+    const V = this.veil, v = Math.min(18, camera.distanceTo(V.last) / Math.max(dt, .004)), near = .40 + v * .14, out = 1 - Math.exp(-14 * dt), back = 1 - Math.exp(-4.5 * dt); V.last.copy(camera); let on = false;
+    V.boxes.forEach((parts, i) => {
+      const was = V.k[i + 1], grow = was < .9 ? .16 : 0; let to = 1;
+      for (const q of parts) { if (inBox(q, camera, .10)) { to = -1; break; } if (inBox(q, camera, near + grow)) to = 0; else if (to && (across(q, camera, him, 1.45, .10 + grow) || across(q, camera, him, .55, .06 + grow))) to = Math.min(to, .16); }
+      let k = to < 0 || !dt ? Math.max(0, to) : was + (to - was) * (to < was ? out : back); if (Math.abs(k - to) < .01) k = Math.max(0, to); V.k[i + 1] = k; if (k < 1) on = true;
+    });
+    if (on !== V.on) { V.on = on; for (const m of V.meshes) m.x.material = on ? m.soft : m.plain; }
+  }
+
   /** The slow part: every room, wall and cushion. */
   build(): void {
     const U = this.uniforms, key = U.uKey.value as THREE.Vector3, M = this.mats;
     const b = new MeshBatch(lampSampler), o: Build = { b, col: this.collisions, uv: this.atlas.uv, seats: this.seats, add: i => this.interactables.push(i) };
-    b.begin('outside'); buildIsland(b); b.begin('shell'); this.shell(o); b.begin('living'); living(o); b.begin('projects'); projectsRoom(o); b.begin('achievements'); gallery(o, skills.length); b.begin('gaming'); arcade(o); b.begin('garage'); garage(o); b.begin('outside'); garden(o, seeded(5)); this.raw = { batch: b, index: b.fill.idx };
+    b.begin('outside'); buildIsland(b); b.begin('shell'); this.shell(o); b.begin('living'); living(o); b.begin('projects'); projectsRoom(o); b.begin('achievements'); gallery(o, skills.length); b.begin('gaming'); arcade(o); b.begin('garage'); garage(o); b.begin('outside'); garden(o, seeded(5)); this.veil.boxes = b.veils; U.uVeil = { value: this.veil.k = new Float32Array(b.veils.length + 1).fill(1) }; this.raw = { batch: b, index: b.fill.idx };
 
     b.sortFrontToBack([Math.sin(CAMERA_AZIMUTH) * Math.cos(CAMERA_PITCH), Math.sin(CAMERA_PITCH), Math.cos(CAMERA_AZIMUTH) * Math.cos(CAMERA_PITCH)]);
     const geo = <T extends THREE.BufferGeometry>(g: T): T => { this.own.push(g); return g; };
@@ -97,7 +118,10 @@ export class HouseBuilder {
     const b = new MeshBatch(lampSampler); b.bone = BONE.ROOF; this.blocks = buildRoof(b); const M = this.mats;
     const add = (g: THREE.BufferGeometry, m: THREE.Material, order: number, scene: THREE.Object3D = this.group) => { if (!this.own.includes(g)) this.own.push(g); const x = new THREE.Mesh(g, m); x.frustumCulled = false; x.renderOrder = order; x.matrixAutoUpdate = false; x.visible = false; scene.add(x); this.lid.push(x); };
     const fill = MeshBatch.geometry(b.fill), hull = MeshBatch.geometry(b.hull); this.split(b, fill, hull, null, m => this.lid.push(m)); add(MeshBatch.geometry(b.glass), M.glass, 19); add(fill, M.depth, 0, this.shadowScene);
-    const raw = this.raw!, [f, h, , d] = this.whole.map(m => m.geometry), plain = new THREE.BufferGeometry(); for (const k in f.attributes) plain.setAttribute(k, f.attributes[k]); plain.setIndex(new THREE.BufferAttribute(new Uint32Array(raw.index), 1)); this.own.push(plain); this.split(raw.batch, plain, h, d); this.raw = null; this.furnitureBlocks(); this.syncBlocks();
+    const raw = this.raw!, [f, h, , d] = this.whole.map(m => m.geometry), plain = new THREE.BufferGeometry(); for (const k in f.attributes) plain.setAttribute(k, f.attributes[k]); plain.setIndex(new THREE.BufferAttribute(new Uint32Array(raw.index), 1)); this.own.push(plain); this.split(raw.batch, plain, h, d); this.raw = null;
+    const soft = new Map<THREE.Material, THREE.ShaderMaterial>(); for (const { name, mesh } of this.zones) if (name === 'garden') { const p = mesh.material as THREE.ShaderMaterial; let s = soft.get(p); if (!s) { s = new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: p.vertexShader, fragmentShader: p.fragmentShader, side: p.side, defines: { VEIL: this.veil.k.length } }); soft.set(p, s); this.own.push(s); } this.veil.meshes.push({ x: mesh, plain: p, soft: s }); }
+    { const g = new THREE.PlaneGeometry(.01, .01), s = new THREE.Scene(); for (const m of soft.values()) s.add(new THREE.Mesh(g, m)); this.renderer.compile(s, new THREE.Camera()); g.dispose(); }   // ready before the first tree gets in the way
+    this.furnitureBlocks(); this.syncBlocks();
   }
   /** One small mesh per zone and material. They share the big buffers and only differ in the stretch they draw. */
   private split(b: MeshBatch, fill: THREE.BufferGeometry, hull: THREE.BufferGeometry, decal: THREE.BufferGeometry | null, each?: (m: THREE.Mesh) => void): void {
@@ -113,7 +137,7 @@ export class HouseBuilder {
   cull(camera: THREE.PerspectiveCamera): boolean {
     if (!this.zoned) return true; const c = camera.position, here: string = c.y < CEIL ? roomAt(c.x, c.z) : 'outside', { seen, todo, frustum } = this; frustum.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); seen.clear(); seen.add(here); todo.length = 0; todo.push(here);
     while (todo.length) { const at = todo.pop()!; for (const g of this.gates) { const to = g.a === at ? g.b : g.b === at ? g.a : null; if (!to || seen.has(to)) continue; if (g.id === 'gate' ? this.gate.k === 0 : g.door && !g.door.open && Math.abs(g.door.angle) < .004) continue; if (!frustum.intersectsBox(this.box.copy(g.box).expandByScalar(.15))) continue; if (at === 'outside' && !this.facing(g.box, c)) continue; seen.add(to); todo.push(to); } }
-    for (const z of this.zones) { const on = z.name === 'shell' || z.name === 'lid' || seen.has(z.name === 'roof' ? 'outside' : z.name); z.mesh.visible = on; z.mesh.renderOrder = z.name === here ? 0 : z.name === 'shell' ? .1 : z.name === 'lid' ? .15 : z.name === 'outside' ? .4 : z.name === 'roof' ? .25 : .3; } this.tv.mesh.visible = seen.has('living'); return seen.has('outside');
+    for (const z of this.zones) { const on = z.name === 'shell' || z.name === 'lid' || seen.has(z.name === 'roof' || z.name === 'garden' ? 'outside' : z.name); z.mesh.visible = on; z.mesh.renderOrder = z.name === here ? 0 : z.name === 'shell' ? .1 : z.name === 'lid' ? .15 : z.name === 'outside' ? .4 : z.name === 'garden' ? .35 : z.name === 'roof' ? .25 : .3; } this.tv.mesh.visible = seen.has('living'); return seen.has('outside');
   }
   /** Can this spot be seen from the camera? Only says no for rooms that were left out. */
   sees(x: number, z: number): boolean { return !this.zoned || this.seen.has(roomAt(x, z)); }
@@ -127,7 +151,7 @@ export class HouseBuilder {
   /** Tall furniture stops the camera too. Its height is read from the finished model. */
   private furnitureBlocks(): void {
     const P = this.fillGeo!.attributes.position.array as Float32Array, cell = .5, W = 90, D = 76, grid = new Map<number, number[]>(); for (let i = 0; i < P.length; i += 3) { const y = P[i + 1]; if (y < .9 || y > 2.3) continue; const k = Math.floor((P[i] + 22) / cell) + W * Math.floor((P[i + 2] + 19) / cell), l = grid.get(k); if (l) l.push(i); else grid.set(k, [i]); }
-    for (const c of this.collisions.colliders) { if (c.id?.startsWith('door') || c.id === 'gate' || c.id === 'bike' || c.x1 - c.x0 < .2 || c.z1 - c.z0 < .2) continue; let h = 0; for (let j = Math.floor((c.z0 + 19) / cell); j <= Math.floor((c.z1 + 19) / cell); j++) for (let i = Math.floor((c.x0 + 22) / cell); i <= Math.floor((c.x1 + 22) / cell); i++) for (const v of grid.get(i + W * j) ?? []) if (P[v] >= c.x0 - .04 && P[v] <= c.x1 + .04 && P[v + 2] >= c.z0 - .04 && P[v + 2] <= c.z1 + .04 && P[v + 1] > h) h = P[v + 1]; void D; if (h > 1.2) this.blocks.push({ x0: c.x0, y0: 0, z0: c.z0, x1: c.x1, y1: h, z1: c.z1, on: true, wall: false }); }
+    for (const c of this.collisions.colliders) { if (c.id?.startsWith('door') || c.id === 'gate' || c.id === 'bike' || c.x1 - c.x0 < .2 || c.z1 - c.z0 < .2 || inGarden((c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2)) continue; let h = 0; for (let j = Math.floor((c.z0 + 19) / cell); j <= Math.floor((c.z1 + 19) / cell); j++) for (let i = Math.floor((c.x0 + 22) / cell); i <= Math.floor((c.x1 + 22) / cell); i++) for (const v of grid.get(i + W * j) ?? []) if (P[v] >= c.x0 - .04 && P[v] <= c.x1 + .04 && P[v + 2] >= c.z0 - .04 && P[v + 2] <= c.z1 + .04 && P[v + 1] > h) h = P[v + 1]; void D; if (h > 1.2) this.blocks.push({ x0: c.x0, y0: 0, z0: c.z0, x1: c.x1, y1: h, z1: c.z1, on: true, wall: false }); }
   }
   /** Doors only stop the camera while they are shut. */
   private syncBlocks(): void { for (const b of this.blocks) if (b.id) b.on = b.id === 'gate' ? !this.gate.open : !this.doors.find(d => 'door-' + d.def.id === b.id)!.open; }

@@ -71,6 +71,9 @@ var MeshBatch = class {
   edgeB = [];
   edgeMeta = [];
   bone = 0;
+  /** Things that may dissolve when they get between the camera and him: number 1 is veils[0], as boxes [x0,y0,z0,x1,y1,z1] round their parts. */
+  veils = [];
+  veil = 0;
   /** Parts of the house that can be drawn on their own, in the order they were built. */
   zones = [];
   m = new THREE.Matrix4();
@@ -91,6 +94,24 @@ var MeshBatch = class {
     fn();
     this.m.copy(this.stack.pop());
   }
+  /** Everything built inside `fn` can dissolve together, as one thing. */
+  veiled(fn) {
+    this.veil = this.veils.length + 1;
+    const { idx, marks, pos } = this.fill, from = marks.length, start = idx.length;
+    fn();
+    this.veil = 0;
+    const cuts = [.../* @__PURE__ */ new Set([start, ...marks.slice(from), idx.length])], parts = [];
+    for (let i = 0; i < cuts.length - 1; i++) {
+      const q = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+      for (let j = cuts[i]; j < cuts[i + 1]; j++) for (let a = 0; a < 3; a++) {
+        const v2 = pos[idx[j] * 3 + a];
+        if (v2 < q[a]) q[a] = v2;
+        if (v2 > q[a + 3]) q[a + 3] = v2;
+      }
+      parts.push(q);
+    }
+    this.veils.push(parts);
+  }
   withBone(bone, fn) {
     const b = this.bone;
     this.bone = bone;
@@ -105,7 +126,7 @@ var MeshBatch = class {
     b.pos.push(p.x, p.y, p.z);
     b.nor.push(n.x, n.y, n.z);
     b.col.push(c[0], c[1], c[2], k.glow ?? 0);
-    b.meta.push(this.bone, k.fx ?? 0, k.ach ?? 0, 0);
+    b.meta.push(this.bone, k.fx ?? 0, k.ach ?? 0, this.veil);
     const l = this.lampAt(p.x, p.y, p.z, n.x, n.y, n.z);
     b.lamp.push(l[0], l[1], l[2], l[3]);
     if (b === this.decals) b.uv.push(u, w);
@@ -115,7 +136,7 @@ var MeshBatch = class {
     const b = this.hull, p = this.v.set(x, y, z).applyMatrix4(this.m), n = this.n.set(nx, ny, nz).transformDirection(this.m), i = b.count;
     b.pos.push(p.x, p.y, p.z);
     b.nor.push(n.x, n.y, n.z);
-    b.meta.push(this.bone, 0, 0, 0);
+    b.meta.push(this.bone, 0, 0, this.veil);
     return i;
   }
   edge(x0, y0, z0, x1, y1, z1, thin = false) {
@@ -123,7 +144,7 @@ var MeshBatch = class {
     this.edgeA.push(a.x, a.y, a.z);
     const b = this.v.set(x1, y1, z1).applyMatrix4(this.m);
     this.edgeB.push(b.x, b.y, b.z);
-    this.edgeMeta.push(this.bone, 0, thin ? 1 : 0, 0);
+    this.edgeMeta.push(this.bone, 0, thin ? 1 : 0, this.veil);
   }
   polyline(p, closed = false, thin = false) {
     for (let i = 0; i < p.length - (closed ? 0 : 1); i++) {

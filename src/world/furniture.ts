@@ -32,7 +32,7 @@ export function books(o: Build, x: number, y: number, z: number, n: number, seed
 function mug(o: Build, x: number, y: number, z: number, c: string): void { o.b.cyl(.036, .040, .085, x, y, z, hull(c, { top: '#3a2114' }), 9); }
 /** A framed picture; the caller has already turned the batch so that +z faces the room. */
 function frame(o: Build, w: number, h: number, x: number, y: number, z: number, uv: UV, c = DARK, glow = 0): void { o.b.box(w + .12, h + .12, .05, x, y - h / 2 - .06, z + .025, grain(c)); o.b.decal(w, h, x, y, z + .056, uv, glow); }
-function lampPost(o: Build, x: number, z: number, h = 1.7): void { const { b } = o; b.cyl(.09, .07, .10, x, 0, z, hull(BLACK), 8); b.bar([[x, .1, z], [x, h, z]], .028, hull(BLACK), 6); b.box(.20, .26, .20, x, h, z, { c: '#ffe2a0', glow: .9 }); b.box(.27, .05, .27, x, h + .26, z, { c: BLACK }); b.cyl(.10, 0, .10, x, h + .31, z, hull(BLACK), 6); o.col.add(x, z, .18, .18); }
+function lampPost(o: Build, x: number, z: number, h = 1.7): void { const { b } = o; b.veiled(() => { b.cyl(.09, .07, .10, x, 0, z, hull(BLACK), 8); b.bar([[x, .1, z], [x, h, z]], .028, hull(BLACK), 6); b.box(.20, .26, .20, x, h, z, { c: '#ffe2a0', glow: .9 }); b.box(.27, .05, .27, x, h + .26, z, { c: BLACK }); b.cyl(.10, 0, .10, x, h + .31, z, hull(BLACK), 6); }); o.col.add(x, z, .18, .18); }
 function star(r: number, q = .42): number[][] { return Array.from({ length: 10 }, (_, i) => { const a = Math.PI / 2 + i * Math.PI / 5, k = i % 2 ? r * q : r; return [Math.cos(a) * k, Math.sin(a) * k]; }); }
 
 /* ---------- living room ---------- */
@@ -218,25 +218,28 @@ export function garage(o: Build): void {
 /* ---------- garden ---------- */
 export function garden(o: Build, rnd: () => number): void {
   const { b, col } = o, tree = (x: number, z: number, s: number, c = LEAF, t = LEAF2) => {
-    b.bar([[x, -.05, z], [x + .06 * s, .8 * s, z], [x - .02 * s, 1.7 * s, z + .04 * s]], .13 * s, hull('#7a4d2e', { fx: FX.GRAIN }), 7, 5); b.bar([[x + .04 * s, 1.0 * s, z], [x + .5 * s, 1.6 * s, z + .1 * s]], .06 * s, hull('#7a4d2e'), 5);
-    for (const [dx, dy, dz, r] of [[0, 2.35, 0, .95], [.62, 2.05, .22, .68], [-.62, 2.10, .12, .70], [.10, 2.05, .60, .66], [-.10, 2.25, -.55, .66], [.18, 3.0, .02, .62]]) b.ball(r * s, r * .82 * s, r * s, x + dx * s, dy * s, z + dz * s, { c, top: t, fx: FX.LEAF, ink: 'hull' }, .07, 11); col.add(x, z, .34 * s, .34 * s);
+    b.veiled(() => { b.bar([[x, -.05, z], [x + .06 * s, .8 * s, z], [x - .02 * s, 1.7 * s, z + .04 * s]], .13 * s, hull('#7a4d2e', { fx: FX.GRAIN }), 7, 5); b.bar([[x + .04 * s, 1.0 * s, z], [x + .5 * s, 1.6 * s, z + .1 * s]], .06 * s, hull('#7a4d2e'), 5);
+    for (const [dx, dy, dz, r] of [[0, 2.35, 0, .95], [.62, 2.05, .22, .68], [-.62, 2.10, .12, .70], [.10, 2.05, .60, .66], [-.10, 2.25, -.55, .66], [.18, 3.0, .02, .62]]) b.ball(r * s, r * .82 * s, r * s, x + dx * s, dy * s, z + dz * s, { c, top: t, fx: FX.LEAF, ink: 'hull' }, .07, 11); }); col.add(x, z, .34 * s, .34 * s);
   };
+  b.begin('garden');
   tree(-16.2, -9.4, 1.35); tree(-16.6, -3.6, 1.05, '#7f9f3e', '#a9bf58'); tree(-16.3, 9.0, 1.10, '#d98a3a', '#f0b455'); tree(16.9, -9.6, 1.30, '#7f9f3e', '#a9bf58'); tree(17.6, -4.2, .95); tree(-6.5, -13.9, 1.05); tree(5.2, -13.9, 1.15, '#d98a3a', '#f0b455'); tree(12.0, -13.7, .95);
-  const bush = (x: number, z: number, s: number, c = LEAF, t = LEAF2) => { for (const [dx, dz, r] of [[0, 0, .42], [.34, .08, .32], [-.32, .06, .34]]) b.ball(r * s, r * .80 * s, r * s, x + dx * s, r * .55 * s, z + dz * s, { c, top: t, fx: FX.LEAF, ink: 'hull' }, .08, 8); col.add(x, z, 1.1 * s, .6 * s); };
+  const bush = (x: number, z: number, s: number, c = LEAF, t = LEAF2) => { b.veiled(() => { for (const [dx, dz, r] of [[0, 0, .42], [.34, .08, .32], [-.32, .06, .34]]) b.ball(r * s, r * .80 * s, r * s, x + dx * s, r * .55 * s, z + dz * s, { c, top: t, fx: FX.LEAF, ink: 'hull' }, .08, 8); }); col.add(x, z, 1.1 * s, .6 * s); };
   bush(-9.2, 6.35, 1.0); bush(-11.6, 6.4, 1.15, '#7f9f3e', '#a9bf58'); bush(-3.2, 8.75, .8); bush(-.8, 8.8, .9, '#7f9f3e', '#a9bf58'); bush(8.2, 7.35, 1.0); bush(10.8, 7.4, 1.1); bush(-15.6, 2.4, 1.2); bush(14.6, -6.2, 1.0); bush(17.8, 8.2, 1.2, '#d98a3a', '#f0b455');
+  for (const z of [GATE.z0 - .75, GATE.z1 + .75]) { lampPost(o, 13.75, z); col.addRect(13.08, z - .09, 13.75, z + .09, 'nook'); }   // nothing gets wedged between the lamp and the wall
+  lampPost(o, 1.35, 9.3, 1.5); lampPost(o, -12.4, 7.4, 1.5);
+  b.veiled(() => { b.box(.09, .86, .09, 4.35, 0, 10.3, grain(WOOD)); b.rbox(.30, .26, .46, 4.35, .86, 10.3, .09, hull('#c93f36')); b.box(.02, .16, .05, 4.52, 1.00, 10.2, { c: GOLD, ink: 'thin' }); }); col.add(4.35, 10.3, .3, .3);
+  b.veiled(() => { for (const x of [-15.2, -11.2]) { b.bar([[x, 0, 11.4], [x, 1.7, 11.4]], .035, hull(WOOD), 6); col.add(x, 11.4, .16, .16); } b.bar([[-15.2, 1.66, 11.4], [-13.2, 1.52, 11.4], [-11.2, 1.66, 11.4]], .010, { c: CREAM, ink: 'none' }, 4, 10);
+  [[-14.5, .62, .78, CREAM], [-13.6, .52, .62, '#5f97b0'], [-12.85, .60, .74, '#e88a9a'], [-12.05, .46, .56, '#f0c95a']].forEach(([x, w, h, c]) => b.box(w as number, h as number, .015, x as number, 1.55 - (h as number), 11.4, { c: c as string, fx: FX.LEAF, ink: 'edge' })); });
+  b.begin('outside');
   for (let i = 0; i < 16; i++) { let x = 0, z = 0; do { x = (rnd() - .5) * 38; z = (rnd() - .5) * 30; } while (islandAt(x, z) > .93 || islandAt(x, z) < .72 || (z > 8 && Math.abs(x - 2.6) < 1.6) || (x > 12 && z > 0 && z < 6.6)); const s = .12 + rnd() * .22; b.ball(s * 1.3, s * .8, s, x, s * .2, z, { c: '#a59a8c', top: '#bfb5a4', ink: 'hull' }, .12, 6); if (s > .17) Object.assign(col.add(x, z, s * 1.9, s * 1.5), { top: s * .95, flat: true }); }
   // stepping stones from the front door, and a lane from the garage
   for (let i = 0; i < 6; i++) { const z = 9.15 + i * .92, x = 2.6 + Math.sin(i * .9) * .35; b.cyl(.43 - (i % 2) * .05, .41 - (i % 2) * .05, .05, x, 0, z, hull('#c9bda6', { top: '#d9cdb4' }), 9); }
-  b.slab(13.08, GATE.z0 - .25, 19.1, GATE.z1 + .25, .012, { c: '#b9ad9b', fx: FX.PAVING, seg: 1.2 }, true); for (const z of [GATE.z0 - .75, GATE.z1 + .75]) { lampPost(o, 13.75, z); col.addRect(13.08, z - .09, 13.75, z + .09, 'nook'); }   // nothing gets wedged between the lamp and the wall
-  lampPost(o, 1.35, 9.3, 1.5); lampPost(o, -12.4, 7.4, 1.5);
+  b.slab(13.08, GATE.z0 - .25, 19.1, GATE.z1 + .25, .012, { c: '#b9ad9b', fx: FX.PAVING, seg: 1.2 }, true);
   // porch step
   b.box(2.0, .06, .9, 2.6, 0, 8.55, { c: '#c9bda6', ink: 'edge' }); b.at(2.6, .066, 8.60, 0, () => b.decal(1.05, .52, 0, 0, 0, o.uv.mat, 0), -Math.PI / 2);
   // letterbox
-  b.box(.09, .86, .09, 4.35, 0, 10.3, grain(WOOD)); b.rbox(.30, .26, .46, 4.35, .86, 10.3, .09, hull('#c93f36')); b.box(.02, .16, .05, 4.52, 1.00, 10.2, { c: GOLD, ink: 'thin' }); col.add(4.35, 10.3, .3, .3);
   o.add({ id: 'mailbox', kind: 'contact', room: 'outside', label: 'Leave a message', spot: [4.35, 10.95], r: 1.1, anchor: [4.35, 1.5, 10.3], box: pick(4.35, 10.3, .5, .6, 1.25) });
   // washing line, because every Ghibli garden has one
-  for (const x of [-15.2, -11.2]) { b.bar([[x, 0, 11.4], [x, 1.7, 11.4]], .035, hull(WOOD), 6); col.add(x, 11.4, .16, .16); } b.bar([[-15.2, 1.66, 11.4], [-13.2, 1.52, 11.4], [-11.2, 1.66, 11.4]], .010, { c: CREAM, ink: 'none' }, 4, 10);
-  [[-14.5, .62, .78, CREAM], [-13.6, .52, .62, '#5f97b0'], [-12.85, .60, .74, '#e88a9a'], [-12.05, .46, .56, '#f0c95a']].forEach(([x, w, h, c]) => b.box(w as number, h as number, .015, x as number, 1.55 - (h as number), 11.4, { c: c as string, fx: FX.LEAF, ink: 'edge' }));
   // low picket fence along the front
   for (let x = -9.4; x < 13.2; x += .42) { if (Math.abs(x - 2.6) < 1.1) continue; if (islandAt(x, 13.6) > .97) continue; b.box(.11, .56 + .05 * Math.sin(x * 5), .035, x, 0, 13.6, { c: CREAM, ink: 'thin' }); } for (const [a, e] of [[-9.5, 1.5], [3.7, 13.2]]) for (const y of [.16, .40]) b.box(e - a, .055, .025, (a + e) / 2, y, 13.57, { c: '#e2cfa8', ink: 'none' }); for (const [a, e] of [[-9.5, 1.5], [3.7, 13.2]]) Object.assign(col.addRect(a, 13.5, e, 13.7), { top: .56 });
 }

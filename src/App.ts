@@ -106,7 +106,7 @@ export class App {
     if (on) { f.blocks = this.house.blocks; f.snap(a.position); if (this.seatId) f.behind(this.house.seats[this.seatId].yaw, true); else if (this.bike.ridden) f.behind(this.bike.yaw, true); else { f.yaw = CAMERA_AZIMUTH; f.pitch = .10; } } else a.setKeyLight(this.keyDir, CAMERA_AZIMUTH);
     this.resize(); if (on) this.chase(0); else { const shot = this.seatId ? this.house.seats[this.seatId].zoom ?? null : null; rig.snap(a.position, this.room); rig.focus(shot); } this.kick();
   }
-  private chase(dt: number): void { const a = this.avatar, f = this.rig.follow, b = this.bike, on = b.ridden; f.ride = b.rider.k; f.rush = b.rush; this.rig.chase(dt, a.position, a.facing, on ? Math.max(0, b.v) : a.state.v * a.scale, a.state.run > .5, a.state.sit, this.input?.locked ?? false); a.root.visible = !f.tooClose; this.env.setOutdoors(this.house.cull(this.rig.camera)); a.setKeyLight(this.keyDir, f.yaw); }
+  private chase(dt: number): void { const a = this.avatar, f = this.rig.follow, b = this.bike, on = b.ridden; f.ride = b.rider.k; f.rush = b.rush; this.rig.chase(dt, a.position, a.facing, on ? Math.max(0, b.v) : a.state.v * a.scale, a.state.run > .5, a.state.sit, this.input?.locked ?? false); a.root.visible = !f.tooClose; this.house.unveil(this.rig.camera.position, a.position, dt); this.env.setOutdoors(this.house.cull(this.rig.camera)); a.setKeyLight(this.keyDir, f.yaw); }
 
   /* ================= the loop ================= */
   /** Any reason in the set stops the loop. Windows let the camera settle for a moment first. */

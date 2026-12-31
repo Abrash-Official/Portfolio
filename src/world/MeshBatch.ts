@@ -36,6 +36,7 @@ export class MeshBatch {
   readonly fill = new Buffers(); readonly hull = new Buffers(); readonly decals = new Buffers(); readonly glass = new Buffers();
   readonly edgeA: number[] = []; readonly edgeB: number[] = []; readonly edgeMeta: number[] = [];
   bone = 0;
+  /** Things that may dissolve when they get between the camera and him: number 1 is veils[0], as boxes [x0,y0,z0,x1,y1,z1] round their parts. */ readonly veils: number[][][] = []; private veil = 0;
   /** Parts of the house that can be drawn on their own, in the order they were built. */ readonly zones: Zone[] = [];
   private readonly m = new THREE.Matrix4(); private readonly stack: THREE.Matrix4[] = [];
   private readonly v = new THREE.Vector3(); private readonly n = new THREE.Vector3(); private readonly t = new THREE.Matrix4(); private readonly e = new THREE.Euler();
@@ -49,20 +50,25 @@ export class MeshBatch {
   at(x: number, y: number, z: number, ry: number, fn: () => void, rx = 0, rz = 0): void {
     this.stack.push(this.m.clone()); this.m.multiply(this.t.makeTranslation(x, y, z)); if (ry || rx || rz) this.m.multiply(this.t.makeRotationFromEuler(this.e.set(rx, ry, rz, 'YXZ'))); fn(); this.m.copy(this.stack.pop()!);
   }
+  /** Everything built inside `fn` can dissolve together, as one thing. */
+  veiled(fn: () => void): void {
+    this.veil = this.veils.length + 1; const { idx, marks, pos } = this.fill, from = marks.length, start = idx.length; fn(); this.veil = 0; const cuts = [...new Set([start, ...marks.slice(from), idx.length])], parts: number[][] = [];
+    for (let i = 0; i < cuts.length - 1; i++) { const q = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]; for (let j = cuts[i]; j < cuts[i + 1]; j++) for (let a = 0; a < 3; a++) { const v = pos[idx[j] * 3 + a]; if (v < q[a]) q[a] = v; if (v > q[a + 3]) q[a + 3] = v; } parts.push(q); } this.veils.push(parts);
+  }
   withBone(bone: number, fn: () => void): void { const b = this.bone; this.bone = bone; fn(); this.bone = b; }
   world(x: number, y: number, z: number): THREE.Vector3 { return new THREE.Vector3(x, y, z).applyMatrix4(this.m); }
 
   private vert(b: Buffers, x: number, y: number, z: number, nx: number, ny: number, nz: number, c: RGB, k: Look, u = 0, w = 0): number {
     const p = this.v.set(x, y, z).applyMatrix4(this.m), n = this.n.set(nx, ny, nz).transformDirection(this.m), i = b.count;
-    b.pos.push(p.x, p.y, p.z); b.nor.push(n.x, n.y, n.z); b.col.push(c[0], c[1], c[2], k.glow ?? 0); b.meta.push(this.bone, k.fx ?? 0, k.ach ?? 0, 0);
+    b.pos.push(p.x, p.y, p.z); b.nor.push(n.x, n.y, n.z); b.col.push(c[0], c[1], c[2], k.glow ?? 0); b.meta.push(this.bone, k.fx ?? 0, k.ach ?? 0, this.veil);
     const l = this.lampAt(p.x, p.y, p.z, n.x, n.y, n.z); b.lamp.push(l[0], l[1], l[2], l[3]); if (b === this.decals) b.uv.push(u, w); return i;
   }
   private hullVert(x: number, y: number, z: number, nx: number, ny: number, nz: number): number {
     const b = this.hull, p = this.v.set(x, y, z).applyMatrix4(this.m), n = this.n.set(nx, ny, nz).transformDirection(this.m), i = b.count;
-    b.pos.push(p.x, p.y, p.z); b.nor.push(n.x, n.y, n.z); b.meta.push(this.bone, 0, 0, 0); return i;
+    b.pos.push(p.x, p.y, p.z); b.nor.push(n.x, n.y, n.z); b.meta.push(this.bone, 0, 0, this.veil); return i;
   }
   edge(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, thin = false): void {
-    const a = this.v.set(x0, y0, z0).applyMatrix4(this.m); this.edgeA.push(a.x, a.y, a.z); const b = this.v.set(x1, y1, z1).applyMatrix4(this.m); this.edgeB.push(b.x, b.y, b.z); this.edgeMeta.push(this.bone, 0, thin ? 1 : 0, 0);
+    const a = this.v.set(x0, y0, z0).applyMatrix4(this.m); this.edgeA.push(a.x, a.y, a.z); const b = this.v.set(x1, y1, z1).applyMatrix4(this.m); this.edgeB.push(b.x, b.y, b.z); this.edgeMeta.push(this.bone, 0, thin ? 1 : 0, this.veil);
   }
   polyline(p: number[][], closed = false, thin = false): void { for (let i = 0; i < p.length - (closed ? 0 : 1); i++) { const a = p[i], b = p[(i + 1) % p.length]; this.edge(a[0], a[1], a[2], b[0], b[1], b[2], thin); } }
 

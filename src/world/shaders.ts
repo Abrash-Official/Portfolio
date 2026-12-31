@@ -9,21 +9,46 @@ const RIG = /* glsl */ `
   vec3 rig(vec3 p,vec4 meta,out mat4 B){ B=uBones[int(meta.x+.5)]; vec3 w=(B*vec4(p,1.)).xyz;
     if(abs(meta.y-1.)<.5){ float s=uTime*1.3+w.x*.7+w.z*.5; w+=vec3(sin(s),.35*sin(s*1.7+1.),cos(s*.8))*.022*clamp(w.y,0.,3.); } return w; }`;
 
+/** Things in the garden dissolve in a fine dot pattern when they hide him. Built with VEIL (how many there are) only while something is dissolving: `discard` slows a phone down. */
+const VEIL_IN = /* glsl */ `
+  #ifdef VEIL
+    uniform float uVeil[VEIL]; flat varying float vVeil;
+  #endif
+`, VEIL_SET = /* glsl */ `
+    #ifdef VEIL
+      vVeil=uVeil[int(aMeta.w+.5)];
+    #endif
+`, /** what is gone is not drawn at all */ veilEnd = (gone: string) => /* glsl */ `
+    #ifdef VEIL
+      if(vVeil<=${gone}) gl_Position=vec4(2.,2.,2.,1.);
+    #endif
+`, VEIL_OUT = /* glsl */ `
+  #ifdef VEIL
+    flat varying float vVeil;
+    void veil(float k){ if(fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))>=k) discard; }
+    #define PAINT_VEIL veil(vVeil)
+    #define INK_VEIL veil((vVeil-.35)/.65)   // the outline goes first and comes back last
+  #else
+    #define PAINT_VEIL
+    #define INK_VEIL
+  #endif
+`;
+
 const NOISE = /* glsl */ `
   float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
   float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}`;
 
 export const HOUSE_VERT = /* glsl */ `
-  attribute vec4 aCol,aLamp,aMeta; ${RIG}
+  attribute vec4 aCol,aLamp,aMeta; ${RIG} ${VEIL_IN}
   varying vec3 vN,vW,vO; varying vec4 vCol,vLamp; flat varying vec4 vMeta;
   #ifdef DECAL
     varying vec2 vUv;
   #endif
-  void main(){ mat4 B; vec3 w=rig(position,aMeta,B); vN=mat3(B)*normal; vW=w; vO=position; vCol=aCol; vLamp=aLamp; vMeta=aMeta;
+  void main(){ mat4 B; vec3 w=rig(position,aMeta,B); vN=mat3(B)*normal; vW=w; vO=position; vCol=aCol; vLamp=aLamp; vMeta=aMeta; ${VEIL_SET}
     #ifdef DECAL
       vUv=uv;
     #endif
-    gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`;
+    gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); ${veilEnd('.001')} }`;
 
 export const HOUSE_LIGHT = /* glsl */ `
   uniform vec3 uKey,uKeyCol,uShadeCol,uRoomCol,uLampCol[4]; uniform vec4 uLampOn; uniform float uRoof;
@@ -40,9 +65,9 @@ export const HOUSE_FRAG = /* glsl */ `
   #ifdef DECAL
     varying vec2 vUv; uniform sampler2D uAtlas;
   #endif
-  ${SHADOW_GLSL} ${NOISE} ${HOUSE_LIGHT}
+  ${SHADOW_GLSL} ${NOISE} ${HOUSE_LIGHT} ${VEIL_OUT}
   float line(float x,float w){ float d=abs(fract(x-.5)-.5), f=fwidth(x); return (1.-smoothstep(w,w+f*1.2,d))*clamp(1.4-f*5.,0.,1.); }
-  void main(){
+  void main(){ PAINT_VEIL;
     vec3 N=normalize(vN), c=vCol.rgb; int fx=int(vMeta.y+.5); float glow=vCol.a, big=vn(vW.xz*.9+vW.y*1.3);
     #ifdef DECAL
       vec4 tx=texture2D(uAtlas,vUv); if(tx.a<.35)discard; c=tx.rgb*c;
@@ -80,21 +105,21 @@ export const DEPTH_VERT = /* glsl */ `attribute vec4 aMeta; ${RIG} void main(){ 
 export const DEPTH_FRAG = 'void main(){ gl_FragColor=vec4(1.); }';
 
 /** Ink round soft shapes: the back faces of a slightly larger copy. */
-export const HULL_VERT = /* glsl */ `attribute vec4 aMeta; ${RIG} uniform float uUnitPx; uniform float uInkPx;
-  void main(){ mat4 B; vec3 w=rig(position,aMeta,B), n=normalize(mat3(B)*normal); float d=distance(cameraPosition,w); w+=n*clamp(uUnitPx*d*uInkPx,.004,.036); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`;
+export const HULL_VERT = /* glsl */ `attribute vec4 aMeta; ${RIG} ${VEIL_IN} uniform float uUnitPx; uniform float uInkPx;
+  void main(){ ${VEIL_SET} mat4 B; vec3 w=rig(position,aMeta,B), n=normalize(mat3(B)*normal); float d=distance(cameraPosition,w); w+=n*clamp(uUnitPx*d*uInkPx,.004,.036); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); ${veilEnd('.35')} }`;
 
 /** Ink along hard edges: one screen-facing quad per edge, a constant width in pixels. */
 export const EDGE_VERT = /* glsl */ `
-  attribute vec3 aA,aB; attribute vec4 aMeta; ${RIG} uniform vec2 uRes; uniform float uInkPx; varying float vY;
-  void main(){ mat4 M; vec3 a=rig(aA,aMeta,M), b=rig(aB,aMeta,M), w=mix(a,b,position.x); vY=w.y;
+  attribute vec3 aA,aB; attribute vec4 aMeta; ${RIG} ${VEIL_IN} uniform vec2 uRes; uniform float uInkPx; varying float vY;
+  void main(){ ${VEIL_SET} mat4 M; vec3 a=rig(aA,aMeta,M), b=rig(aB,aMeta,M), w=mix(a,b,position.x); vY=w.y;
     a+=normalize(cameraPosition-a)*.018; b+=normalize(cameraPosition-b)*.018;
     vec4 va=viewMatrix*vec4(a,1.), vb=viewMatrix*vec4(b,1.); const float n0=-.09;   // clipped here: a line that runs behind the camera would smear across the screen
     if(va.z>n0&&vb.z>n0){ gl_Position=vec4(2.,2.,2.,1.); return; } if(va.z>n0) va=mix(vb,va,(vb.z-n0)/(vb.z-va.z)); else if(vb.z>n0) vb=mix(va,vb,(va.z-n0)/(va.z-vb.z));
     vec4 ca=projectionMatrix*va, cb=projectionMatrix*vb; vec4 c=mix(ca,cb,position.x);
     vec2 d=(cb.xy/max(cb.w,.01)-ca.xy/max(ca.w,.01))*uRes; float l=length(d); d=l>1e-4?d/l:vec2(1.,0.); vec2 n=vec2(-d.y,d.x);
-    float px=uInkPx*(aMeta.z>.5?.62:1.)*clamp(26./c.w,.55,1.5); c.xy+=(n*position.y+d*(position.x*2.-1.)*.5)*px*2./uRes*c.w; gl_Position=c; }`;
-export const INK_FRAG = /* glsl */ `uniform vec3 uInk; void main(){ gl_FragColor=vec4(uInk,1.); }`;
-export const EDGE_FRAG = /* glsl */ `uniform vec3 uInk,uHaze; varying float vY; void main(){ gl_FragColor=vec4(mix(uInk,uHaze,smoothstep(-1.4,-8.,vY)),1.); }`;
+    float px=uInkPx*(aMeta.z>.5?.62:1.)*clamp(26./c.w,.55,1.5); c.xy+=(n*position.y+d*(position.x*2.-1.)*.5)*px*2./uRes*c.w; gl_Position=c; ${veilEnd('.35')} }`;
+export const INK_FRAG = /* glsl */ `uniform vec3 uInk; ${VEIL_OUT} void main(){ INK_VEIL; gl_FragColor=vec4(uInk,1.); }`;
+export const EDGE_FRAG = /* glsl */ `uniform vec3 uInk,uHaze; varying float vY; ${VEIL_OUT} void main(){ INK_VEIL; gl_FragColor=vec4(mix(uInk,uHaze,smoothstep(-1.4,-8.,vY)),1.); }`;
 
 /** Glass cases and panes: a faint tint with a bright diagonal reflection. */
 export const GLASS_VERT = /* glsl */ `attribute vec4 aMeta; uniform mat4 uBones[${BONE.COUNT}]; varying vec3 vW,vN; void main(){ vW=(uBones[int(aMeta.x+.5)]*vec4(position,1.)).xyz; vN=normal; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`;
