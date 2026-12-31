@@ -2,7 +2,7 @@ import { MeshBatch, FX } from './MeshBatch';
 import type { Look } from './MeshBatch';
 import type { CollisionSystem } from './CollisionSystem';
 import type { UV } from './Atlas';
-import { BONE, BOWLS, CAT_BED, GATE, groundAt, islandAt, trophyAt } from './layout';
+import { BONE, BOWLS, CAT_BED, GATE, ISLAND, groundAt, islandAt, trophyAt } from './layout';
 import { beach } from './beach';
 import { bulb, LIGHTS, SWITCHES } from './lights';
 import { achievements } from '../data/portfolioData';
@@ -228,6 +228,22 @@ export function garage(o: Build): void {
   for (const z of [2.18, 4.02]) b.slab(8.45, z - .035, 11.1, z + .035, .012, { c: '#f0c95a', ink: 'none' });
 }
 
+/** Where the garden fence is open: the front path, the lane from the garage, and the way to the hammock. */
+const GAPS = [(x: number, z: number) => z > 0 && Math.abs(x - 2.6) < 1.1, (x: number, z: number) => x > 0 && z > GATE.z0 - .65 && z < GATE.z1 + .65, (x: number, z: number) => x < 0 && Math.abs(z + .3) < 1.1];
+/** The low picket fence, all the way round just inside the edge of the grass. He can jump over it. */
+function picketFence({ b, col }: Build): void {
+  const at = (a: number): [number, number] => { const s = Math.sin(a), c = Math.cos(a), l = .935 * Math.pow(Math.pow(Math.abs(s), ISLAND.pow) + Math.pow(Math.abs(c), ISLAND.pow), -1 / ISLAND.pow); return [ISLAND.cx + s * l * ISLAND.rx, ISLAND.cz + c * l * ISLAND.rz]; }, runs: [number, number][][] = []; let run: [number, number][] | null = null;
+  for (let i = 0; i <= 6000; i++) { const p = at(.104 + i / 6000 * Math.PI * 2); if (GAPS.some(f => f(...p))) { run = null; continue; } if (!run) runs.push(run = []); run.push(p); }   // it starts in the middle of the front opening
+  for (const r of runs) {
+    const far = [0]; for (let i = 1; i < r.length; i++) far.push(far[i - 1] + Math.hypot(r[i][0] - r[i - 1][0], r[i][1] - r[i - 1][1])); const long = far[far.length - 1], n = Math.round(long / .42), posts: [number, number][] = []; for (let i = 0, j = 0; i <= n; i++) { while (j < r.length - 1 && far[j] < long * i / n) j++; posts.push(r[j]); }
+    posts.forEach(([x, z], i) => {
+      const [x0, z0] = posts[Math.max(0, i - 1)], [x1, z1] = posts[Math.min(n, i + 1)], end = i === 0 || i === n; b.at(x, 0, z, Math.atan2(z0 - z1, x1 - x0), () => { if (end) { b.box(.13, .74, .13, 0, 0, 0, { c: CREAM, ink: 'thin' }); b.box(.18, .05, .18, 0, .74, 0, { c: '#e2cfa8', ink: 'thin' }); } else b.box(.11, .56 + .05 * Math.sin(i * 2.1), .035, 0, 0, 0, { c: CREAM, ink: 'thin' }); });
+      if (i < n) { const [u, v] = posts[i + 1], l = Math.hypot(u - x, v - z); b.at((x + u) / 2, 0, (z + v) / 2, Math.atan2(z - v, u - x), () => { for (const y of [.16, .40]) b.box(l + .02, .055, .025, 0, y, -.03, { c: '#e2cfa8', ink: 'none' }); }); }
+    });
+    for (let i = 0; i < n;) { let [x0, z0] = posts[i], x1 = x0, z1 = z0, j = i; while (j < n) { const [u, v] = posts[j + 1], a = Math.min(x0, u), c = Math.min(z0, v), d = Math.max(x1, u), e = Math.max(z1, v); if (j > i && Math.min(d - a, e - c) > .16) break; x0 = a; z0 = c; x1 = d; z1 = e; j++; } Object.assign(col.addRect(x0 - .06, z0 - .06, x1 + .06, z1 + .06), { top: .56 }); i = j; }   // boxes as long as the curve allows
+  }
+}
+
 /* ---------- garden ---------- */
 export function garden(o: Build, rnd: () => number): void {
   const { b, col } = o, tree = (x: number, z: number, s: number, c = LEAF, t = LEAF2) => {
@@ -241,11 +257,11 @@ export function garden(o: Build, rnd: () => number): void {
   for (const [id, z] of [['out-gate1', GATE.z0 - .75], ['out-gate2', GATE.z1 + .75]] as [string, number][]) { lampPost(o, id, 13.75, z); col.addRect(13.08, z - .09, 13.75, z + .09, 'nook'); }   // nothing gets wedged between the lamp and the wall
   lampPost(o, 'out-path', 1.35, 9.3, 1.5); lampPost(o, 'out-west', -12.4, 7.4, 1.5);
   b.veiled(() => { b.box(.09, .86, .09, 4.35, 0, 10.3, grain(WOOD)); b.rbox(.30, .26, .46, 4.35, .86, 10.3, .09, hull('#c93f36')); b.box(.02, .16, .05, 4.52, 1.00, 10.2, { c: GOLD, ink: 'thin' }); }); col.add(4.35, 10.3, .3, .3);
-  b.veiled(() => { for (const x of [-15.2, -11.2]) { b.bar([[x, 0, 11.4], [x, 1.7, 11.4]], .035, hull(WOOD), 6); col.add(x, 11.4, .16, .16); } b.bar([[-15.2, 1.66, 11.4], [-13.2, 1.52, 11.4], [-11.2, 1.66, 11.4]], .010, { c: CREAM, ink: 'none' }, 4, 10);
-  [[-14.5, .62, .78, CREAM], [-13.6, .52, .62, '#5f97b0'], [-12.85, .60, .74, '#e88a9a'], [-12.05, .46, .56, '#f0c95a']].forEach(([x, w, h, c]) => b.box(w as number, h as number, .015, x as number, 1.55 - (h as number), 11.4, { c: c as string, fx: FX.LEAF, ink: 'edge' })); });
+  b.veiled(() => { for (const x of [-14.2, -10.2]) { b.bar([[x, 0, 11], [x, 1.7, 11]], .035, hull(WOOD), 6); col.add(x, 11, .16, .16); } b.bar([[-14.2, 1.66, 11], [-12.2, 1.52, 11], [-10.2, 1.66, 11]], .010, { c: CREAM, ink: 'none' }, 4, 10);
+  [[-13.5, .62, .78, CREAM], [-12.6, .52, .62, '#5f97b0'], [-11.85, .60, .74, '#e88a9a'], [-11.05, .46, .56, '#f0c95a']].forEach(([x, w, h, c]) => b.box(w as number, h as number, .015, x as number, 1.55 - (h as number), 11, { c: c as string, fx: FX.LEAF, ink: 'edge' })); });
   beach(o);
   b.begin('outside');
-  for (let i = 0; i < 16; i++) { let x = 0, z = 0; do { x = (rnd() - .5) * 38; z = (rnd() - .5) * 30; } while (islandAt(x, z) > .93 || islandAt(x, z) < .72 || (z > 8 && Math.abs(x - 2.6) < 1.6) || (x > 12 && z > 0 && z < 6.6)); const s = .12 + rnd() * .22; b.ball(s * 1.3, s * .8, s, x, s * .2, z, { c: '#a59a8c', top: '#bfb5a4', ink: 'hull' }, .12, 6); if (s > .17) Object.assign(col.add(x, z, s * 1.9, s * 1.5), { top: s * .95, flat: true }); }
+  for (let i = 0; i < 16; i++) { let x = 0, z = 0; do { x = (rnd() - .5) * 38; z = (rnd() - .5) * 30; } while (islandAt(x, z) > .885 || islandAt(x, z) < .72 || (z > 8 && Math.abs(x - 2.6) < 1.6) || (x > 12 && z > 0 && z < 6.6)); const s = .12 + rnd() * .22; b.ball(s * 1.3, s * .8, s, x, s * .2, z, { c: '#a59a8c', top: '#bfb5a4', ink: 'hull' }, .12, 6); if (s > .17) Object.assign(col.add(x, z, s * 1.9, s * 1.5), { top: s * .95, flat: true }); }
   // stepping stones from the front door, and a lane from the garage
   for (let i = 0; i < 6; i++) { const z = 9.15 + i * .92, x = 2.6 + Math.sin(i * .9) * .35; b.cyl(.43 - (i % 2) * .05, .41 - (i % 2) * .05, .05, x, 0, z, hull('#c9bda6', { top: '#d9cdb4' }), 9); }
   b.slab(13.08, GATE.z0 - .25, 19.1, GATE.z1 + .25, .012, { c: '#b9ad9b', fx: FX.PAVING, seg: 1.2 }, true);
@@ -254,6 +270,5 @@ export function garden(o: Build, rnd: () => number): void {
   // letterbox
   o.add({ id: 'mailbox', kind: 'contact', room: 'outside', label: 'Leave a message', spot: [4.35, 10.95], r: 1.1, anchor: [4.35, 1.5, 10.3], box: pick(4.35, 10.3, .5, .6, 1.25) });
   // washing line, because every Ghibli garden has one
-  // low picket fence along the front
-  for (let x = -9.4; x < 13.2; x += .42) { if (Math.abs(x - 2.6) < 1.1) continue; if (islandAt(x, 13.6) > .97) continue; b.box(.11, .56 + .05 * Math.sin(x * 5), .035, x, 0, 13.6, { c: CREAM, ink: 'thin' }); } for (const [a, e] of [[-9.5, 1.5], [3.7, 13.2]]) for (const y of [.16, .40]) b.box(e - a, .055, .025, (a + e) / 2, y, 13.57, { c: '#e2cfa8', ink: 'none' }); for (const [a, e] of [[-9.5, 1.5], [3.7, 13.2]]) Object.assign(col.addRect(a, 13.5, e, 13.7), { top: .56 });
+  picketFence(o);
 }
