@@ -43,6 +43,16 @@ export class SoundManager {
   gate(): void { if (!this.ready) return; for (let i = 0; i < 12; i++) { this.hiss('bandpass', 900 + (i % 3) * 180, 500, 3, i * .105, .07, .12); this.tone('square', 74 + (i % 2) * 9, 60, i * .105, .05, .025); } this.tone('sine', 96, 48, 1.3, .20, .26); this.hiss('lowpass', 420, 120, .7, 1.3, .14, .26); }
   sit(): void { if (!this.ready) return; this.hiss('lowpass', 380, 90, .8, 0, .24, .42, .02); this.tone('sine', 94, 46, 0, .20, .28, .01); this.hiss('bandpass', 1300, 500, .6, .07, .36, .05, .05); }
   lamp(): void { if (!this.ready) return; this.hiss('highpass', 2600, 1800, 1, 0, .02, .16); this.hiss('highpass', 2000, 1500, 1, .055, .02, .10); }
+  /** A shark leaving the water, or coming down again. */
+  splash(hard: number, v = 1): void { if (!this.ready || v < .03) return; this.hiss('lowpass', 1500, 240, .6, 0, .55 + .5 * hard, (.18 + .26 * hard) * v, .015); this.hiss('highpass', 2400, 5200, .5, .06, .60, .07 * v, .05); this.tone('sine', 120, 42, 0, .24, .22 * hard * v); for (let i = 0; i < 6; i++) this.hiss('bandpass', 1400 + Math.random() * 1900, 900, 4, .35 + Math.random() * .7, .05, .05 * v, .004); }
+  private tune: AudioBuffer | null = null; private disc: { src: AudioBufferSourceNode; vol: GainNode } | null = null; private wanted = false;
+  /** The record player: a small waltz of our own, worked out once and then played round and round. */
+  async record(on: boolean): Promise<void> {
+    this.wanted = on; const c = this.ctx; if (!on) { const d = this.disc; this.disc = null; if (d && c) { d.vol.gain.setTargetAtTime(0, c.currentTime, .08); d.src.playbackRate.setTargetAtTime(.5, c.currentTime, .15); d.src.stop(c.currentTime + .5); } return; }
+    if (!c) return; this.tune ??= await waltz(c); if (!this.wanted || this.disc || !this.ctx) return; const src = c.createBufferSource(), vol = c.createGain(); src.buffer = this.tune; src.loop = true; vol.gain.value = 0; src.connect(vol).connect(this.out); src.start(c.currentTime + .25); this.disc = { src, vol };
+  }
+  /** How loud the record is where he stands. */
+  recordNear(v: number): void { if (this.disc && this.ctx) this.disc.vol.gain.setTargetAtTime(v, this.ctx.currentTime, .25); }
   whoosh(): void { if (this.ready) this.hiss('bandpass', 420, 1900, .9, 0, .32, .13, .12); }
   chime(): void { if (!this.ready) return; [659.3, 830.6, 987.8, 1318.5].forEach((f, i) => { this.tone('sine', f, f, i * .085, .75, .13); this.tone('triangle', f * 2, f * 2, i * .085, .35, .028); }); }
   /** Everything the cat has to say, `v` loud. */
@@ -74,4 +84,18 @@ export class SoundManager {
   /** Little arcade noises. */
   blip(f: number, len = .07, vol = .06): void { if (this.ready) this.tone('square', f, f * 1.18, 0, len, vol); }
   buzz(): void { if (!this.ready) return; this.tone('sawtooth', 220, 58, 0, .45, .12); this.hiss('lowpass', 900, 120, .6, 0, .35, .15); }
+}
+
+/** Sixteen bars in three-four time: a music-box tune over a soft bass and chords, with a little crackle. Worked out sample by sample, a few notes at a time, so that nothing stutters. */
+async function waltz(c: BaseAudioContext): Promise<AudioBuffer> {
+  const beat = .56, rate = 24000, size = Math.round(48 * beat * rate), buffer = c.createBuffer(1, size, rate), d = buffer.getChannelData(0), notes: [number, number, number, number, boolean, number][] = [], note = (n: number, at: number, l: number, v: number, soft: boolean, attack: number) => { notes.push([n, at, l, v, soft, attack]); };
+  const chords = [[41, 57, 60, 64], [43, 59, 62, 65], [40, 55, 59, 62], [45, 57, 60, 64], [38, 57, 60, 65], [43, 55, 59, 65], [48, 55, 60, 64], [48, 58, 60, 64], [41, 57, 60, 64], [42, 57, 60, 63], [40, 55, 60, 64], [45, 55, 61, 64], [38, 57, 60, 65], [43, 55, 59, 65], [48, 55, 60, 64], [48, 55, 60, 64]];
+  chords.forEach(([bass, ...up], i) => { note(bass, i * 3, 1.5, .26, true, .02); for (const b of [1, 2]) for (const n of up) note(n, i * 3 + b, .62, .050, true, .02); });
+  const tune: [number, number][] = [[72, 2], [76, 1], [74, 1.5], [71, .5], [67, 1], [71, 2], [74, 1], [72, 3], [69, 1], [72, 1], [77, 1], [76, 1.5], [74, .5], [71, 1], [72, 2], [67, 1], [70, 3], [72, 2], [76, 1], [75, 1.5], [72, .5], [69, 1], [79, 2], [76, 1], [73, 2], [76, 1], [77, 1], [76, 1], [74, 1], [71, 1.5], [74, .5], [71, 1], [72, 3], [84, 1], [79, 2]];
+  let at = 0; for (const [n, l] of tune) { note(n + 12, at, 1.5, .115, false, .004); note(n + 24, at, .55, .032, false, .003); note(n + 40, at, .10, .014, false, .002); at += l; }
+  let rest = performance.now(); for (const [n, from, l, v, soft, attack] of notes) {   // what rings on past the end is heard at the start, so the loop has no seam
+    const w = Math.PI * 2 * 440 * Math.pow(2, (n - 69) / 12) / rate, i0 = Math.round(from * beat * rate), rise = attack * rate, all = Math.round(l * rate), fall = Math.pow(.0006 / v, 1 / (all - rise)); let e = v; for (let i = 0; i < all; i++) { const s = Math.sin(w * i); if (i >= rise) e *= fall; d[(i0 + i) % size] += (soft ? s - Math.sin(w * 3 * i) / 9 : s) * (i < rise ? v * i / rise : e) * .8; }
+    if (performance.now() - rest > 6) { await new Promise(r => setTimeout(r)); rest = performance.now(); }
+  }
+  for (let i = 0; i < size; i++) d[i] += (Math.random() - .5) * .003; for (let k = 0; k < 46; k++) { const i0 = Math.floor(Math.random() * (size - 40)), v = .02 + .035 * Math.random(); for (let i = 0; i < 28; i++) d[i0 + i] += (Math.random() * 2 - 1) * v; } return buffer;
 }

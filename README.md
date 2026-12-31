@@ -48,6 +48,16 @@ In TPP a click on the floor does not walk: use WASD, or on touch the thumbstick.
 
 He can hop onto the coffee table, the gallery bench, the stools and the tyres, and over the garden fence.
 
+### Lights, seats and music
+
+Every lamp can be switched on its own: walk up and press E, or click it. The switch on the wall of each room turns all of its lights off or on. Ceiling lamps hang from the ceiling, so they can only be clicked in TPP. Screens and arcade machines stay on.
+
+He can sit on the sofa, both stools at the round table, the desk and gaming chairs, the beanbag, the floor cushions, the gallery bench and the garage stool. The record player in the living room plays a small tune made in code.
+
+### The sharks
+
+Five of them swim round the island. They dive, leap now and then, and one comes to look when you stand at the edge of the garden.
+
 ### The motorbike
 
 It stands in the garage. Walk up to it and press E (or tap it) to get on. The garage door and any door ahead open by themselves.
@@ -103,16 +113,22 @@ src/world/superbike.ts      its shape and colours
 src/world/bikeFrame.ts      where the rider sits, holds on and puts their feet
 src/world/Cat.ts            the cat: where it goes, following, eating, riding along
 src/world/catBody.ts        its shape and movements
+src/world/lights.ts         every lamp and wall switch, and which are on
+src/world/windows.ts        where the windows are cut through the walls
+src/world/Sharks.ts         the sharks: where they swim, dive and leap
+src/world/sharkBody.ts      their shape, colours and tail stroke
 src/world/                  collisions, path finding, interactions, sky, textures
 src/systems/FollowCamera.ts the third-person camera
 src/systems/                dollhouse camera, input, sound, storage, achievements
 src/games/                  Data Snake and Neural Breaker (loaded on demand)
 src/ui/                     HUD, windows, 2D view, icons
 src/systems/SuperbikeEngine.ts  the engine sound
-src/reference/              the page round the standalone bike
+src/reference/              the pages round the standalone bike and shark
 reference/character.html    the original character study
 reference/bike.html         the motorbike on its own: open it in a browser
 reference/bike.js           the motorbike as a module for other three.js projects (how to use it is at the top)
+reference/shark.html        a shark on its own
+reference/shark.js          the shark as a module, one or many at once
 ```
 
-`npm run reference` rebuilds both bike files after a change to the bike.
+`npm run reference` rebuilds the bike and shark files after a change to either.

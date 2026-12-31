@@ -2,7 +2,7 @@ import { achievements } from '../data/portfolioData';
 import type { AchievementId } from '../data/portfolioData';
 import { store } from './Storage';
 
-/** The six house achievements, remembered between visits. */
+/** The house achievements, remembered between visits. */
 export class Achievements {
   private readonly got = new Set<AchievementId>();
   constructor(private readonly onUnlock: (id: AchievementId, index: number) => void) { const known = new Set(achievements.map(a => a.id)); for (const id of store.get<AchievementId[]>('achievements', [])) if (known.has(id)) this.got.add(id); }

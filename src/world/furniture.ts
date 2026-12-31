@@ -2,11 +2,13 @@ import { MeshBatch, FX } from './MeshBatch';
 import type { Look } from './MeshBatch';
 import type { CollisionSystem } from './CollisionSystem';
 import type { UV } from './Atlas';
-import { BONE, BOWLS, CAT_BED, GATE, islandAt } from './layout';
+import { BONE, BOWLS, CAT_BED, GATE, islandAt, trophyAt } from './layout';
+import { bulb, LIGHTS, SWITCHES } from './lights';
+import { achievements } from '../data/portfolioData';
 import type { RoomId } from './layout';
 
 /** Something the visitor can use. `spot` is where he stands to use it; `box` is what a click or tap has to hit. */
-export interface Interactable { id: string; kind: string; room: RoomId; label: string; spot: [number, number]; r: number; anchor: [number, number, number]; box: [number, number, number, number, number, number]; ref?: string; /** only offered when he stands still and looks at it, and nothing else is in reach */ shy?: boolean }
+export interface Interactable { id: string; kind: string; room: RoomId; label: string; spot: [number, number]; r: number; anchor: [number, number, number]; box: [number, number, number, number, number, number]; ref?: string; /** only offered when he stands still and looks at it, and nothing else is in reach */ shy?: boolean; /** no marker over it */ quiet?: boolean; /** hangs under the ceiling, so it is only there when the roof is on */ lid?: boolean }
 export interface SeatDef { x: number; z: number; height: number; yaw: number; recline?: number; zoom?: string; /** stand here first, so he goes round the chair */ entry?: [number, number]; /** collider switched off while he gets in and out */ chair?: string }
 export interface Build { b: MeshBatch; col: CollisionSystem; uv: Record<string, UV>; add: (i: Interactable) => void; seats: Record<string, SeatDef> }
 
@@ -32,7 +34,16 @@ export function books(o: Build, x: number, y: number, z: number, n: number, seed
 function mug(o: Build, x: number, y: number, z: number, c: string): void { o.b.cyl(.036, .040, .085, x, y, z, hull(c, { top: '#3a2114' }), 9); }
 /** A framed picture; the caller has already turned the batch so that +z faces the room. */
 function frame(o: Build, w: number, h: number, x: number, y: number, z: number, uv: UV, c = DARK, glow = 0): void { o.b.box(w + .12, h + .12, .05, x, y - h / 2 - .06, z + .025, grain(c)); o.b.decal(w, h, x, y, z + .056, uv, glow); }
-function lampPost(o: Build, x: number, z: number, h = 1.7): void { const { b } = o; b.veiled(() => { b.cyl(.09, .07, .10, x, 0, z, hull(BLACK), 8); b.bar([[x, .1, z], [x, h, z]], .028, hull(BLACK), 6); b.box(.20, .26, .20, x, h, z, { c: '#ffe2a0', glow: .9 }); b.box(.27, .05, .27, x, h + .26, z, { c: BLACK }); b.cyl(.10, 0, .10, x, h + .31, z, hull(BLACK), 6); }); o.col.add(x, z, .18, .18); }
+function lampPost(o: Build, id: string, x: number, z: number, h = 1.7): void { const { b } = o; b.veiled(() => { b.cyl(.09, .07, .10, x, 0, z, hull(BLACK), 8); b.bar([[x, .1, z], [x, h, z]], .028, hull(BLACK), 6); b.box(.20, .26, .20, x, h, z, { c: '#ffe2a0', glow: .9, lamp: bulb(id) }); b.box(.27, .05, .27, x, h + .26, z, { c: BLACK }); b.cyl(.10, 0, .10, x, h + .31, z, hull(BLACK), 6); }); o.col.add(x, z, .18, .18); }
+/** A place to sit. He walks to a spot in front of it first; what stands there lets him through while he gets on and off. */
+function seat(o: Build, id: string, room: RoomId, label: string, x: number, z: number, height: number, yaw: number, r: number, box: Interactable['box'], recline = .06): void {
+  const fx = Math.sin(yaw), fz = Math.cos(yaw); o.seats[id] = { x, z, height, yaw, recline, entry: [x + fx * .58, z + fz * .58], chair: 'seat-' + id }; o.add({ id, kind: 'seat', room, label, spot: [x + fx * .62, z + fz * .62], r, anchor: [x, height + .72, z], box, ref: id });
+}
+/** Everything that switches a light: the lamps themselves and the plates on the walls. */
+export function switches(o: Build): void {
+  for (const { id, room, name, use: u } of LIGHTS) if (u) { const [x, y, z] = u.anchor, [w, h, d] = u.size; o.add({ id: id === 'liv-floor' ? 'lamp' : id, kind: 'light', room, label: name, spot: u.spot, r: u.r ?? .8, anchor: u.anchor, box: [x - w / 2, y - h, z - d / 2, x + w / 2, y + .06, z + d / 2], ref: id, quiet: true, lid: u.lid }); }
+  for (const { room, x, z, yaw } of SWITCHES) { const s = Math.sin(yaw), c = Math.cos(yaw); o.add({ id: 'switch-' + room, kind: 'switch', room, label: 'Light switch', spot: [x + s * .60, z + c * .60], r: .82, anchor: [x + s * .05, 1.52, z + c * .05], box: [x - .16, 1.0, z - .16, x + .16, 1.46, z + .16], ref: room }); }
+}
 function star(r: number, q = .42): number[][] { return Array.from({ length: 10 }, (_, i) => { const a = Math.PI / 2 + i * Math.PI / 5, k = i % 2 ? r * q : r; return [Math.cos(a) * k, Math.sin(a) * k]; }); }
 
 /* ---------- living room ---------- */
@@ -60,9 +71,8 @@ export function living(o: Build): void {
   books(o, -1.36, .52, -2.62, 5, 3, .22); b.box(.36, .07, .24, 1.12, .52, -2.60, { c: BLACK, ink: 'thin' }); b.box(.012, .02, .01, 1.0, .55, -2.475, { c: '#7de8a0', glow: 1, fx: FX.LED, ink: 'none' });
   col.add(-.05, -2.62, 2.9, .5);
   o.add({ id: 'tv', kind: 'tv', room: 'living', label: 'Watch Smart TV', spot: [-.05, -1.45], r: 1.35, anchor: [-.05, 2.08, -2.6], box: pick(-.05, -2.62, 2.9, .5, 2.0) });
-  // floor lamp (its shade glows through lamp channel 1, handled by the shader's fourth meta value)
+  // floor lamp
   b.cyl(.17, .15, .04, 1.98, 0, 2.55, hull(BLACK), 12); b.bar([[1.98, .04, 2.55], [1.98, 1.42, 2.55]], .018, hull('#8a6a3a'), 6); col.add(1.98, 2.55, .3, .3);
-  o.add({ id: 'lamp', kind: 'lamp', room: 'living', label: 'Toggle lamp', spot: [2.35, 2.0], r: 1.0, anchor: [1.98, 1.95, 2.55], box: pick(1.98, 2.55, .56, .56, 1.8) });
   // portrait and motto on the wall behind the television
   b.withBone(BONE.WALL + 1, () => frame(o, .78, 1.14, -2.42, 1.42, -2.92, o.uv.portrait, '#a8733a')); b.withBone(BONE.WALL + 2, () => frame(o, .78, 1.14, 2.34, 1.42, -2.92, o.uv.quote, '#a8733a'));
   o.add({ id: 'portrait', kind: 'about', room: 'living', label: 'About me', spot: [-2.42, -2.1], r: .95, anchor: [-2.42, 2.12, -2.9], box: pick(-2.42, -2.9, .95, .2, 1.3, .78) });
@@ -74,10 +84,12 @@ export function living(o: Build): void {
   plant(o, -5.18, -1.30, .62, 0, 1.63); col.add(-5.22, -.55, .36, 2.36);
   o.add({ id: 'books', kind: 'about', room: 'living', label: 'What drives me', spot: [-4.45, -.55], r: 1.0, anchor: [-5.1, 1.85, -.3], box: pick(-5.22, -.55, .4, 2.36, 1.65), ref: 'pillars' });
   // sideboard with a record player by the garage wall
-  b.box(.44, .62, 1.7, 5.12, .05, .15, grain('#9a6238', { top: PALE })); for (const z of [-.42, .15, .72]) b.box(.03, .46, .50, 4.89, .12, z, grain('#b67c4c')); b.box(.38, .10, .46, 5.12, .67, -.25, grain(DARK)); b.cyl(.15, .15, .015, 5.12, .775, -.27, { c: BLACK, ink: 'none' }, 14); b.cyl(.045, .045, .02, 5.12, .78, -.27, { c: RUST, ink: 'none' }, 9); b.bar([[5.24, .80, -.08], [5.18, .82, -.20]], .008, { c: METAL, ink: 'none' }, 4); plant(o, 5.12, .62, .55, 1, .67); col.add(5.12, .15, .46, 1.72);
+  b.box(.44, .62, 1.7, 5.12, .05, .15, grain('#9a6238', { top: PALE })); for (const z of [-.42, .15, .72]) b.box(.03, .46, .50, 4.89, .12, z, grain('#b67c4c')); b.box(.38, .10, .46, 5.12, .67, -.25, grain(DARK)); b.cyl(.15, .15, .015, 5.12, .775, -.27, { c: BLACK, ink: 'none' }, 14); b.cyl(.045, .045, .02, 5.12, .78, -.27, { c: RUST, ink: 'none' }, 9); b.bar([[5.24, .80, -.08], [5.18, .82, -.20]], .008, { c: METAL, ink: 'none' }, 4); plant(o, 5.14, .26, .50, 1, .67); col.add(5.12, .15, .46, 1.72);
+  o.add({ id: 'record', kind: 'record', room: 'living', label: 'Record player', spot: [4.55, -.30], r: .85, anchor: [5.05, 1.20, -.26], box: [4.85, .60, -.55, 5.36, 1.0, .05] });
   // reading nook in the south-west corner: round table and two stools; in the other corner a cushion for the cat
   b.cyl(.05, .05, .60, -3.7, 0, 6.35, hull(WOOD), 8); b.cyl(.28, .06, .06, -3.7, 0, 6.35, hull(WOOD), 12); b.cyl(.55, .55, .05, -3.7, .60, 6.35, hull(PALE), 18); mug(o, -3.86, .65, 6.24, '#c65f3a'); b.at(-3.54, .65, 6.45, .5, () => { b.box(.30, .02, .21, 0, 0, 0, { c: '#fdf6e4', ink: 'thin' }); b.box(.012, .03, .21, 0, 0, 0, { c: '#c65f3a', ink: 'none' }); }); col.add(-3.7, 6.35, .92, .92);
-  for (const [x, z] of [[-4.55, 6.0], [-3.0, 6.95]]) { b.cyl(.20, .20, .08, x, .36, z, hull(TEAL, { top: '#5aa8a2' }), 12); for (let i = 0; i < 3; i++) { const a = i * 2.09; b.bar([[x + Math.sin(a) * .13, .36, z + Math.cos(a) * .13], [x + Math.sin(a) * .20, 0, z + Math.cos(a) * .20]], .022, hull(WOOD), 5); } Object.assign(col.add(x, z, .34, .34), { top: .44, flat: true }); }
+  for (const [x, z] of [[-4.55, 6.0], [-3.0, 6.95]]) { b.cyl(.20, .20, .08, x, .36, z, hull(TEAL, { top: '#5aa8a2' }), 12); for (let i = 0; i < 3; i++) { const a = i * 2.09; b.bar([[x + Math.sin(a) * .13, .36, z + Math.cos(a) * .13], [x + Math.sin(a) * .20, 0, z + Math.cos(a) * .20]], .022, hull(WOOD), 5); } }
+  ([['stool1', -4.55, 6.0, 2.7], ['stool2', -3.0, 6.95, 2.0]] as [string, number, number, number][]).forEach(([id, x, z, yaw]) => { Object.assign(col.add(x, z, .34, .34, 'seat-' + id), { top: .44, flat: true }); seat(o, id, 'living', 'Sit at the round table', x, z, .44, yaw, .85, pick(x, z, .5, .5, .62)); });
   b.rbox(.74, .13, .58, CAT_BED[0], 0, CAT_BED[1], .06, hull('#3f7f86', { top: '#5aa09c' }), .02); col.add(CAT_BED[0], CAT_BED[1], .66, .5, 'seat-catbed');
   // the cat's bowls on a mat; what is in them sits on a bone, so it can go down
   { const [fx, fz] = BOWLS.food, [wx, wz] = BOWLS.water, zc = (fz + wz) / 2, bowl = (x: number, z: number, c: string, top: string) => b.lathe([[.082, 0], [.112, .058], [.118, .066], [.106, .070], [.078, .020], [0, .018]], x, 0, z, hull(c, { top }), 16); b.slab(fx - .23, zc - .50, fx + .23, zc + .50, .016, { c: '#d6a56b', fx: FX.CARPET }, true); b.slab(fx - .19, zc - .46, fx + .19, zc + .46, .022, { c: '#f0dfb8', fx: FX.CARPET });
@@ -99,7 +111,7 @@ export function projectsRoom(o: Build): void {
     b.box(2.7, .06, .86, 0, .70, 0, grain(PALE, { top: '#e0b57e' })); for (const s of [-1, 1]) { b.box(.07, .70, .74, s * 1.26, 0, 0, grain(DARK)); } b.box(.50, .52, .66, 1.0, .16, -.02, grain(WOOD)); for (const y of [.20, .37, .54]) b.box(.42, .13, .02, 1.0, y, .32, grain('#a86c40'));
     for (const [x, ry, k] of [[-.46, .16, 'code'], [.46, -.16, 'train']] as [number, number, string][]) b.at(x, .76, -.17, ry, () => { b.box(.26, .02, .18, 0, 0, 0, { c: BLACK, ink: 'thin' }); b.box(.05, .16, .04, 0, .02, -.03, { c: BLACK, ink: 'none' }); b.box(.88, .55, .045, 0, .13, 0, { c: BLACK }); b.decal(.82, .49, 0, .405, .0245, uv[k], 1); });
     b.box(.62, .025, .21, -.05, .76, .23, { c: '#e9e2d2', ink: 'thin' }); for (let r = 0; r < 3; r++) b.box(.56, .012, .045, -.05, .784, .165 + r * .062, { c: '#b9b2a4', ink: 'none' }); b.rbox(.07, .03, .11, .42, .76, .24, .014, hull('#e9e2d2')); mug(o, -.92, .76, .16, '#3f8f8c'); books(o, -1.24, .76, -.2, 5, 2, .22);
-    b.cyl(.07, .07, .02, 1.12, .76, -.2, hull(RUST), 9); b.bar([[1.12, .78, -.2], [1.18, 1.06, -.24], [.98, 1.22, -.08]], .012, hull(RUST), 5); b.at(.95, 1.17, -.05, .6, () => b.cyl(.085, .035, .10, 0, 0, 0, hull(RUST, { glow: .25 }), 10), .6);
+    b.cyl(.07, .07, .02, 1.12, .76, -.2, hull(RUST), 9); b.bar([[1.12, .78, -.2], [1.18, 1.06, -.24], [.98, 1.22, -.08]], .012, hull(RUST), 5); b.at(.95, 1.17, -.05, .6, () => b.cyl(.085, .035, .10, 0, 0, 0, hull('#f0a050', { glow: .55, lamp: bulb('pro-desk') }), 10), .6);
     b.rbox(.24, .46, .50, -1.0, .02, .02, .03, hull('#30304a')); for (let i = 0; i < 4; i++) b.box(.012, .03, .03, -.875, .12 + i * .08, .16, { c: ['#7de8ff', '#ff6fd0', '#7de8a0', '#ffd27a'][i], glow: 1, fx: FX.LED, ink: 'none' });
   });
   col.add(-6.5, -10.42, 2.72, .88);
@@ -120,7 +132,7 @@ export function projectsRoom(o: Build): void {
   });
   // long bench with robot parts along the west side, floor cushions, cable
   b.box(.70, .05, 1.9, -12.55, .72, -5.6, grain(PALE)); for (const [x, z] of [[-12.84, -6.46], [-12.26, -6.46], [-12.84, -4.74], [-12.26, -4.74]]) b.box(.06, .72, .06, x, 0, z, grain(DARK)); b.box(.26, .16, .34, -12.6, .77, -6.1, { c: METAL }); b.cyl(.09, .09, .24, -12.5, .77, -5.5, hull('#e0a23c'), 10); b.rbox(.30, .20, .42, -12.6, .77, -4.95, .05, hull(TEAL)); b.ball(.03, .03, .03, -12.44, .90, -5.05, { c: '#7de8ff', glow: 1, ink: 'none' }, 0, 5); b.ball(.03, .03, .03, -12.44, .90, -4.88, { c: '#7de8ff', glow: 1, ink: 'none' }, 0, 5); col.add(-12.55, -5.6, .72, 1.92);
-  b.rbox(.62, .16, .62, -2.35, 0, -8.3, .07, hull('#e0a23c', { top: '#ecb95c' }), .03); b.rbox(.60, .16, .60, -1.55, 0, -7.7, .07, hull(RUST, { top: '#d97a50' }), .03); for (const [x, z] of [[-2.35, -8.3], [-1.55, -7.7]]) Object.assign(col.add(x, z, .5, .5), { top: .17, flat: true });
+  b.rbox(.62, .16, .62, -2.35, 0, -8.3, .07, hull('#e0a23c', { top: '#ecb95c' }), .03); b.rbox(.60, .16, .60, -1.55, 0, -7.7, .07, hull(RUST, { top: '#d97a50' }), .03); ([['cushion1', -2.35, -8.3, .75], ['cushion2', -1.55, -7.7, -.25]] as [string, number, number, number][]).forEach(([id, x, z, yaw]) => { Object.assign(col.add(x, z, .5, .5, 'seat-' + id), { top: .17, flat: true }); seat(o, id, 'projects', 'Sit on the cushion', x, z, .19, yaw, .75, pick(x, z, .64, .64, .30)); });
 }
 /** A swivel chair whose sitter faces `yaw`. */
 function chair(o: Build, x: number, z: number, yaw: number, c: string, id: string, gamer = false): void {
@@ -134,13 +146,13 @@ export function gallery(o: Build, skillCount: number): void {
   // skill plaques on the north wall, lit from above
   b.at(0, 0, -10.92, 0, () => {
     const per = 6; for (let i = 0; i < skillCount; i++) { const row = i < per ? 0 : 1, n = row ? skillCount - per : per, x = 6.35 + ((row ? i - per : i) - (n - 1) / 2) * 1.10, y = row ? .70 : 1.70; b.box(.90, .94, .05, x, y - .47, .03, grain('#a8733a')); b.decal(.80, .84, x, y, .058, uv['skill' + i], .10); }
-    b.box(7.2, .05, .14, 6.35, 2.25, .09, { c: GOLD }); for (let i = 0; i < 6; i++) b.cyl(.05, .07, .07, 3.6 + i * 1.10, 2.17, .12, hull('#ffe2a0', { glow: .8 }), 8);
+    b.box(7.2, .05, .14, 6.35, 2.25, .09, { c: GOLD }); for (let i = 0; i < 6; i++) b.cyl(.05, .07, .07, 3.6 + i * 1.10, 2.17, .12, hull('#ffe2a0', { glow: .8, lamp: bulb('ach-pictures') }), 8);
   });
   o.add({ id: 'skills', kind: 'skills', room: 'achievements', label: 'View skills', spot: [6.35, -9.95], r: 2.4, anchor: [6.35, 2.52, -10.9], box: pick(6.35, -10.9, 6.8, .2, 2.0, .2) });
-  // podium with the six golden trophies
-  b.box(6.0, .16, 1.30, 6.35, 0, -6.55, grain(DARK, { top: '#6e4328' })); b.box(5.7, .34, .78, 6.35, .16, -6.65, grain('#a8733a', { top: '#c58d50' })); col.add(6.35, -6.55, 6.0, 1.30);
-  for (let i = 0; i < 6; i++) { const x = 6.35 + (i - 2.5) * .94; b.decal(.80, .21, x, .335, -6.255, uv['trophy' + i], .15); b.withBone(BONE.TROPHY + i, () => trophy(o, x, .50, -6.65, i + 1)); }
-  o.add({ id: 'trophies', kind: 'trophies', room: 'achievements', label: 'House achievements', spot: [6.35, -5.45], r: 2.3, anchor: [6.35, 1.55, -6.6], box: pick(6.35, -6.55, 6, 1.3, 1.3) });
+  // two steps of golden trophies, one for each house achievement
+  b.box(6.0, .16, 1.30, 6.35, 0, -6.55, grain(DARK, { top: '#6e4328' })); b.box(5.7, .20, .50, 6.35, .16, -6.14, grain('#a8733a', { top: '#c58d50' })); b.box(5.7, .84, .66, 6.35, .16, -6.72, grain('#a8733a', { top: '#c58d50' })); col.add(6.35, -6.55, 6.0, 1.30);
+  achievements.forEach((_, i) => { const [x, y, z] = trophyAt(i), up = i > 5; b.decal(.66, .172, x, up ? .895 : .26, up ? -6.384 : -5.884, uv['trophy' + i], .15); b.withBone(BONE.TROPHY + i, () => trophy(o, x, y, z, i + 1)); });
+  o.add({ id: 'trophies', kind: 'trophies', room: 'achievements', label: 'House achievements', spot: [6.35, -5.45], r: 2.3, anchor: [6.35, 1.95, -6.6], box: pick(6.35, -6.55, 6, 1.3, 1.6) });
   // glass cases for the milestones along the west wall
   [-9.75, -7.85, -5.95].forEach((z, i) => {
     b.at(.42, 0, z, Math.PI / 2, () => { b.box(.86, .82, .74, 0, 0, 0, grain('#6e4328', { top: '#b8434a' })); b.decal(.76, .38, 0, .52, .375, uv['milestone' + i], .18); b.glassBox(.76, .74, .64, 0, .82, 0);
@@ -151,7 +163,7 @@ export function gallery(o: Build, skillCount: number): void {
   });
   o.add({ id: 'milestones', kind: 'milestones', room: 'achievements', label: 'Career milestones', spot: [1.4, -7.85], r: 1.75, anchor: [.45, 1.95, -7.85], box: [0, 0, -10.2, .85, 1.6, -5.5] });
   // bench, banner stand, plants
-  b.rbox(.52, .12, 2.1, 11.9, .38, -6.6, .05, hull('#b8434a', { top: '#c9565a' })); for (const z of [-7.45, -5.75]) b.box(.42, .38, .08, 11.9, 0, z, grain(DARK)); Object.assign(col.add(11.9, -6.6, .54, 2.12), { top: .50, flat: true });
+  b.rbox(.52, .12, 2.1, 11.9, .38, -6.6, .05, hull('#b8434a', { top: '#c9565a' })); for (const z of [-7.45, -5.75]) b.box(.42, .38, .08, 11.9, 0, z, grain(DARK)); Object.assign(col.add(11.9, -6.6, .54, 2.12, 'seat-bench'), { top: .50, flat: true }); seat(o, 'bench', 'achievements', 'Sit on the bench', 11.86, -7.22, .50, -Math.PI / 2, 1.05, pick(11.9, -6.6, .6, 2.12, .62)); o.seats.bench.recline = .04;
   plant(o, 12.4, -10.35, 1.15, 0); plant(o, 12.4, -3.6, 1.0, 1); plant(o, 2.0, -10.4, .95, 2); plant(o, 10.6, -10.45, .95, 2);
 }
 function trophy(o: Build, x: number, y: number, z: number, ach: number): void {
@@ -176,10 +188,10 @@ export function arcade(o: Build): void {
   });
   b.withBone(BONE.WALL, () => { frame(o, .62, .87, -7.55, 1.42, -2.92, uv.postersnake, BLACK); frame(o, .62, .87, -6.55, 1.42, -2.92, uv.posterspace, BLACK); });
   // neon sign and light strips
-  b.at(-12.92, 0, .95, Math.PI / 2, () => { b.decal(1.85, .60, 0, 1.78, .05, uv.neon, 1); }); b.box(.03, .035, 8.2, -12.90, .16, 1.25, { c: '#ff6fd0', glow: 1, ink: 'none' }); b.box(.03, .035, 8.2, -12.90, 2.22, 1.25, { c: '#7de8ff', glow: 1, ink: 'none' });
+  b.at(-12.92, 0, .95, Math.PI / 2, () => { b.decal(1.85, .60, 0, 1.78, .05, uv.neon, 1, '#ffffff', bulb('gam-neon')); }); b.box(.03, .035, 8.2, -12.90, .16, 1.25, { c: '#ff6fd0', glow: 1, ink: 'none', lamp: bulb('gam-strips') }); b.box(.03, .035, 8.2, -12.90, 2.22, 1.25, { c: '#7de8ff', glow: 1, ink: 'none', lamp: bulb('gam-strips') });
   // gaming desk facing the west wall
   b.at(-12.50, 0, .95, Math.PI / 2, () => {
-    b.box(2.0, .05, .72, 0, .70, 0, { c: '#2a2540', top: '#38315c' }); b.box(1.9, .02, .02, 0, .68, .36, { c: '#7de8ff', glow: 1, ink: 'none' }); for (const s of [-1, 1]) b.box(.06, .70, .62, s * .92, 0, 0, { c: '#1f1b33' });
+    b.box(2.0, .05, .72, 0, .70, 0, { c: '#2a2540', top: '#38315c' }); b.box(1.9, .02, .02, 0, .68, .36, { c: '#7de8ff', glow: 1, ink: 'none', lamp: bulb('gam-strips') }); for (const s of [-1, 1]) b.box(.06, .70, .62, s * .92, 0, 0, { c: '#1f1b33' });
     b.at(0, .75, -.16, 0, () => { b.box(.34, .02, .18, 0, 0, 0, { c: BLACK, ink: 'none' }); b.box(1.16, .50, .05, 0, .10, 0, { c: BLACK }); b.decal(1.10, .44, 0, .35, .027, uv.posterspace.map((v, i) => i === 1 ? v + (uv.posterspace[3] - v) * .30 : i === 3 ? v - (v - uv.posterspace[1]) * .24 : v) as UV, 1); });
     b.box(.46, .02, .16, -.05, .75, .16, { c: '#1f1b33', ink: 'thin' }); for (let i = 0; i < 7; i++) b.box(.05, .008, .11, -.23 + i * .062, .77, .16, { c: ['#ff6fd0', '#c78bff', '#7de8ff'][i % 3], glow: .8, ink: 'none' }); b.rbox(.06, .03, .10, .34, .75, .17, .014, hull('#e9e2d2'));
     b.cyl(.08, .08, .02, .74, .75, -.05, hull(METAL), 9); b.bar([[.74, .77, -.05], [.74, 1.04, -.05]], .014, hull(METAL), 5); b.bar([[.64, .90, -.05], [.66, 1.05, -.05], [.74, 1.10, -.05], [.82, 1.05, -.05], [.84, .90, -.05]], .018, hull('#ff6fd0'), 6); for (const s of [-1, 1]) b.rbox(.05, .12, .10, .74 + s * .105, .83, -.05, .022, hull(BLACK));
@@ -210,7 +222,7 @@ export function garage(o: Build): void {
   // tyres, crates, stool, oil drum
   for (let i = 0; i < 3; i++) { b.lathe([[.17, 0], [.30, .01], [.335, .06], [.335, .14], [.30, .19], [.17, .20], [.15, .10], [.17, 0]], 12.35, i * .20, 5.95, hull('#2f2c36'), 14); } Object.assign(col.add(12.35, 5.95, .62, .62), { top: .60, flat: true }); b.cyl(.27, .27, .80, 6.15, 0, 5.85, hull(TEAL), 14); b.cyl(.28, .28, .04, 6.15, .28, 5.85, { c: '#5aa8a2', ink: 'none' }, 14); b.cyl(.28, .28, .04, 6.15, .54, 5.85, { c: '#5aa8a2', ink: 'none' }, 14); col.add(6.15, 5.85, .5, .5);
   b.box(.66, .50, .56, 7.15, 0, 5.90, grain(PALE)); b.box(.46, .34, .42, 7.10, .50, 5.92, grain('#c08a52')); for (const y of [.12, .32]) b.box(.68, .04, .58, 7.15, y, 5.90, { c: WOOD, ink: 'none' }); col.add(7.15, 5.90, .68, .58); b.cyl(.17, .17, .06, 7.6, .46, -1.35, hull('#c23f3f'), 11); for (let i = 0; i < 3; i++) { const a = i * 2.09 + .4; b.bar([[7.6 + Math.sin(a) * .11, .46, -1.35 + Math.cos(a) * .11], [7.6 + Math.sin(a) * .18, 0, -1.35 + Math.cos(a) * .18]], .016, hull(STEEL), 5); }
-  Object.assign(col.add(7.6, -1.35, .26, .26), { top: .52, flat: true }); plant(o, 12.45, -2.45, .95, 2);
+  Object.assign(col.add(7.6, -1.35, .26, .26, 'seat-garstool'), { top: .52, flat: true }); o.seats.garstool = { x: 7.6, z: -1.35, height: .52, yaw: Math.PI, recline: .02, entry: [7.12, -1.55], chair: 'seat-garstool' }; o.add({ id: 'garstool', kind: 'seat', room: 'garage', label: 'Sit at the workbench', spot: [7.6, -.72], r: .80, anchor: [7.6, 1.2, -1.35], box: pick(7.6, -1.35, .44, .44, .66), ref: 'garstool' }); plant(o, 12.45, -2.45, .95, 2);
   // painted parking bay
   for (const z of [2.18, 4.02]) b.slab(8.45, z - .035, 11.1, z + .035, .012, { c: '#f0c95a', ink: 'none' });
 }
@@ -225,8 +237,8 @@ export function garden(o: Build, rnd: () => number): void {
   tree(-16.2, -9.4, 1.35); tree(-16.6, -3.6, 1.05, '#7f9f3e', '#a9bf58'); tree(-16.3, 9.0, 1.10, '#d98a3a', '#f0b455'); tree(16.9, -9.6, 1.30, '#7f9f3e', '#a9bf58'); tree(17.6, -4.2, .95); tree(-6.5, -13.9, 1.05); tree(5.2, -13.9, 1.15, '#d98a3a', '#f0b455'); tree(12.0, -13.7, .95);
   const bush = (x: number, z: number, s: number, c = LEAF, t = LEAF2) => { b.veiled(() => { for (const [dx, dz, r] of [[0, 0, .42], [.34, .08, .32], [-.32, .06, .34]]) b.ball(r * s, r * .80 * s, r * s, x + dx * s, r * .55 * s, z + dz * s, { c, top: t, fx: FX.LEAF, ink: 'hull' }, .08, 8); }); col.add(x, z, 1.1 * s, .6 * s); };
   bush(-9.2, 6.35, 1.0); bush(-11.6, 6.4, 1.15, '#7f9f3e', '#a9bf58'); bush(-3.2, 8.75, .8); bush(-.8, 8.8, .9, '#7f9f3e', '#a9bf58'); bush(8.2, 7.35, 1.0); bush(10.8, 7.4, 1.1); bush(-15.6, 2.4, 1.2); bush(14.6, -6.2, 1.0); bush(17.8, 8.2, 1.2, '#d98a3a', '#f0b455');
-  for (const z of [GATE.z0 - .75, GATE.z1 + .75]) { lampPost(o, 13.75, z); col.addRect(13.08, z - .09, 13.75, z + .09, 'nook'); }   // nothing gets wedged between the lamp and the wall
-  lampPost(o, 1.35, 9.3, 1.5); lampPost(o, -12.4, 7.4, 1.5);
+  for (const [id, z] of [['out-gate1', GATE.z0 - .75], ['out-gate2', GATE.z1 + .75]] as [string, number][]) { lampPost(o, id, 13.75, z); col.addRect(13.08, z - .09, 13.75, z + .09, 'nook'); }   // nothing gets wedged between the lamp and the wall
+  lampPost(o, 'out-path', 1.35, 9.3, 1.5); lampPost(o, 'out-west', -12.4, 7.4, 1.5);
   b.veiled(() => { b.box(.09, .86, .09, 4.35, 0, 10.3, grain(WOOD)); b.rbox(.30, .26, .46, 4.35, .86, 10.3, .09, hull('#c93f36')); b.box(.02, .16, .05, 4.52, 1.00, 10.2, { c: GOLD, ink: 'thin' }); }); col.add(4.35, 10.3, .3, .3);
   b.veiled(() => { for (const x of [-15.2, -11.2]) { b.bar([[x, 0, 11.4], [x, 1.7, 11.4]], .035, hull(WOOD), 6); col.add(x, 11.4, .16, .16); } b.bar([[-15.2, 1.66, 11.4], [-13.2, 1.52, 11.4], [-11.2, 1.66, 11.4]], .010, { c: CREAM, ink: 'none' }, 4, 10);
   [[-14.5, .62, .78, CREAM], [-13.6, .52, .62, '#5f97b0'], [-12.85, .60, .74, '#e88a9a'], [-12.05, .46, .56, '#f0c95a']].forEach(([x, w, h, c]) => b.box(w as number, h as number, .015, x as number, 1.55 - (h as number), 11.4, { c: c as string, fx: FX.LEAF, ink: 'edge' })); });

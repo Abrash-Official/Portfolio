@@ -25,7 +25,7 @@ export class InteractionSystem {
   /** What a click at (x,y) in the canvas means: an object, or a place on the floor. */
   pick(x: number, y: number, w: number, h: number, camera: THREE.Camera): Pick {
     this.ndc.set(x / w * 2 - 1, 1 - y / h * 2); this.ray.setFromCamera(this.ndc, camera); const r = this.ray.ray, wall = this.close ? sight(this.house.blocks, r.origin, r.direction, 40, 0, true) : Infinity; let best: Interactable | null = null, bd = this.close ? Math.min(9, wall + .4) : Infinity;
-    for (const i of this.house.interactables) { const b = i.box; this.box.min.set(b[0], b[1], b[2]); this.box.max.set(b[3], b[4], b[5]); if (r.intersectBox(this.box, this.hit)) { const d = this.hit.distanceTo(r.origin) + (i.kind === 'door' && i.room !== this.room ? .3 : 0); if (d < bd) { bd = d; best = i; } } }
+    for (const i of this.house.interactables) { if (i.lid && !this.close) continue; const b = i.box; this.box.min.set(b[0], b[1], b[2]); this.box.max.set(b[3], b[4], b[5]); if (r.intersectBox(this.box, this.hit)) { const d = this.hit.distanceTo(r.origin) + (i.kind === 'door' && i.room !== this.room ? .3 : 0) - (i.kind === 'light' || i.kind === 'switch' ? .9 : 0); if (d < bd) { bd = d; best = i; } } }
     const t = -r.origin.y / r.direction.y, fx = r.origin.x + r.direction.x * t, fz = r.origin.z + r.direction.z * t; return { item: best, x: fx, z: fz, floor: t > 0 && t < wall + .05 && islandAt(fx, fz, .4) < 1 };
   }
 
@@ -39,7 +39,7 @@ export class InteractionSystem {
     const more = best ? this.secondOf(best) : ''; if (this.also.classList.contains('on') !== !!more) this.also.classList.toggle('on', !!more); if (more && this.alsoText.textContent !== more) this.alsoText.textContent = more;
     if (best) { this.put(this.prompt, best.anchor, camera, w, h, this.half + 12, this.close ? this.beside(p, camera, w, h) : null); if (more) this.also.style.transform = `${this.prompt.style.transform} translateY(calc(-100% - 7px))`; }
     const hv = active && this.hover !== best ? this.hover : null; this.tag.classList.toggle('on', !!hv); if (hv) { const t = this.labelOf(hv); if (this.tag.textContent !== t) this.tag.textContent = t; this.put(this.tag, hv.anchor, camera, w, h, 60); }
-    for (const i of this.house.interactables) { const on = active && (!this.close || this.ahead(i.anchor, camera)) && i !== best && i !== hv && i.kind !== 'door' && !i.shy && i.room === this.room, el = this.pins.get(i.id)!; if (el.classList.contains('on') !== on) el.classList.toggle('on', on); if (on) this.put(el, i.anchor, camera, w, h, 0); }
+    for (const i of this.house.interactables) { const on = active && (!this.close || this.ahead(i.anchor, camera)) && i !== best && i !== hv && i.kind !== 'door' && !i.shy && !i.quiet && i.room === this.room, el = this.pins.get(i.id)!; if (el.classList.contains('on') !== on) el.classList.toggle('on', on); if (on) this.put(el, i.anchor, camera, w, h, 0); }
   }
   private ahead(a: [number, number, number], camera: THREE.Camera): boolean { const v = this.v.set(a[0], a[1], a[2]).applyMatrix4(camera.matrixWorldInverse); return v.z < -.4 && v.z > -8.5; }
   /** The stretch of the screen he covers, seen from behind: left edge, right edge and the top of his head. */

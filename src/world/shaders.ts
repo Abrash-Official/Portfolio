@@ -1,5 +1,7 @@
 import { SHADOW_GLSL } from '../avatar/shaders';
 import { BONE, CEIL, ISLAND } from './layout';
+import { LIGHT_SLOTS } from './lights';
+import { achievements } from '../data/portfolioData';
 
 /** Surface effects, chosen per vertex. */
 export const FX = { NONE: 0, LEAF: 1, PLANKS: 2, TILES: 3, CONCRETE: 4, CARPET: 5, GRASS: 6, GRAIN: 7, LED: 8, ROCK: 9, PAVING: 10, NEON: 11, GOLD: 12, SHINGLE: 13, BRICK: 14, GLOSS: 15 } as const;
@@ -12,11 +14,11 @@ const RIG = /* glsl */ `
 /** Things in the garden dissolve in a fine dot pattern when they hide him. Built with VEIL (how many there are) only while something is dissolving: `discard` slows a phone down. */
 const VEIL_IN = /* glsl */ `
   #ifdef VEIL
-    uniform float uVeil[VEIL]; flat varying float vVeil;
+    uniform vec4 uVeil[(VEIL+3)/4]; flat varying float vVeil;
   #endif
 `, VEIL_SET = /* glsl */ `
     #ifdef VEIL
-      vVeil=uVeil[int(aMeta.w+.5)];
+      int v=int(aMeta.w+.5); vVeil=uVeil[v>>2][v&3];
     #endif
 `, /** what is gone is not drawn at all */ veilEnd = (gone: string) => /* glsl */ `
     #ifdef VEIL
@@ -39,29 +41,30 @@ const NOISE = /* glsl */ `
   float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}`;
 
 export const HOUSE_VERT = /* glsl */ `
-  attribute vec4 aCol,aLamp,aMeta; ${RIG} ${VEIL_IN}
-  varying vec3 vN,vW,vO; varying vec4 vCol,vLamp; flat varying vec4 vMeta;
+  attribute vec4 aCol,aLamp,aLamp2,aSwitch,aMeta; ${RIG} ${VEIL_IN} uniform vec4 uLamp[${LIGHT_SLOTS}];   // every light: colour times brightness, and how far it is on
+  varying vec3 vN,vW,vO,vLamp; varying vec4 vCol; flat varying vec4 vMeta;
   #ifdef DECAL
     varying vec2 vUv;
   #endif
-  void main(){ mat4 B; vec3 w=rig(position,aMeta,B); vN=mat3(B)*normal; vW=w; vO=position; vCol=aCol; vLamp=aLamp; vMeta=aMeta; ${VEIL_SET}
+  void main(){ mat4 B; vec3 w=rig(position,aMeta,B); vN=mat3(B)*normal; vW=w; vO=position; vCol=aCol; vMeta=aMeta; int b=int(aSwitch.x+.5); vLamp=uLamp[b].rgb*aLamp.x+uLamp[b+1].rgb*aLamp.y+uLamp[b+2].rgb*aLamp.z+uLamp[b+3].rgb*aLamp.w+uLamp[b+4].rgb*aLamp2.x+uLamp[b+5].rgb*aLamp2.y+uLamp[b+6].rgb*aLamp2.z+uLamp[b+7].rgb*aLamp2.w;
+    if(aSwitch.y>.5){ float on=uLamp[int(aSwitch.y-.5)].w; vCol.a*=on; vCol.rgb*=mix(vec3(.50,.48,.52),vec3(1.),on); }   // a shade or bulb that is switched off
+    ${VEIL_SET}
     #ifdef DECAL
       vUv=uv;
     #endif
     gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); ${veilEnd('.001')} }`;
 
 export const HOUSE_LIGHT = /* glsl */ `
-  uniform vec3 uKey,uKeyCol,uShadeCol,uRoomCol,uLampCol[4]; uniform vec4 uLampOn; uniform float uRoof;
+  uniform vec3 uKey,uKeyCol,uShadeCol,uRoomCol; uniform float uRoof;
   float under(vec3 p){ float s=p.x<-5.5?5.5:p.x<5.5?8.:6.5; return uRoof*step(abs(p.x),13.)*step(-11.,p.z)*step(p.z,s)*step(p.y,${(CEIL + .06).toFixed(2)}); }   // 1 in a room with the roof on
-  vec3 lightAt(vec3 N,vec3 wp,vec4 lamp){ float room=under(wp+N*.12);
+  vec3 lightAt(vec3 N,vec3 wp,vec3 lamp){ float room=under(wp+N*.12);
     float ndl=dot(N,uKey), lit=smoothstep(.01,.05,ndl); if(lit>0.)lit*=1.-shadowRaw(wp+N*.035);
     vec3 L=mix(mix(uShadeCol,uRoomCol,room),uKeyCol,lit)*(.92+mix(.10,.05,room)*N.y);
-    vec4 l=lamp*uLampOn; L+=uLampCol[0]*l.x+uLampCol[1]*l.y+uLampCol[2]*l.z+uLampCol[3]*l.w;
-    return min(L,vec3(1.16)); }`;
+    return min(L+lamp,vec3(1.16)); }`;
 
 export const HOUSE_FRAG = /* glsl */ `
-  uniform float uTime,uPx,uGlow,uAch[7]; uniform sampler2D uAO; uniform vec4 uAORect; uniform vec3 uHaze;
-  varying vec3 vN,vW,vO; varying vec4 vCol,vLamp; flat varying vec4 vMeta;
+  uniform float uTime,uPx,uGlow,uAch[${achievements.length + 1}]; uniform sampler2D uAO; uniform vec4 uAORect; uniform vec3 uHaze;
+  varying vec3 vN,vW,vO,vLamp; varying vec4 vCol; flat varying vec4 vMeta;
   #ifdef DECAL
     varying vec2 vUv; uniform sampler2D uAtlas;
   #endif
@@ -126,15 +129,15 @@ export const GLASS_VERT = /* glsl */ `attribute vec4 aMeta; uniform mat4 uBones[
 export const GLASS_FRAG = /* glsl */ `varying vec3 vW,vN; uniform vec3 uKeyCol; void main(){ float s=fract((vW.x+vW.y*1.1-vW.z)*1.1); float r=smoothstep(.40,.43,s)*(1.-smoothstep(.56,.59,s))+.5*smoothstep(.64,.66,s)*(1.-smoothstep(.70,.72,s)); gl_FragColor=vec4(mix(vec3(.72,.88,.92),vec3(1.),r)*mix(uKeyCol,vec3(1.),.4),.13+.20*r); }`;
 
 /** Halos round lamps and screens. */
-export const HALO_VERT = /* glsl */ `attribute vec3 aAt; attribute vec4 aHalo; uniform vec4 uLampOn; uniform float uHalo,uRoof; varying vec2 vP; varying float vK; varying vec3 vC; uniform vec3 uLampCol[4];
-  void main(){ vP=position.xy; int ch=int(aHalo.y+.5); vK=dot(uLampOn,vec4(ch==0,ch==1,ch==2,ch==3))*aHalo.z*uHalo; vC=uLampCol[ch]; vec4 v=viewMatrix*vec4(aAt,1.); v.xyz+=normalize(-v.xyz)*.35; v.xy+=position.xy*aHalo.x*(1.-.45*uRoof); gl_Position=projectionMatrix*v; }`;
+export const HALO_VERT = /* glsl */ `attribute vec3 aAt; attribute vec4 aHalo; uniform vec4 uLamp[${LIGHT_SLOTS}]; uniform float uHalo,uRoof; varying vec2 vP; varying float vK; varying vec3 vC;
+  void main(){ vP=position.xy; vK=aHalo.z*uHalo; vC=uLamp[int(aHalo.y+.5)].rgb; vec4 v=viewMatrix*vec4(aAt,1.); v.xyz+=normalize(-v.xyz)*.35; v.xy+=position.xy*aHalo.x*(1.-.45*uRoof); gl_Position=projectionMatrix*v; }`;
 export const HALO_FRAG = /* glsl */ `varying vec2 vP; varying float vK; varying vec3 vC; void main(){ float d=length(vP); float a=pow(max(0.,1.-d),2.2)*vK; if(a<.004)discard; gl_FragColor=vec4(vC*a,1.); }`;
 
 /** Grass tufts and wild flowers. */
 export const GRASS_VERT = /* glsl */ `attribute vec4 aAt; attribute vec4 aTint; uniform float uTime; varying vec3 vC; varying float vH; varying vec3 vW;
   void main(){ vec3 p=position; bool head=p.y>1.5, flower=aTint.a>.5; if(head){ p.y-=2.; if(!flower)p=vec3(0.); } float a=aAt.w*6.283, s=sin(a), c=cos(a), h=p.y; p.xz=vec2(p.x*c+p.z*s,p.z*c-p.x*s); p*=aAt.z;
     float w=sin(uTime*1.6+aAt.x*.6+aAt.y*.35)+.5*sin(uTime*2.9+aAt.x*1.3); p.x+=w*h*h*.09*aAt.z; vec3 q=vec3(aAt.x+p.x,p.y,aAt.y+p.z); vH=h; vec3 g=flower?vec3(.44,.58,.25):aTint.rgb; vC=head?aTint.rgb:mix(g*.80,g*1.12,h); vW=q; gl_Position=projectionMatrix*viewMatrix*vec4(q,1.); }`;
-export const GRASS_FRAG = /* glsl */ `varying vec3 vC,vW; varying float vH; ${SHADOW_GLSL} ${HOUSE_LIGHT} void main(){ gl_FragColor=vec4(vC*lightAt(vec3(0.,1.,0.),vec3(vW.x,.02,vW.z),vec4(0.)),1.); }`;
+export const GRASS_FRAG = /* glsl */ `varying vec3 vC,vW; varying float vH; ${SHADOW_GLSL} ${HOUSE_LIGHT} void main(){ gl_FragColor=vec4(vC*lightAt(vec3(0.,1.,0.),vec3(vW.x,.02,vW.z),vec3(0.)),1.); }`;
 
 /** The sky: a painted gradient with drifting cumulus by day, stars and a moon by night. Drawn behind everything. */
 export const SKY_VERT = /* glsl */ `varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,1.,1.); }`;
@@ -209,3 +212,13 @@ export const BEAM_VERT = /* glsl */ `varying vec2 vP; void main(){ vP=position.x
 export const BEAM_FRAG = /* glsl */ `varying vec2 vP; uniform float uOn,uNight,uReach; void main(){
   float shade=(1.-smoothstep(.35,1.,length((vP-vec2(0.,.02))/vec2(.40,1.12))))*.34; float z=vP.y-.75, w=.34+z*.30, edge=1.-smoothstep(.55,1.,abs(vP.x)/max(w,.01)), beam=z>0.?edge*smoothstep(0.,.5,z)*(1.-smoothstep(1.6,5.6,z)):0.; beam*=uOn*uNight*.46*(1.-smoothstep(uReach-.9,uReach-.1,vP.y));
   float a=max(shade,beam); if(a<.004)discard; gl_FragColor=vec4(mix(vec3(.10,.06,.10),vec3(1.,.90,.62),beam/(shade+beam+.0001)),a); }`;
+
+/** The foam a shark's fin draws behind it, and the ring that spreads where it breaks the surface. */
+export const WAKE_VERT = /* glsl */ `attribute vec4 iAt,iK; varying vec2 vP; varying vec3 vK; void main(){ vP=position.xz*vec2(2.6,3.4)*iK.z; vK=iK.xyz; float s=sin(iAt.w),c=cos(iAt.w); vec3 w=vec3(iAt.x+vP.x*c+vP.y*s,iAt.y,iAt.z+vP.y*c-vP.x*s); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`;
+export const WAKE_FRAG = /* glsl */ `varying vec2 vP; varying vec3 vK; uniform float uTime,uNight; ${NOISE}
+  void main(){ vec2 p=vP/vK.z; float back=.12-p.y, n=vn(p*vec2(5.,2.6)+vec2(0.,uTime*2.6)), w=.045+back*.26, v=back>0.?1.-smoothstep(.030+.02*back,.055+.045*back,abs(abs(p.x)-w)+(n-.5)*.09):0.; v*=1.-smoothstep(.6,3.1,back+n*.7);
+    float churn=back>0.?(1.-smoothstep(.02,.10,abs(p.x)+(n-.5)*.08))*(1.-smoothstep(.2,1.3,back)):0.; float R=length(p-vec2(0.,.5)), g=vK.y*1.9, ring=(1.-smoothstep(.05,.13,abs(R-g)+(n-.5)*.14))*(1.-smoothstep(.45,1.2,vK.y))+(1.-smoothstep(g*.5,g,R+n*.3))*(1.-smoothstep(.2,.8,vK.y))*.8;
+    float a=clamp(max(v,churn)*vK.x+ring,0.,1.)*.88; if(a<.01)discard; gl_FragColor=vec4(mix(vec3(1.,.98,.93),vec3(.58,.62,.84),uNight),a); }`;
+/** Water thrown up by a leap. */
+export const DROP_VERT = /* glsl */ `attribute vec4 aSeed; uniform vec3 uAt; uniform float uAge,uSize; varying float vA; void main(){ float a=aSeed.x*6.283, t=uAge*(1.+.25*aSeed.w); vec2 o=vec2(sin(a),cos(a))*(.35+1.5*aSeed.y)*(.25+t); vec3 p=uAt+vec3(o.x,(1.6+3.6*aSeed.z)*t-4.9*t*t,o.y); vA=step(uAt.y-.02,p.y); vec4 v=viewMatrix*vec4(p,1.); gl_PointSize=vA*uSize*(.5+aSeed.w)*.55/max(.5,-v.z); gl_Position=projectionMatrix*v; }`;
+export const DROP_FRAG = /* glsl */ `varying float vA; uniform float uNight; void main(){ if(vA<.5||length(gl_PointCoord-.5)>.5) discard; gl_FragColor=vec4(mix(vec3(.96,1.,1.),vec3(.55,.62,.86),uNight),.95); }`;

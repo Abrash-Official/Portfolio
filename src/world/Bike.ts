@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { LIGHT_SLOTS } from './lights';
 import { MeshBatch } from './MeshBatch';
 import type { Collider } from './CollisionSystem';
 import type { HouseBuilder } from './HouseBuilder';
@@ -36,13 +37,13 @@ export class Bike {
   onParked: (() => void) | null = null; /** a gear has gone in */ onShift: ((hard: number) => void) | null = null;
   private steer = 0; private lean = 0; private spin = 0; /** the bars turn no further than the fairing allows */ private bars = 0; private easy = 0; private gain = 0; private dive = 0; private stand = 1; private k = 0; private leaving = false; private blocked = 0; private pace = 0; private pull = 0; private readonly drift = { x: 0, z: 0 }; private reach = 5.6; private backing = 0; private backGas = -1; private rear = false; private backTurn = 0; /** which way out of the last thing it hit, and how long to keep heading that way */ private away = 0; private dodge = 0; private route: number[] = []; private map: Pathfinder | null = null; private lost = 0; private tries = 0; private best = 1e9;
   private readonly from = { x: 0, z: 0, yaw: 0 }; private readonly boxes: Collider[] = []; private readonly meshes: THREE.Mesh[] = []; private readonly caster: THREE.Mesh; private readonly own: { dispose(): void }[] = [];
-  private readonly bones: THREE.Matrix4[]; private readonly m = new THREE.Matrix4(); private readonly n = new THREE.Matrix4(); private readonly p = { x: 0, z: 0 }; private readonly lamp = new THREE.Vector3(); private readonly beam: THREE.Mesh; private readonly beamU = { uOn: { value: 0 }, uNight: { value: 0 }, uReach: { value: 5.6 } };
+  private readonly bones: THREE.Matrix4[]; private readonly m = new THREE.Matrix4(); private readonly n = new THREE.Matrix4(); private readonly p = { x: 0, z: 0 }; private readonly lamp = new THREE.Vector3(); /** the light where it is, as the one lamp its paint knows */ private readonly lit = new Float32Array(LIGHT_SLOTS * 4); private readonly beam: THREE.Mesh; private readonly beamU = { uOn: { value: 0 }, uNight: { value: 0 }, uReach: { value: 5.6 } };
 
   constructor(private readonly house: HouseBuilder) {
     const U = house.uniforms, M = house.mats; this.bones = U.uBones.value as THREE.Matrix4[];
     const b = new MeshBatch((_x, _y, _z, _nx, ny) => [.42 + .16 * ny, 0, 0, 0]); this.build(b);
     // the same paint as the house, but lit by the lamps of whichever room it is in
-    const zero = new THREE.Vector3(), lit = { ...U, uLampOn: { value: new THREE.Vector4(1, 0, 0, 0) }, uLampCol: { value: [this.lamp, zero, zero, zero] } }, paint = (s: THREE.ShaderMaterial) => { const q = new THREE.ShaderMaterial({ uniforms: lit, vertexShader: s.vertexShader, fragmentShader: s.fragmentShader, defines: { ...s.defines }, side: s.side }); this.own.push(q); return q; };
+    const lit = { ...U, uLamp: { value: this.lit } }, paint = (s: THREE.ShaderMaterial) => { const q = new THREE.ShaderMaterial({ uniforms: lit, vertexShader: s.vertexShader, fragmentShader: s.fragmentShader, defines: { ...s.defines }, side: s.side }); this.own.push(q); return q; };
     const add = (g: THREE.BufferGeometry, m: THREE.Material, order = .3) => { const q = new THREE.Mesh(g, m); q.frustumCulled = false; q.matrixAutoUpdate = false; q.renderOrder = order; this.own.push(g); return q; };
     const fill = MeshBatch.geometry(b.fill), twin = add(fill, M.depth); twin.layers.set(SHADOW_LAYER);
     this.meshes.push(add(fill, paint(M.fill)), add(MeshBatch.geometry(b.hull), M.hull), add(b.edgeGeometry(), M.edge), add(MeshBatch.geometry(b.decals), paint(M.decal)));
@@ -164,7 +165,7 @@ export class Bike {
     B[i + 4].copy(body).multiply(m.makeTranslation(STAND.x, STAND.y, STAND.z)).multiply(n.makeRotationX(1.35 * (1 - this.stand))).multiply(m.makeTranslation(-STAND.x, -STAND.y, -STAND.z));
   }
   /** Room light, headlight and whether it can be seen at all. */
-  light(night: number, seen: boolean): void { for (const q of this.meshes) q.visible = seen; this.house.sampleLamp(this.x, this.z, this.lamp).multiplyScalar(1.9); this.beamU.uNight.value = night; const on = this.phase === 'ride' ? 1 : 0; this.beamU.uOn.value += (on - this.beamU.uOn.value) * .12;
+  light(night: number, seen: boolean): void { for (const q of this.meshes) q.visible = seen; this.house.sampleLamp(this.x, this.z, this.lamp).multiplyScalar(1.9).toArray(this.lit); this.beamU.uNight.value = night; const on = this.phase === 'ride' ? 1 : 0; this.beamU.uOn.value += (on - this.beamU.uOn.value) * .12;
     if (night < .02 || this.beamU.uOn.value < .01) return; const s = Math.sin(this.yaw), c = Math.cos(this.yaw); let d = .8; while (d < 6.4 && this.open(this.x + s * d, this.z + c * d)) d += .2; this.reach += (d - this.reach) * .3; this.beamU.uReach.value = this.reach; }
   /** Does the headlight get past this spot? */
   private open(x: number, z: number): boolean { if (islandAt(x, z, .7) > 1) return false; for (const q of this.house.collisions.colliders) if (q.enabled && q.top === undefined && x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1) return false; return true; }

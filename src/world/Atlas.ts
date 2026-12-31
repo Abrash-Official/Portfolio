@@ -6,7 +6,7 @@ import { GITHUB_PATH } from '../ui/brand';
 export type UV = [number, number, number, number];
 type Ctx = CanvasRenderingContext2D;
 type Img = HTMLImageElement | null;
-interface Entry { x: number; y: number; w: number; h: number; paint: (c: Ctx, w: number, h: number, img: Img) => void; src?: string }
+interface Entry { id: string; x: number; y: number; w: number; h: number; paint: (c: Ctx, w: number, h: number, img: Img) => void; src?: string }
 
 const FONT = '"Nunito Variable", Nunito, "Segoe UI", system-ui, sans-serif';
 const SIZE = 2048;
@@ -35,12 +35,11 @@ export const envelope = (c: Ctx, x: number, y: number, s: number, col: string): 
 export class Atlas {
   readonly texture: THREE.CanvasTexture;
   private readonly ctx: Ctx; private readonly entries: Entry[] = []; private readonly images = new Map<string, Img>();
-  private penX = 0; private penY = 0; private rowH = 0;
   readonly uv: Record<string, UV> = {};
 
   constructor(private readonly scale: number, anisotropy: number) {
     const cv = document.createElement('canvas'); cv.width = cv.height = SIZE * scale; this.ctx = cv.getContext('2d')!;
-    this.define(); this.texture = new THREE.CanvasTexture(cv); this.texture.anisotropy = anisotropy; this.texture.generateMipmaps = true; this.texture.minFilter = THREE.LinearMipmapLinearFilter; this.paintAll();
+    this.define(); this.pack(); this.texture = new THREE.CanvasTexture(cv); this.texture.anisotropy = anisotropy; this.texture.generateMipmaps = true; this.texture.minFilter = THREE.LinearMipmapLinearFilter; this.paintAll();
   }
 
   /** Loads fonts and pictures, then repaints what needs them. Never rejects: anything missing keeps its painted placeholder. */
@@ -57,11 +56,13 @@ export class Atlas {
     for (const e of this.entries) { c.save(); c.translate(e.x, e.y); c.beginPath(); c.rect(0, 0, e.w, e.h); c.clip(); e.paint(c, e.w, e.h, e.src ? this.images.get(e.src) ?? null : null); c.restore(); }
     if (this.texture) this.texture.needsUpdate = true;
   }
-  private add(id: string, w: number, h: number, paint: Entry['paint'], src?: string): void {
-    if (this.penX + w > SIZE) { this.penX = 0; this.penY += this.rowH + 6; this.rowH = 0; }
-    if (this.penY + h > SIZE) throw new Error(`Atlas is full at "${id}"`);
-    const x = this.penX, y = this.penY; this.entries.push({ x, y, w, h, paint, src }); this.penX += w + 6; this.rowH = Math.max(this.rowH, h); const i = 1;
-    this.uv[id] = [(x + i) / SIZE, 1 - (y + h - i) / SIZE, (x + w - i) / SIZE, 1 - (y + i) / SIZE];
+  private add(id: string, w: number, h: number, paint: Entry['paint'], src?: string): void { this.entries.push({ id, x: 0, y: 0, w, h, paint, src }); }
+  /** Lays the pictures out in rows, tallest first, so that little of the texture is wasted. */
+  private pack(): void {
+    let x = 0, y = 0, row = 0; const i = 1; for (const e of [...this.entries].sort((p, q) => q.h - p.h)) {
+      if (x + e.w > SIZE) { x = 0; y += row + 6; row = 0; } if (y + e.h > SIZE) throw new Error(`Atlas is full at "${e.id}"`); e.x = x; e.y = y; x += e.w + 6; row = Math.max(row, e.h);
+      this.uv[e.id] = [(e.x + i) / SIZE, 1 - (y + e.h - i) / SIZE, (e.x + e.w - i) / SIZE, 1 - (y + i) / SIZE];
+    }
   }
 
   private define(): void {
@@ -110,6 +111,5 @@ export class Atlas {
     this.add('plate', 150, 50, (c, w, h) => { box(c, 0, 0, w, h, 6, '#f6e7bf'); text(c, 'ABR 130', w / 2, h / 2 + 2, 31, INK, 900, 'center'); });
     this.add('bikename', 210, 58, (c, w, h) => { c.save(); c.transform(1, 0, -.22, 1, 8, 0); text(c, 'ABRASH', w / 2, h / 2 + 3, 46, '#e9edf2', 900, 'center'); c.restore(); });
     this.add('bikedash', 128, 64, (c, w, h) => { box(c, 0, 0, w, h, 6, '#14161f'); c.strokeStyle = '#74cc3e'; c.lineWidth = 7; c.beginPath(); c.arc(36, 40, 24, Math.PI, Math.PI * 1.75); c.stroke(); text(c, 'N', 36, 42, 24, '#e9ffd0', 900, 'center'); text(c, '000', 90, 30, 26, '#fff', 900, 'center'); text(c, 'BOOST', 90, 52, 12, '#74cc3e', 800, 'center'); });
-    this.add('window', 200, 220, (c, w, h) => { const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#9fd0cf'); g.addColorStop(.62, '#f7e2a8'); g.addColorStop(1, '#f3b36a'); c.fillStyle = g; c.fillRect(0, 0, w, h); c.fillStyle = 'rgba(255,250,235,.85)'; for (const [x, y, r] of [[40, 120, 26], [70, 108, 34], [106, 122, 26], [150, 66, 18], [172, 60, 22]]) { c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); } c.fillStyle = '#7f9a4a'; c.beginPath(); c.ellipse(50, h + 6, 110, 46, 0, 0, 7); c.ellipse(170, h + 10, 90, 40, 0, 0, 7); c.fill(); });
   }
 }

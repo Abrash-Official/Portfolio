@@ -12,18 +12,19 @@ export interface Look {
   top?: string;         // colour of the upward face
   px?: string; nx?: string; pz?: string; nz?: string;   // colours per side
   fx?: number; glow?: number; ach?: number;
+  lamp?: number;        // goes dark with this light (see lights.ts)
   ink?: 'edge' | 'thin' | 'hull' | 'none';
   seg?: number;         // largest quad edge, so baked lamplight has vertices to live on
   bottom?: boolean;     // also draw the underside
 }
-/** Lamplight arriving at a point: four channels (warm lamps, the floor lamp, neon, screens). */
-export type LampSampler = (x: number, y: number, z: number, nx: number, ny: number, nz: number) => [number, number, number, number];
+/** Lamplight arriving at a point: up to eight strengths, one for each light in the room, then the number of the room's first light. */
+export type LampSampler = (x: number, y: number, z: number, nx: number, ny: number, nz: number) => number[];
 
 /** Where a zone starts in each index list (for edges: in the instance list). */
 export interface Zone { name: string; fill: number; hull: number; decal: number; edge: number }
 
 class Buffers {
-  pos: number[] = []; nor: number[] = []; col: number[] = []; lamp: number[] = []; meta: number[] = []; uv: number[] = []; idx: number[] = [];
+  pos: number[] = []; nor: number[] = []; col: number[] = []; lamp: number[] = []; lamp2: number[] = []; /** first light of its room, and the light it belongs to */ sw: number[] = []; meta: number[] = []; uv: number[] = []; idx: number[] = [];
   /** Where each shape starts in the index list. */ readonly marks: number[] = [];
   get count(): number { return this.pos.length / 3; }
 }
@@ -61,7 +62,7 @@ export class MeshBatch {
   private vert(b: Buffers, x: number, y: number, z: number, nx: number, ny: number, nz: number, c: RGB, k: Look, u = 0, w = 0): number {
     const p = this.v.set(x, y, z).applyMatrix4(this.m), n = this.n.set(nx, ny, nz).transformDirection(this.m), i = b.count;
     b.pos.push(p.x, p.y, p.z); b.nor.push(n.x, n.y, n.z); b.col.push(c[0], c[1], c[2], k.glow ?? 0); b.meta.push(this.bone, k.fx ?? 0, k.ach ?? 0, this.veil);
-    const l = this.lampAt(p.x, p.y, p.z, n.x, n.y, n.z); b.lamp.push(l[0], l[1], l[2], l[3]); if (b === this.decals) b.uv.push(u, w); return i;
+    const l = this.lampAt(p.x, p.y, p.z, n.x, n.y, n.z); b.lamp.push(l[0], l[1], l[2], l[3]); b.lamp2.push(l[4] ?? 0, l[5] ?? 0, l[6] ?? 0, l[7] ?? 0); b.sw.push(l[8] ?? 0, k.lamp ?? 0, 0, 0); if (b === this.decals) b.uv.push(u, w); return i;
   }
   private hullVert(x: number, y: number, z: number, nx: number, ny: number, nz: number): number {
     const b = this.hull, p = this.v.set(x, y, z).applyMatrix4(this.m), n = this.n.set(nx, ny, nz).transformDirection(this.m), i = b.count;
@@ -185,8 +186,8 @@ export class MeshBatch {
     for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = base + j * (nu + 1) + i, c = a + 1, d = a + nu + 1, e = d + 1; if (flip) b.idx.push(a, d, c, c, d, e); else b.idx.push(a, c, d, c, e, d); }
   }
   /** A picture: centre at (x,y,z), facing +z before the current transform. uv: [u0,v0,u1,v1]. */
-  decal(w: number, h: number, x: number, y: number, z: number, uv: number[], glow = 0, tint = '#ffffff'): void {
-    const b = this.decals, k: Look = { c: tint, glow }, C = hex(tint), i = this.vert(b, x - w / 2, y - h / 2, z, 0, 0, 1, C, k, uv[0], uv[1]); this.vert(b, x + w / 2, y - h / 2, z, 0, 0, 1, C, k, uv[2], uv[1]); this.vert(b, x - w / 2, y + h / 2, z, 0, 0, 1, C, k, uv[0], uv[3]); this.vert(b, x + w / 2, y + h / 2, z, 0, 0, 1, C, k, uv[2], uv[3]); b.idx.push(i, i + 1, i + 2, i + 1, i + 3, i + 2);
+  decal(w: number, h: number, x: number, y: number, z: number, uv: number[], glow = 0, tint = '#ffffff', lamp = 0): void {
+    const b = this.decals, k: Look = { c: tint, glow, lamp }, C = hex(tint), i = this.vert(b, x - w / 2, y - h / 2, z, 0, 0, 1, C, k, uv[0], uv[1]); this.vert(b, x + w / 2, y - h / 2, z, 0, 0, 1, C, k, uv[2], uv[1]); this.vert(b, x - w / 2, y + h / 2, z, 0, 0, 1, C, k, uv[0], uv[3]); this.vert(b, x + w / 2, y + h / 2, z, 0, 0, 1, C, k, uv[2], uv[3]); b.idx.push(i, i + 1, i + 2, i + 1, i + 3, i + 2);
   }
   /** A glass box (sides and top). */
   glassBox(w: number, h: number, d: number, x: number, y: number, z: number): void {
@@ -213,7 +214,7 @@ export class MeshBatch {
     const g = new THREE.BufferGeometry(), n = b.count, u8 = (a: number[], s: number) => { const o = new Uint8Array(a.length); for (let i = 0; i < a.length; i++) o[i] = Math.max(0, Math.min(255, Math.round(a[i] * s))); return o; };
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(b.pos), 3));
     const N = new Int8Array(n * 4); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) N[i * 4 + k] = Math.round(b.nor[i * 3 + k] * 127); g.setAttribute('normal', new THREE.BufferAttribute(N, 4, true));
-    if (b.col.length) g.setAttribute('aCol', new THREE.BufferAttribute(u8(b.col, 255), 4, true)); if (b.lamp.length) g.setAttribute('aLamp', new THREE.BufferAttribute(u8(b.lamp, 255), 4, true));
+    if (b.col.length) g.setAttribute('aCol', new THREE.BufferAttribute(u8(b.col, 255), 4, true)); if (b.lamp.length) { g.setAttribute('aLamp', new THREE.BufferAttribute(u8(b.lamp, 255), 4, true)); g.setAttribute('aLamp2', new THREE.BufferAttribute(u8(b.lamp2, 255), 4, true)); g.setAttribute('aSwitch', new THREE.BufferAttribute(u8(b.sw, 1), 4, false)); }
     if (b.meta.length) g.setAttribute('aMeta', new THREE.BufferAttribute(u8(b.meta, 1), 4, false)); if (b.uv.length) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(b.uv), 2));
     g.setIndex(n > 65535 ? new THREE.BufferAttribute(new Uint32Array(b.idx), 1) : new THREE.BufferAttribute(new Uint16Array(b.idx), 1)); return g;
   }

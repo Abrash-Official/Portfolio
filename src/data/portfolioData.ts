@@ -81,7 +81,7 @@ export const milestones = [
   { title: 'Academic Honors', value: '3.5/4', text: 'CGPA, BS Computer Science' },
 ];
 
-export type AchievementId = 'welcome' | 'couch' | 'channel' | 'sesame' | 'code' | 'arcade';
+export type AchievementId = 'welcome' | 'couch' | 'channel' | 'sesame' | 'code' | 'arcade' | 'rider' | 'cat' | 'lights' | 'seats' | 'music' | 'sharks';
 export const achievements: { id: AchievementId; title: string; hint: string }[] = [
   { id: 'welcome', title: 'Welcome Home', hint: 'Take a walk around the house' },
   { id: 'couch', title: 'Couch Potato', hint: 'Sit on the living room sofa' },
@@ -89,6 +89,12 @@ export const achievements: { id: AchievementId; title: string; hint: string }[] 
   { id: 'sesame', title: 'Open Sesame', hint: 'Open three doors, one of them the garage door' },
   { id: 'code', title: 'Code Inspector', hint: 'Inspect a project in the Projects Studio' },
   { id: 'arcade', title: 'Arcade Regular', hint: 'Play a game in the Arcade Lounge' },
+  { id: 'rider', title: 'Full Throttle', hint: 'Take the superbike for a ride outside' },
+  { id: 'cat', title: 'Cat Person', hint: 'Pet the cat' },
+  { id: 'lights', title: 'Lights Out', hint: 'Switch off every light in the house' },
+  { id: 'seats', title: 'Musical Chairs', hint: 'Sit in five different places' },
+  { id: 'music', title: 'Vinyl Lover', hint: 'Play the record in the living room' },
+  { id: 'sharks', title: 'Shark Spotter', hint: 'Walk to the edge of the island and watch the water' },
 ];
 
 /** What the living-room TV cycles through. */

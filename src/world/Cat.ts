@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { LIGHT_SLOTS } from './lights';
 import { MeshBatch } from './MeshBatch';
 import { PILLION as SEAT } from './bikeFrame';
 import type { HouseBuilder } from './HouseBuilder';
@@ -31,10 +32,10 @@ export class Cat {
   onSay: ((what: CatSound, x: number, z: number) => void) | null = null; /** it began or stopped following by itself */ onChange: (() => void) | null = null;
   private plan: Step[] = []; private t = 0; private route: number[] = []; private pace = 1; private perch: Perch | null = BED; private hop: { x0: number; z0: number; y0: number; x1: number; z1: number; y1: number; T: number; t: number; h: number; bike: boolean; to: Perch | null } | null = null; private ready = 0;
   private hunger = .95; private thirst = .8; private sleepy = 0; private wary = 0; private fond = 0; private still = 0; private chasing = false; private replan = 0; private chat = 20; private tilt = 0; private duck = false; private pour = 0; private chew = 0; private gone = 0; private glance = 0; private gaze = 0; private last: PoseName = 'sit'; private gateWas = false; private dodge = 0; /** the side of him it walks on, and where it settled when he stopped */ private hand = 1; private spotAt: [number, number] | null = null;
-  private readonly map: Pathfinder; private readonly ignore = new Set([...DOORS.map(d => 'door-' + d.id), 'seat-catbed', 'seat-bowls']); private readonly meshes: THREE.Mesh[] = []; private readonly blob: THREE.Mesh; private readonly blobU = { uA: { value: .36 } }; private readonly own: { dispose(): void }[] = []; private readonly lamp = new THREE.Vector3(); private readonly p = { x: 0, z: 0 }; private readonly s = new THREE.Vector3(); private readonly m = new THREE.Matrix4();
+  private readonly map: Pathfinder; private readonly ignore = new Set([...DOORS.map(d => 'door-' + d.id), 'seat-catbed', 'seat-bowls']); private readonly meshes: THREE.Mesh[] = []; private readonly blob: THREE.Mesh; private readonly blobU = { uA: { value: .36 } }; private readonly own: { dispose(): void }[] = []; private readonly lamp = new THREE.Vector3(); /** the light where it is, as the one lamp its paint knows */ private readonly lit = new Float32Array(LIGHT_SLOTS * 4); private readonly p = { x: 0, z: 0 }; private readonly s = new THREE.Vector3(); private readonly m = new THREE.Matrix4();
 
   constructor(private readonly house: HouseBuilder) {
-    const U = house.uniforms, M = house.mats, b = buildCat(), zero = new THREE.Vector3(), own = { ...U, uBones: { value: this.rig.bones }, uLampOn: { value: new THREE.Vector4(1, 0, 0, 0) }, uLampCol: { value: [this.lamp, zero, zero, zero] } };
+    const U = house.uniforms, M = house.mats, b = buildCat(), own = { ...U, uBones: { value: this.rig.bones }, uLamp: { value: this.lit } };
     // the house's own paint, except that every point may hang on two joints at once, so the skin bends smoothly
     const soft = (g: string) => g.replace(`uBones[${BONE.COUNT}]`, `uBones[${CAT_BONES}]`).replace('B=uBones[int(meta.x+.5)];', 'B=uBones[int(meta.x+.5)]*(1.-meta.z/255.)+uBones[int(meta.w+.5)]*(meta.z/255.);');
     const add = (g: THREE.BufferGeometry, m: THREE.ShaderMaterial, order: number) => { const q = new THREE.Mesh(g, m); q.frustumCulled = false; q.matrixAutoUpdate = false; q.renderOrder = order; this.own.push(g, m); this.meshes.push(q); house.group.add(q); return q; };
@@ -51,6 +52,8 @@ export class Cat {
   /** He wants something from it: sit down and wait for him. */
   wait(): void { if (this.following || this.hop || this.aboard || this.perch) return; this.plan = [{ pose: 'sit', time: 14, face: 'him' }]; this.route.length = 0; this.t = 0; this.wary = 14; }
   stroke(): void { if (this.aboard || this.hop) return; this.fond = 3.2; this.route.length = 0; this.wary = 16; this.sleepy = 0; this.say('purr'); }
+  /** He is about to sit down here: off you get, and no jumping up either. */
+  shoo(x: number, z: number): void { const s = this.plan.find(q => 'leap' in q && !Array.isArray(q.leap)) as { leap: Perch } | undefined, at = this.perch ?? s?.leap; if (!at || at === SOFA || this.hop || Math.hypot(at.x - x, at.z - z) > .55) return; this.plan = this.perch ? [{ leap: this.down() }] : []; this.route.length = 0; this.t = 0; }
   /** Fresh food and water. Few cats can resist. */
   refill(): void { this.pour = 1.5; this.dinner(); }
   dinner(): void { this.hunger = Math.max(this.hunger, .9); this.thirst = Math.max(this.thirst, .7); if (!this.aboard && !this.hop) { this.plan = this.meal(true); this.route.length = 0; this.t = 0; } this.say('meow'); }
@@ -203,7 +206,7 @@ export class Cat {
   }
 
   /** Room light, and whether any part of it can be seen. */
-  light(): void { const s = Math.sin(this.yaw) * .36, c = Math.cos(this.yaw) * .36, h = this.house, seen = h.sees(this.x, this.z) || h.sees(this.x + s, this.z + c) || h.sees(this.x - s, this.z - c); for (const q of this.meshes) q.visible = seen; h.sampleLamp(this.x, this.z, this.lamp).multiplyScalar(1.9); }
+  light(): void { const s = Math.sin(this.yaw) * .36, c = Math.cos(this.yaw) * .36, h = this.house, seen = h.sees(this.x, this.z) || h.sees(this.x + s, this.z + c) || h.sees(this.x - s, this.z - c); for (const q of this.meshes) q.visible = seen; h.sampleLamp(this.x, this.z, this.lamp).multiplyScalar(1.9).toArray(this.lit); }
   /** The furniture or the motorbike has moved. */
   moved(): void { this.map.stale(); }
   dispose(): void { this.own.forEach(o => o.dispose()); for (const q of this.meshes) q.removeFromParent(); }

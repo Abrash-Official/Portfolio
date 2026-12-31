@@ -1,13 +1,12 @@
-// Writes reference/bike.html (one file, opens on its own) and reference/bike.js (a module for other three.js projects)
-// from the same source the portfolio uses. Run it after changing the bike:  npm run reference
+// Writes a page (one file, opens on its own) and a module for other three.js projects into reference/ for the bike and the shark,
+// from the same source the portfolio uses. Run it after changing either:  npm run reference
 import { build } from 'esbuild';
 import { readFileSync, writeFileSync } from 'node:fs';
 const VERSION = JSON.parse(readFileSync('package.json', 'utf8')).dependencies.three;
 const onlyPaintNames = { name: 'fx', setup(b) {   // the house's own shaders are not needed here, only the list of surface effects
   b.onLoad({ filter: /world[\\/]shaders\.ts$/ }, a => ({ loader: 'ts', contents: readFileSync(a.path, 'utf8').match(/export const FX = .*/)[0] })); } };
 const bundle = async entry => (await build({ entryPoints: [entry], bundle: true, write: false, format: 'esm', target: 'es2022', charset: 'utf8', external: ['three'], plugins: [onlyPaintNames], legalComments: 'none' })).outputFiles[0].text;
-const [page, model] = await Promise.all([bundle('src/reference/bikePage.ts'), bundle('src/reference/bikeModel.ts')]);
-const about = `/* =====================================================================
+const bike = `/* =====================================================================
    GHIBLI SUPERBIKE: no model, image or sound downloads. Every shape and
    the engine sound are built in code. The only outside file is three.js.
 
@@ -34,16 +33,41 @@ const about = `/* ==============================================================
    AS A PICTURE ON A PAGE: <iframe src="bike.html?embed"> is transparent, with no buttons.
    ===================================================================== */
 `;
-const html = `<!DOCTYPE html>
+const shark = `/* =====================================================================
+   GHIBLI SHARK: no model or image downloads. Every shape is built in
+   code. The only outside file is three.js.
+
+   Made by scripts/reference.mjs from the portfolio's own source, so
+   change it there (src/world/sharkBody.ts) and run: npm run reference
+
+   USE IT IN A THREE.JS PROJECT (copy shark.js next to your code):
+     import { createShark, SharkPod } from './shark.js';
+     const shark = createShark({ tone: 0 });     0 blue, 1 slate, 2 sand
+     scene.add(shark.group);                     a normal THREE.Group: move, turn, scale it
+     shark.pose.speed = 1.5;                     metres a second, drives the tail
+     shark.pose.turn = .2; shark.pose.pitch = 0; radians
+     shark.update(dt);                           once a frame
+     shark.uniforms.uKey.value                   direction to the sun
+     shark.uniforms.uSea.value = 0;              height of your water: tints what is below it
+     shark.dispose();
+   It faces +z and is about 3.3 metres long. With water, draw the water
+   first (water.renderOrder = -1, water.material.depthWrite = false).
+   MANY SHARKS IN TWO DRAW CALLS:
+     const pod = new SharkPod(20, shark.uniforms); scene.add(pod.group);
+     pod.poses[3].x = 5; pod.poses[3].stroke += dt * 4; pod.sync();
+   AS A PICTURE ON A PAGE: <iframe src="shark.html?embed"> is transparent, with no buttons.
+   ===================================================================== */
+`;
+const page = ({ title, sky, label, controls, wait, about }, code) => `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Ghibli superbike</title>
+<title>${title}</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
   *{box-sizing:border-box}
   html,body{margin:0;height:100%}
-  body{background:linear-gradient(#7fb9bd,#f0d9a0 48%,#f0a557 78%,#d9803a);color:#2a1a0e;font:600 15px/1.4 "Nunito","Segoe UI",system-ui,sans-serif;overflow:hidden}
+  body{background:${sky};color:#2a1a0e;font:600 15px/1.4 "Nunito","Segoe UI",system-ui,sans-serif;overflow:hidden}
   body.plain{background:#f3e6cf}
   body.embed,html:has(body.embed){background:transparent}
   #stage{position:fixed;inset:0;cursor:grab;touch-action:none}
@@ -60,20 +84,30 @@ const html = `<!DOCTYPE html>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@${VERSION}/build/three.module.min.js"}}</script>
 </head>
 <body>
-<div id="stage" role="img" aria-label="Hand-painted 3D superbike: black fairings, a green frame and a big titanium exhaust. Drag to turn it."></div>
-<div id="bar" role="group" aria-label="Bike controls">
-  <button id="b-engine" aria-pressed="false">Start engine</button>
+<div id="stage" role="img" aria-label="${label}"></div>
+<div id="bar" role="group" aria-label="Controls">
+${controls}
+</div>
+<div id="msg">${wait}</div>
+<script type="module">
+${about}${code.replaceAll('</script', '<\\/script')}</script>
+</body>
+</html>
+`;
+const MODELS = {
+  bike: { title: 'Ghibli superbike', sky: 'linear-gradient(#7fb9bd,#f0d9a0 48%,#f0a557 78%,#d9803a)', label: 'Hand-painted 3D superbike: black fairings, a green frame and a big titanium exhaust. Drag to turn it.', wait: 'Painting the bike…', about: bike, controls: `  <button id="b-engine" aria-pressed="false">Start engine</button>
   <button id="b-rev">Hold to rev</button>
   <button id="b-ride" aria-pressed="false">Ride</button>
   <button id="b-colour">Colour: Green</button>
   <button id="b-spin" aria-pressed="true">Turn round</button>
-  <button id="b-scene" aria-pressed="true">Sunset</button>
-</div>
-<div id="msg">Painting the bike…</div>
-<script type="module">
-${about}${page.replaceAll('</script', '<\\/script')}</script>
-</body>
-</html>
-`;
-writeFileSync('reference/bike.html', html); writeFileSync('reference/bike.js', about + model);
-console.log(`reference/bike.html ${(html.length / 1024).toFixed(0)} KB, reference/bike.js ${((about + model).length / 1024).toFixed(0)} KB`);
+  <button id="b-scene" aria-pressed="true">Sunset</button>` },
+  shark: { title: 'Ghibli shark', sky: 'linear-gradient(#5fb3c4,#cfe3cf 34%,#f5dfae 50%,#8fc6cb 51%)', label: 'Hand-painted 3D shark swimming with its fin out of the water. Drag to turn it.', wait: 'Painting the shark…', about: shark, controls: `  <button id="b-leap">Leap</button>
+  <button id="b-fast" aria-pressed="false">Swim fast</button>
+  <button id="b-colour">Colour: Blue</button>
+  <button id="b-spin" aria-pressed="true">Turn round</button>
+  <button id="b-sea" aria-pressed="true">Sea</button>` },
+};
+await Promise.all(Object.entries(MODELS).map(async ([name, m]) => {
+  const [demo, model] = await Promise.all([bundle(`src/reference/${name}Page.ts`), bundle(`src/reference/${name}Model.ts`)]), html = page(m, demo); writeFileSync(`reference/${name}.html`, html); writeFileSync(`reference/${name}.js`, m.about + model);
+  console.log(`reference/${name}.html ${(html.length / 1024).toFixed(0)} KB, reference/${name}.js ${((m.about + model).length / 1024).toFixed(0)} KB`);
+}));

@@ -2,6 +2,8 @@ import type { MeshBatch, Look } from './MeshBatch';
 import { FX } from './MeshBatch';
 import { CEIL, DOORS, DOOR_H, DOOR_W, GATE, ROOMS, WALLS, WALL_COL, WALL_H, WALL_LOW, WALL_T, roomAt } from './layout';
 import type { RoomId } from './layout';
+import { bulb } from './lights';
+import { DOOR_PANE, outward, windowDress, windowFrame, WINDOWS } from './windows';
 
 /** A solid box the third-person camera must not pass through. */
 export interface Block { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; on: boolean; /** walls and roof also hide what is behind them from a click */ wall: boolean; id?: string }
@@ -9,7 +11,7 @@ export interface Block { x0: number; y0: number; z0: number; x1: number; y1: num
 type Axis = 'x' | 'z';
 interface Hole { c: number; w: number; y: number; h: number; kind: 'window' | 'gap'; /** colour of the shutters */ paint?: string }
 
-const TRIM = '#7a4a2b', BEAM = '#8a5532', DARK = '#5a3620', CREAM = '#f6ead0', SILL = '#e2cfa8', TILE = '#c4573a', TILE2 = '#b54c33', GABLE = '#efdcb4', TEAL = '#3f7f86';
+const TRIM = '#7a4a2b', BEAM = '#8a5532', DARK = '#5a3620', CREAM = '#f6ead0', TILE = '#c4573a', TILE2 = '#b54c33', GABLE = '#efdcb4', TEAL = '#3f7f86';
 /** Roofs rest a little above the ceilings, so no slope can cut into a room. */
 const EAVE = CEIL + .14, OVER = .46, THICK = .13;
 const LID: Record<Exclude<RoomId, 'outside'>, string> = { living: '#f4e6c8', projects: '#e4eadd', achievements: '#f3e0b6', gaming: '#4a4180', garage: '#ddd3c0' };
@@ -30,30 +32,11 @@ export function buildRoof(b: MeshBatch): Block[] {
   };
   const strip = (axis: Axis, at: number, a: number, e: number, y: number, h: number, d: number, c: string, ink: Look['ink'] = 'thin') => axis === 'x' ? b.box(e - a, h, d, (a + e) / 2, y, at, { c, ink, bottom: true, fx: FX.GRAIN, seg: 2.4 }) : b.box(d, h, e - a, at, y, (a + e) / 2, { c, ink, bottom: true, fx: FX.GRAIN, seg: 2.4 });
 
-  /* ---------- windows ---------- */
-  const flowers = (w: number, y: number, z: number) => {
-    b.box(w + .10, .17, .20, 0, y - .17, z + .10, { c: BEAM, fx: FX.GRAIN, bottom: true }); const n = Math.round(w / .17);
-    for (let i = 0; i < n; i++) { const x = (i + .5) / n * w - w / 2; b.ball(.085, .075, .085, x, y + .035, z + .10, { c: '#6f9a45', top: '#8fb552', fx: FX.LEAF, ink: 'hull' }, .1, 5); if (i % 2 === 0) b.ball(.042, .038, .042, x + .03, y + .115, z + .13, { c: ['#ef7f6a', '#fff3d6', '#f7b2bd'][(i / 2) % 3], ink: 'none' }, 0, 5); }
-  };
-  const shutters = (w: number, h: number, y: number, z: number, c: string) => { for (const s of [-1, 1]) { b.box(.36, h + .10, .05, s * (w / 2 + .29), y - .05, z, { c, fx: FX.GRAIN, bottom: true }); for (let i = 0; i < 4; i++) b.box(.27, .035, .02, s * (w / 2 + .29), y + (i + .7) * h / 4.6, z + .03, { c: '#2f656b', ink: 'none' }); } };
-  /** A real opening. Local x runs along the wall, +z points outdoors. */
-  const opening = (w: number, y: number, h: number, paint: string) => {
-    const k: Look = { c: CREAM, ink: 'thin', bottom: true }, m: Look = { c: CREAM, ink: 'none', bottom: true };
-    for (const s of [-1, 1]) b.box(.09, h + .18, T + .10, s * (w / 2 + .045), y - .09, 0, k); b.box(w, .09, T + .10, 0, y + h, 0, k); b.box(w + .34, .07, T + .30, 0, y - .07, 0, { ...k, c: SILL });
-    const n = Math.max(2, Math.round(w / .62)); for (let i = 1; i < n; i++) b.box(.04, h, .05, i / n * w - w / 2, y, 0, m); b.box(w, .04, .05, 0, y + h * .64, 0, m); b.pane(w, h, 0, y + h / 2, 0);
-    shutters(w, h, y, T / 2 + .03, paint); flowers(w * .92, y - .07, T / 2 + .04);
-  };
-  /** The outside of a window that is painted on the wall inside: a warm pane, frame, shutters and flowers. */
-  const painted = (x: number, z: number, ry: number, w: number, h: number, y: number) => b.at(x, 0, z, ry, () => {
-    b.box(w + .16, h + .16, .05, 0, y - h / 2 - .08, .02, { c: CREAM, bottom: true }); b.box(w, h, .02, 0, y - h / 2, .045, { c: '#ffd98a', glow: .36, ink: 'thin' }); b.box(.04, h, .02, 0, y - h / 2, .06, { c: CREAM, ink: 'none' }); b.box(w, .04, .02, 0, y + h * .14, .06, { c: CREAM, ink: 'none' });
-    shutters(w, h, y - h / 2, .03, TEAL); if (h > .7) flowers(w * .92, y - h / 2 - .09, .04);
-  });
-
   /* ---------- walls ---------- */
   const wall = (axis: Axis, at: number, from: number, to: number, y0: number, sides: [RoomId, RoomId], holes: Hole[] = []) => {
     let a = from; for (const h of holes) {
       const l = h.c - h.w / 2, r = h.c + h.w / 2, top = h.y + h.h; part(axis, at, a, l, y0, EAVE, sides); part(axis, at, l, r, y0, h.y, sides); part(axis, at, l, r, top, EAVE, sides); a = r;
-      if (h.kind === 'window') b.at(axis === 'x' ? h.c : at, 0, axis === 'x' ? at : h.c, axis === 'x' ? 0 : Math.PI / 2, () => opening(h.w, h.y, h.h, h.paint ?? TEAL));
+      if (h.kind === 'window') b.at(axis === 'x' ? h.c : at, 0, axis === 'x' ? at : h.c, axis === 'x' ? 0 : Math.PI / 2, () => { windowFrame(b, h.w, h.y, h.h); windowDress(b, h.w, h.y, h.h, h.paint ?? TEAL); });
     } part(axis, at, a, to, y0, EAVE, sides);
   };
   const doorsOn = (axis: Axis, at: number, a: number, e: number) => DOORS.filter(d => d.axis === axis && d.at === at && d.c > a && d.c < e);
@@ -74,9 +57,9 @@ export function buildRoof(b: MeshBatch): Block[] {
   strip('x', 8, -5.42, front.c - DOOR_W / 2 - .09, WALL_LOW - .03, .06, T + .07, TRIM); strip('x', 8, front.c + DOOR_W / 2 + .09, 5.42, WALL_LOW - .03, .06, T + .07, TRIM); strip('x', 5.5, -12.92, -5.58, WALL_LOW - .03, .06, T + .07, TRIM); strip('x', 6.5, 5.58, 12.92, WALL_LOW - .03, .06, T + .07, TRIM); strip('z', 13, -10.92, GATE.z0 - .16, WALL_LOW - .03, .06, T + .07, TRIM); strip('z', 13, GATE.z1 + .16, 6.42, WALL_LOW - .03, .06, T + .07, TRIM);
   // two short stretches where a room's side wall looks onto the garden
   b.box(.04, EAVE + .1, 2.42, -5.5 - T / 2 - .02, -.1, 6.79, { c: WALL_COL.outside, ink: 'none', seg: .9 }); b.box(.04, EAVE + .1, 1.42, 5.5 + T / 2 + .02, -.1, 7.29, { c: WALL_COL.outside, ink: 'none', seg: .9 });
-  // timber corner posts, and the outsides of the painted windows
+  // timber corner posts, the outsides of the windows in the tall walls, and roses on a trellis where the skills hang indoors
   for (const [x, z] of [[-13, -11], [13, -11], [-13, 5.5], [13, 6.5], [-5.5, 8], [5.5, 8]]) b.box(.26, EAVE + .1, .26, x, -.1, z, { c: BEAM, fx: FX.GRAIN, seg: 1.4 });
-  painted(-13.08, -5.6, -Math.PI / 2, 1.3, .92, 1.62); painted(-13.08, 1.2, -Math.PI / 2, 1.3, .92, 1.62); painted(1.65, -11.08, Math.PI, .95, 1.10, 1.42); painted(11.35, -11.08, Math.PI, 1.15, 1.10, 1.42); painted(-6.5, -11.08, Math.PI, 1.5, .52, 1.96); painted(-10.6, -11.08, Math.PI, 1.2, .92, 1.62); painted(6.4, -11.08, Math.PI, 1.5, .92, 1.62);
+  for (const v of WINDOWS) b.at(v.axis === 'x' ? v.c : v.at, 0, v.axis === 'x' ? v.at : v.c, outward(v), () => windowDress(b, v.w, v.y, v.h, v.paint)); b.at(6.4, 0, -11 - T / 2, Math.PI, () => trellis(b));
 
   /* ---------- ceilings ---------- */
   for (const id of Object.keys(LID) as (keyof typeof LID)[]) {
@@ -86,7 +69,7 @@ export function buildRoof(b: MeshBatch): Block[] {
     block(r.x0, CEIL, r.z0, r.x1, EAVE + .2, r.z1);
   }
   // hanging lamps, clear of anyone's head
-  for (const [x, z, c] of [[-2.9, 2.6, 0], [2.9, 4.4, 0], [-8.6, -6.6, 0], [-3.2, -6.6, 0], [3.4, -6.0, 0], [9.6, -6.0, 0], [-9.3, 1.2, 1], [9.2, 2.0, 0]]) { b.bar([[x, CEIL - .02, z], [x, CEIL - .34, z]], .012, { c: DARK, ink: 'none' }, 5); b.lathe([[.0, .06], [.10, .04], [.24, -.10], [.22, -.11], [0, -.09]], x, CEIL - .36, z, { c: c ? '#ff9adf' : '#ffe0a0', glow: .85, ink: 'hull' }, 14); }
+  for (const [x, z, c, id] of [[-2.9, 2.6, 0, 'liv-ceil'], [2.9, 4.4, 0, 'liv-ceil'], [-8.6, -6.6, 0, 'pro-ceil'], [-3.2, -6.6, 0, 'pro-ceil'], [3.4, -6.0, 0, 'ach-ceil'], [9.6, -6.0, 0, 'ach-ceil'], [-9.3, 1.2, 1, 'gam-ceil'], [9.2, 2.0, 0, 'gar-ceil']] as [number, number, number, string][]) { b.bar([[x, CEIL - .02, z], [x, CEIL - .34, z]], .012, { c: DARK, ink: 'none' }, 5); b.lathe([[.0, .06], [.10, .04], [.24, -.10], [.22, -.11], [0, -.09]], x, CEIL - .36, z, { c: c ? '#ff9adf' : '#ffe0a0', glow: .85, ink: 'hull', lamp: bulb(id) }, 14); }
 
   for (const x of [-.5, .5]) b.box(.16, WALL_H, .05, x, WALL_H / 2, -3 + T / 2 + .02, { c: '#6b3d22', ink: 'thin' });   // posts behind the television; the left one covers the seam between two walls
 
@@ -105,9 +88,10 @@ export function buildRoof(b: MeshBatch): Block[] {
     b.box(.26, .10, z1 - z0, c, top - .03, (z0 + z1) / 2, { c: '#8f3a28', fx: FX.GRAIN, seg: 4 }); return top;
   };
   const gable = (half: number, k: number) => {   // facing +z: boarded triangle, round window and framing
-    const h = half * k; b.extrude([[-half - .08, 0], [half + .08, 0], [0, h]], T, 0, EAVE, 0, { c: GABLE, ink: 'none' }); const y = EAVE + h * .40, r = Math.min(.46, h * .17), z = T / 2;
+    const h = half * k; const y = EAVE + h * .40, r = Math.min(.46, h * .17), z = T / 2, cy = h * .40, hole = Array.from({ length: 21 }, (_, i) => { const a = -Math.PI / 2 - i / 20 * Math.PI * 2; return [Math.cos(a) * r, cy + Math.sin(a) * r]; });   // cut from one outline that runs in to the round window, about it and out again
+    b.extrude([[-half - .08, 0], [-.001, 0], ...hole.map(([p, q], i) => [p + (i ? i === 20 ? .001 : 0 : -.001), q]), [.001, 0], [half + .08, 0], [0, h]], T, 0, EAVE, 0, { c: GABLE, ink: 'none' });
     b.box(half * 2 + .16, .16, .09, 0, EAVE - .10, z + .02, { c: BEAM, fx: FX.GRAIN, bottom: true, seg: 3 }); b.box(.14, h * .40 - r - .06, .06, 0, EAVE + .04, z + .02, { c: BEAM, ink: 'thin' }); b.box(half * .92, .13, .06, 0, y + r + .14, z + .02, { c: BEAM, ink: 'thin', bottom: true }); b.box(.14, h - (h * .40 + r + .27) - .12, .06, 0, y + r + .27, z + .02, { c: BEAM, ink: 'thin' });
-    b.at(0, y, z, 0, () => { b.lathe([[r + .10, 0], [r + .10, .07], [r, .08], [r, .03], [0, .03]], 0, 0, 0, { c: CREAM, ink: 'hull' }, 18, false); b.cyl(r - .01, r - .01, .012, 0, .03, 0, { c: '#eda63c', glow: .42, ink: 'none' }, 18); b.box(.045, .05, r * 1.96, 0, .02, 0, { c: CREAM, ink: 'none' }); b.box(r * 1.96, .05, .045, 0, .02, 0, { c: CREAM, ink: 'none' }); }, Math.PI / 2);
+    b.at(0, y, z, 0, () => { b.lathe([[r - .01, -.10], [r + .10, -.06], [r + .10, .07], [r - .01, .08], [r - .01, -.10]], 0, 0, 0, { c: CREAM, ink: 'hull' }, 20, false); b.box(.045, .05, r * 1.96, 0, .02, 0, { c: CREAM, ink: 'none' }); b.box(r * 1.96, .05, .045, 0, .02, 0, { c: CREAM, ink: 'none' }); }, Math.PI / 2); b.pane(r * 2, r * 2, 0, y, 0);
   };
   const kMain = .72, kLiv = .51, kWing = .68, main = EAVE + 4 * kMain;
   slope([-13 - OVER, EAVE - OVER * kMain, -11 - OVER], [26 + OVER * 2, 0, 0], [0, (4 + OVER) * kMain, 4 + OVER], TILE2); slope([-13 - OVER, EAVE, -3], [26 + OVER * 2, 0, 0], [0, 4 * kMain, -4]); b.box(26 + OVER * 2, .10, .26, 0, main - .03, -7, { c: '#8f3a28', fx: FX.GRAIN, seg: 4 });
@@ -122,10 +106,18 @@ export function buildRoof(b: MeshBatch): Block[] {
   return blocks;
 }
 
+/** Climbing roses on laths, against the wall behind the skill plaques. */
+function trellis(b: MeshBatch): void {
+  const W = 3.6, H = 2.3, k: Look = { c: '#e2cfa8', ink: 'thin', bottom: true }; for (let i = 0; i <= 6; i++) b.box(.05, H, .03, i / 6 * W - W / 2, .10, .03, k); for (let i = 0; i < 5; i++) b.box(W + .1, .05, .03, 0, .30 + i * .47, .055, k);
+  for (const s of [-1, 1]) b.bar([[s * 1.5, 0, .10], [s * 1.35, .7, .10], [s * .95, 1.3, .10], [s * .35, 2.0, .10], [s * -.25, 2.25, .10]], .024, { c: '#6b4a2c', ink: 'none' }, 5, 10);
+  for (let i = 0; i < 34; i++) { const s = i % 2 ? 1 : -1, t = (i * .618) % 1, x = s * (1.5 - 1.7 * t * t) + Math.sin(i * 5.1) * .22, y = .25 + 2.05 * t + Math.cos(i * 3.7) * .12, r = .10 + .05 * Math.sin(i * 2.3); b.ball(r * 1.15, r, r * .8, x, y, .11, { c: i % 3 ? '#6f9a45' : '#5f8a3c', top: '#8fb552', fx: FX.LEAF, ink: 'hull' }, .1, 5); if (i % 3 === 0) b.ball(.055, .055, .045, x + .04, y + .04, .20, { c: ['#ef7f6a', '#f7b2bd', '#fff3d6'][(i / 3) % 3], ink: 'none' }, 0, 5); }
+}
+
 /** An opening between two rooms, or a room and the garden. Doors count while they are not fully shut. */
-export interface Portal { a: RoomId; b: RoomId; box: [number, number, number, number, number, number]; id?: string }
+export interface Portal { a: RoomId; b: RoomId; box: [number, number, number, number, number, number]; id?: string; /** the glass in it, which shows the other side even when it is closed */ shut?: Portal['box'] }
 export const PORTALS: Portal[] = [
-  ...DOORS.map((d): Portal => ({ a: d.rooms[0], b: d.rooms[1], id: d.id, box: d.axis === 'x' ? [d.c - .62, 0, d.at - .1, d.c + .62, DOOR_H, d.at + .1] : [d.at - .1, 0, d.c - .62, d.at + .1, DOOR_H, d.c + .62] })),
-  { a: 'garage', b: 'outside', id: 'gate', box: [GATE.x - .1, 0, GATE.z0, GATE.x + .1, GATE.h, GATE.z1] },
+  ...DOORS.map((d): Portal => ({ a: d.rooms[0], b: d.rooms[1], id: d.id, box: d.axis === 'x' ? [d.c - .62, 0, d.at - .1, d.c + .62, DOOR_H, d.at + .1] : [d.at - .1, 0, d.c - .62, d.at + .1, DOOR_H, d.c + .62], shut: d.axis === 'x' ? [d.c - .31, DOOR_PANE.y, d.at - .05, d.c + .31, DOOR_PANE.y + DOOR_PANE.h, d.at + .05] : [d.at - .05, DOOR_PANE.y, d.c - .31, d.at + .05, DOOR_PANE.y + DOOR_PANE.h, d.c + .31] })),
+  ...WINDOWS.map((v): Portal => ({ a: v.room, b: 'outside', box: v.axis === 'x' ? [v.c - v.w / 2, v.y, v.at - .1, v.c + v.w / 2, v.y + v.h, v.at + .1] : [v.at - .1, v.y, v.c - v.w / 2, v.at + .1, v.y + v.h, v.c + v.w / 2] })),
+  { a: 'garage', b: 'outside', id: 'gate', box: [GATE.x - .1, 0, GATE.z0, GATE.x + .1, GATE.h, GATE.z1], shut: [GATE.x - .05, GATE.h * .63, GATE.z0, GATE.x + .05, GATE.h * .77, GATE.z1] },
   ...([['living', [-4.2, .9, 7.9, -.9, 2.3, 8.1]], ['living', [3.92, 1, 7.9, 4.92, 2.2, 8.1]], ['gaming', [-11.65, 1, 5.4, -7.15, 2.1, 5.6]], ['garage', [6.8, 1.1, 6.4, 11.7, 2.1, 6.6]], ['garage', [12.9, 1.1, -1.65, 13.1, 2.1, -.35]], ['achievements', [12.9, 1, -9.75, 13.1, 2.3, -4.25]]] as [RoomId, Portal['box']][]).map(([a, box]): Portal => ({ a, b: 'outside', box })),
 ];

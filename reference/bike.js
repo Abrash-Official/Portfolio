@@ -49,6 +49,9 @@ var Buffers = class {
   nor = [];
   col = [];
   lamp = [];
+  lamp2 = [];
+  /** first light of its room, and the light it belongs to */
+  sw = [];
   meta = [];
   uv = [];
   idx = [];
@@ -129,6 +132,8 @@ var MeshBatch = class {
     b.meta.push(this.bone, k.fx ?? 0, k.ach ?? 0, this.veil);
     const l = this.lampAt(p.x, p.y, p.z, n.x, n.y, n.z);
     b.lamp.push(l[0], l[1], l[2], l[3]);
+    b.lamp2.push(l[4] ?? 0, l[5] ?? 0, l[6] ?? 0, l[7] ?? 0);
+    b.sw.push(l[8] ?? 0, k.lamp ?? 0, 0, 0);
     if (b === this.decals) b.uv.push(u, w);
     return i;
   }
@@ -425,8 +430,8 @@ var MeshBatch = class {
     }
   }
   /** A picture: centre at (x,y,z), facing +z before the current transform. uv: [u0,v0,u1,v1]. */
-  decal(w, h, x, y, z, uv, glow = 0, tint = "#ffffff") {
-    const b = this.decals, k = { c: tint, glow }, C = hex(tint), i = this.vert(b, x - w / 2, y - h / 2, z, 0, 0, 1, C, k, uv[0], uv[1]);
+  decal(w, h, x, y, z, uv, glow = 0, tint = "#ffffff", lamp = 0) {
+    const b = this.decals, k = { c: tint, glow, lamp }, C = hex(tint), i = this.vert(b, x - w / 2, y - h / 2, z, 0, 0, 1, C, k, uv[0], uv[1]);
     this.vert(b, x + w / 2, y - h / 2, z, 0, 0, 1, C, k, uv[2], uv[1]);
     this.vert(b, x - w / 2, y + h / 2, z, 0, 0, 1, C, k, uv[0], uv[3]);
     this.vert(b, x + w / 2, y + h / 2, z, 0, 0, 1, C, k, uv[2], uv[3]);
@@ -493,7 +498,11 @@ var MeshBatch = class {
     for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) N[i * 4 + k] = Math.round(b.nor[i * 3 + k] * 127);
     g.setAttribute("normal", new THREE.BufferAttribute(N, 4, true));
     if (b.col.length) g.setAttribute("aCol", new THREE.BufferAttribute(u8(b.col, 255), 4, true));
-    if (b.lamp.length) g.setAttribute("aLamp", new THREE.BufferAttribute(u8(b.lamp, 255), 4, true));
+    if (b.lamp.length) {
+      g.setAttribute("aLamp", new THREE.BufferAttribute(u8(b.lamp, 255), 4, true));
+      g.setAttribute("aLamp2", new THREE.BufferAttribute(u8(b.lamp2, 255), 4, true));
+      g.setAttribute("aSwitch", new THREE.BufferAttribute(u8(b.sw, 1), 4, false));
+    }
     if (b.meta.length) g.setAttribute("aMeta", new THREE.BufferAttribute(u8(b.meta, 1), 4, false));
     if (b.uv.length) g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(b.uv), 2));
     g.setIndex(n > 65535 ? new THREE.BufferAttribute(new Uint32Array(b.idx), 1) : new THREE.BufferAttribute(new Uint16Array(b.idx), 1));
