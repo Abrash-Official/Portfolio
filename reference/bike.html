@@ -118,6 +118,8 @@ var MeshBatch = class {
   bone = 0;
   /** Things that may dissolve when they get between the camera and him: number 1 is veils[0], as boxes [x0,y0,z0,x1,y1,z1] round their parts. */
   veils = [];
+  /** and their triangles, nine numbers each */
+  solids = [];
   veil = 0;
   /** Parts of the house that can be drawn on their own, in the order they were built. */
   zones = [];
@@ -156,6 +158,9 @@ var MeshBatch = class {
       parts.push(q);
     }
     this.veils.push(parts);
+    const tri = new Float32Array((idx.length - start) * 3);
+    for (let j = start, k = 0; j < idx.length; j++) for (let a = 0; a < 3; a++) tri[k++] = pos[idx[j] * 3 + a];
+    this.solids.push(tri);
   }
   withBone(bone, fn) {
     const b = this.bone;

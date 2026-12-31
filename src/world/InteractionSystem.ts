@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Interactable } from './furniture';
 import type { HouseBuilder } from './HouseBuilder';
-import { groundAt, roomAt, shoreAt, WADE } from './layout';
+import { groundAt, roomAt, shoreAt, SWIM, WATER_Y } from './layout';
 import { sight } from '../systems/FollowCamera';
 import type { RoomId } from './layout';
 
@@ -26,7 +26,7 @@ export class InteractionSystem {
   pick(x: number, y: number, w: number, h: number, camera: THREE.Camera): Pick {
     this.ndc.set(x / w * 2 - 1, 1 - y / h * 2); this.ray.setFromCamera(this.ndc, camera); const r = this.ray.ray, wall = this.close ? sight(this.house.blocks, r.origin, r.direction, 40, 0, true) : Infinity; let best: Interactable | null = null, bd = this.close ? Math.min(9, wall + .4) : Infinity;
     for (const i of this.house.interactables) { if (i.lid && !this.close) continue; const b = i.box; this.box.min.set(b[0], b[1], b[2]); this.box.max.set(b[3], b[4], b[5]); if (r.intersectBox(this.box, this.hit)) { const d = this.hit.distanceTo(r.origin) + (i.kind === 'door' && i.room !== this.room ? .3 : 0) - (i.kind === 'light' || i.kind === 'switch' ? .9 : 0); if (d < bd) { bd = d; best = i; } } }
-    let t = -r.origin.y / r.direction.y, fx = 0, fz = 0; for (let i = 0; i < 4; i++) { fx = r.origin.x + r.direction.x * t; fz = r.origin.z + r.direction.z * t; if (t > 0) t = (groundAt(fx, fz) - r.origin.y) / r.direction.y; } return { item: best, x: fx, z: fz, floor: t > 0 && t < wall + .05 && shoreAt(fx, fz) > -WADE - 1 };
+    let t = -r.origin.y / r.direction.y, fx = 0, fz = 0; for (let i = 0; i < 4; i++) { fx = r.origin.x + r.direction.x * t; fz = r.origin.z + r.direction.z * t; if (t > 0) t = (Math.max(groundAt(fx, fz), WATER_Y) - r.origin.y) / r.direction.y; } return { item: best, x: fx, z: fz, floor: t > 0 && t < wall + .05 && shoreAt(fx, fz) > -SWIM };
   }
 
   update(p: THREE.Vector3, facing: number, camera: THREE.PerspectiveCamera, w: number, h: number, active: boolean, still = 0): void {

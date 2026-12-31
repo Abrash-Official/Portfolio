@@ -1,4 +1,4 @@
-// Writes a page (one file, opens on its own) and a module for other three.js projects into reference/ for the bike, the shark and the beach,
+// Writes a page (one file, opens on its own) and a module for other three.js projects into reference/ for the bike, the shark, the beach, the animals and the character's moves,
 // from the same source the portfolio uses. Run it after changing one of them:  npm run reference
 import { build } from 'esbuild';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -74,12 +74,67 @@ const beach = `/* ==============================================================
      scene.add(palm.group);                      a normal THREE.Group: move, turn, scale it
      palm.update(dt);                            once a frame: leaves sway, the fire burns
      palm.uniforms.uKey.value                    direction to the sun
+     fire.uniforms.uFire.value = 0;              puts the campfire out, 1 lights it
      palm.dispose();
    MANY PIECES IN FOUR DRAW CALLS:
      createBeach([{ name:'umbrella', x:2, z:0, yaw:.4 }, { name:'towel', x:3 }]);
      createBeach(BEACH_SCENE);                   a ready-made corner of beach
    Pieces stand on y = 0, face +z and are in metres.
    AS A PICTURE ON A PAGE: <iframe src="beach.html?embed&piece=palm"> is transparent, with no buttons.
+   ===================================================================== */
+`;
+const animals = `/* =====================================================================
+   GHIBLI BEACH ANIMALS: clownfish, blue tang, butterflyfish, parrotfish,
+   sardine, sea turtle, ray, jellyfish, dolphin, crabs, hermit crab,
+   seagull, sandpiper, sea eagle and pelican. No model or image downloads:
+   every shape is built in code. The only outside file is three.js.
+
+   Made by scripts/reference.mjs from the portfolio's own source, so
+   change it there (src/world/creatures.ts) and run: npm run reference
+
+   USE IT IN A THREE.JS PROJECT (copy animals.js next to your code):
+     import { createAnimal, ANIMAL_NAMES, ANIMAL_ACTIONS } from './animals.js';
+     const turtle = createAnimal('turtle');      ANIMAL_NAMES lists the names
+     scene.add(turtle.group);                    a normal THREE.Group: move, turn, scale it
+     turtle.actions[0] = 'walk';                 swim, walk, fly or rest (see ANIMAL_ACTIONS)
+     turtle.update(dt);                          once a frame
+     turtle.dispose();
+   MANY ANIMALS IN TWO DRAW CALLS:
+     const flock = createAnimal(['seagull', 'seagull', 'crab'], { sea: 0 });
+     flock.poses[1].x = 3; flock.poses[1].yaw = .5; flock.poses[2].size = 1.2;
+     sea: the height of your water, which tints what is below it.
+   They face +z. Whatever has legs stands on y = 0. Fish are a metre long,
+   so set size to the length you want.
+   AS A PICTURE ON A PAGE: <iframe src="animals.html?embed&animal=turtle"> is transparent, with no buttons.
+   ===================================================================== */
+`;
+const moves = `/* =====================================================================
+   GHIBLI CHARACTER, MOVES: the character of character.html with everything
+   he can do in the portfolio: walk, run, jump, swim, get wet and dry off,
+   sit, lie in a hammock, drink a coconut, get on a motorbike, and be
+   dragged under by a shark. The only outside file is three.js.
+
+   Made by scripts/reference.mjs from the portfolio's own source, so
+   change it there (src/avatar) and run: npm run reference
+
+   USE IT IN A THREE.JS PROJECT (copy moves.js next to your code):
+     import { createCharacter } from './moves.js';
+     const him = await createCharacter(); scene.add(him.group);
+     renderer.outputColorSpace = THREE.LinearSRGBColorSpace;   his colours are final
+     each frame:  him.update(dt, camera, renderer);
+                  him.shadow(renderer, scene); renderer.setRenderTarget(null);
+                  renderer.render(scene, camera);
+     him.move(0, 1);  him.move(0, 1, true);      walk, run; move(0, 0) stops
+     him.jump();
+     him.water(0, (x, z) => -4);                 sea level, and the ground below it: he swims
+     him.wet(1);                                 soaked clothes; they dry by themselves
+     him.sit(x, z, height, yaw);  him.stand();
+     him.lie(x, z, height, yaw, feet, dx, dz);   sits down sideways, then lies back
+     him.drink(counterHeight, reach);
+     him.mount(bike.group);  him.stand();        with the bike of bike.js
+     him.drown(true);                            something has his leg
+     him.avatar                                  the whole class, for everything else
+   AS A PICTURE ON A PAGE: <iframe src="moves.html?embed&move=swim"> is transparent, with no buttons.
    ===================================================================== */
 `;
 const page = ({ title, sky, label, controls, wait, about }, code) => `<!DOCTYPE html>
@@ -134,7 +189,17 @@ const MODELS = {
   <button id="b-name" aria-live="polite">Whole beach</button>
   <button id="b-next" aria-label="Next piece">Next</button>
   <button id="b-spin" aria-pressed="true">Turn round</button>
-  <button id="b-sand" aria-pressed="true">Sand</button>` },
+  <button id="b-sand" aria-pressed="true">Sand</button>
+  <button id="b-fire" aria-pressed="true">Fire</button>` },
+  animals: { title: 'Ghibli beach animals', sky: 'linear-gradient(#5fb3c4,#cfe3cf 55%,#f5dfae)', label: 'Hand-painted 3D beach animals: fish, a sea turtle, crabs, gulls, a sea eagle and more. Drag to turn them.', wait: 'Painting the animals…', about: animals, controls: `  <button id="b-prev" aria-label="Previous animal">Back</button>
+  <button id="b-name" aria-live="polite">Sea turtle</button>
+  <button id="b-next" aria-label="Next animal">Next</button>
+  <button id="b-act">Swimming</button>
+  <button id="b-spin" aria-pressed="true">Turn round</button>` },
+  moves: { title: 'Ghibli character: moves', sky: 'linear-gradient(#5fb3c4,#cfe3cf 40%,#f5dfae)', label: 'The hand-painted 3D character swimming, sitting, lying in a hammock, drinking, getting on a motorbike and more. Drag to turn him.', wait: 'Drawing the character…', about: moves, controls: `  <button id="b-prev" aria-label="Previous move">Back</button>
+  <button id="b-name" aria-live="polite">Stand</button>
+  <button id="b-next" aria-label="Next move">Next</button>
+  <button id="b-spin" aria-pressed="true">Turn round</button>` },
 };
 await Promise.all(Object.entries(MODELS).map(async ([name, m]) => {
   const [demo, model] = await Promise.all([bundle(`src/reference/${name}Page.ts`), bundle(`src/reference/${name}Model.ts`)]), html = page(m, demo); writeFileSync(`reference/${name}.html`, html); writeFileSync(`reference/${name}.js`, m.about + model);

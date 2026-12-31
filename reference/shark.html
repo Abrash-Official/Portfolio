@@ -59,10 +59,10 @@
    AS A PICTURE ON A PAGE: <iframe src="shark.html?embed"> is transparent, with no buttons.
    ===================================================================== */
 // src/reference/sharkPage.ts
-import * as THREE4 from "three";
+import * as THREE5 from "three";
 
 // src/reference/sharkModel.ts
-import * as THREE3 from "three";
+import * as THREE4 from "three";
 
 // src/world/sharkBody.ts
 import * as THREE2 from "three";
@@ -76,13 +76,13 @@ var FX = { NONE: 0, LEAF: 1, PLANKS: 2, TILES: 3, CONCRETE: 4, CARPET: 5, GRASS:
 // src/world/MeshBatch.ts
 var cache = /* @__PURE__ */ new Map();
 function hex(c) {
-  let v = cache.get(c);
-  if (!v) {
+  let v2 = cache.get(c);
+  if (!v2) {
     const n = parseInt(c.slice(1), 16);
-    v = [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255];
-    cache.set(c, v);
+    v2 = [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255];
+    cache.set(c, v2);
   }
-  return v;
+  return v2;
 }
 var Buffers = class {
   pos = [];
@@ -116,6 +116,8 @@ var MeshBatch = class {
   bone = 0;
   /** Things that may dissolve when they get between the camera and him: number 1 is veils[0], as boxes [x0,y0,z0,x1,y1,z1] round their parts. */
   veils = [];
+  /** and their triangles, nine numbers each */
+  solids = [];
   veil = 0;
   /** Parts of the house that can be drawn on their own, in the order they were built. */
   zones = [];
@@ -147,13 +149,16 @@ var MeshBatch = class {
     for (let i = 0; i < cuts.length - 1; i++) {
       const q = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
       for (let j = cuts[i]; j < cuts[i + 1]; j++) for (let a = 0; a < 3; a++) {
-        const v = pos[idx[j] * 3 + a];
-        if (v < q[a]) q[a] = v;
-        if (v > q[a + 3]) q[a + 3] = v;
+        const v2 = pos[idx[j] * 3 + a];
+        if (v2 < q[a]) q[a] = v2;
+        if (v2 > q[a + 3]) q[a + 3] = v2;
       }
       parts.push(q);
     }
     this.veils.push(parts);
+    const tri = new Float32Array((idx.length - start) * 3);
+    for (let j = start, k = 0; j < idx.length; j++) for (let a = 0; a < 3; a++) tri[k++] = pos[idx[j] * 3 + a];
+    this.solids.push(tri);
   }
   withBone(bone, fn) {
     const b = this.bone;
@@ -198,15 +203,15 @@ var MeshBatch = class {
     }
   }
   /** A flat quad split into cells no larger than `seg`. o: corner, u and v: edge vectors, n: normal. */
-  quad(o, u, v, n, c, k) {
-    const lu = Math.hypot(u[0], u[1], u[2]), lv = Math.hypot(v[0], v[1], v[2]), s = k.seg ?? 1.1, nu = Math.max(1, Math.ceil(lu / s)), nv = Math.max(1, Math.ceil(lv / s)), base = this.fill.count, I = this.fill.idx;
+  quad(o, u, v2, n, c, k) {
+    const lu = Math.hypot(u[0], u[1], u[2]), lv = Math.hypot(v2[0], v2[1], v2[2]), s = k.seg ?? 1.1, nu = Math.max(1, Math.ceil(lu / s)), nv = Math.max(1, Math.ceil(lv / s)), base = this.fill.count, I = this.fill.idx;
     for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
       const a = i / nu, b = j / nv;
-      this.vert(this.fill, o[0] + u[0] * a + v[0] * b, o[1] + u[1] * a + v[1] * b, o[2] + u[2] * a + v[2] * b, n[0], n[1], n[2], c, k);
+      this.vert(this.fill, o[0] + u[0] * a + v2[0] * b, o[1] + u[1] * a + v2[1] * b, o[2] + u[2] * a + v2[2] * b, n[0], n[1], n[2], c, k);
     }
     for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
-      const a = base + j * (nu + 1) + i, b = a + 1, d = a + nu + 1, e = d + 1;
-      I.push(a, b, d, b, e, d);
+      const a = base + j * (nu + 1) + i, b = a + 1, d = a + nu + 1, e2 = d + 1;
+      I.push(a, b, d, b, e2, d);
     }
   }
   /** A sharp box standing on y (bottom centre at x,y,z). */
@@ -234,9 +239,9 @@ var MeshBatch = class {
     if (border) this.polyline([[x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1]], true, true);
   }
   /** A single free-standing face: corner o, edge vectors u and v, normal n. */
-  plane(o, u, v, n, k) {
+  plane(o, u, v2, n, k) {
     this.fill.marks.push(this.fill.idx.length);
-    this.quad(o, u, v, n, hex(k.c), k);
+    this.quad(o, u, v2, n, hex(k.c), k);
   }
   /** A soft box with rounded edges of radius r. */
   rbox(w, h, d, x, y, z, r, k, puff = 0) {
@@ -256,8 +261,8 @@ var MeshBatch = class {
         p[a] = va;
         p[b] = vb;
         p[c] = sg * H[c];
-        const q = p.map((e, i) => Math.max(-(H[i] - r), Math.min(H[i] - r, e))), dn = p.map((e, i) => e - q[i]), l = Math.hypot(dn[0], dn[1], dn[2]) || 1, nn = dn.map((e) => e / l);
-        const bulge = puff * (1 - (p[a] / H[a]) ** 2) * (1 - (p[b] / H[b]) ** 2), o = q.map((e, i) => e + nn[i] * r);
+        const q = p.map((e2, i) => Math.max(-(H[i] - r), Math.min(H[i] - r, e2))), dn = p.map((e2, i) => e2 - q[i]), l = Math.hypot(dn[0], dn[1], dn[2]) || 1, nn = dn.map((e2) => e2 / l);
+        const bulge = puff * (1 - (p[a] / H[a]) ** 2) * (1 - (p[b] / H[b]) ** 2), o = q.map((e2, i) => e2 + nn[i] * r);
         o[c] += sg * bulge;
         this.vert(this.fill, x + o[0], cy + o[1], z + o[2], nn[0], nn[1], nn[2], nn[1] > 0.7 ? T : C, k);
         if (k.ink !== "none") this.hullVert(x + o[0], cy + o[1], z + o[2], nn[0], nn[1], nn[2]);
@@ -391,10 +396,10 @@ var MeshBatch = class {
       if (ids.length === 3) f = cross(sub(q[1], q[0]), sub(q[2], q[0]));
       const l = Math.hypot(f[0], f[1], f[2]);
       if (l < 1e-9) return;
-      f = f.map((e) => e / l);
+      f = f.map((e2) => e2 / l);
       const m = [0, 1, 2].map((a) => q.reduce((s, p) => s + p[a], 0) / q.length);
       if (out(m, f) < 0) {
-        f = f.map((e) => -e);
+        f = f.map((e2) => -e2);
         ids = ids.slice().reverse();
         q = q.slice().reverse();
       }
@@ -405,8 +410,8 @@ var MeshBatch = class {
       for (const [j, i] of ids) for (let a = 0; a < 3; a++) sum[j][i][a] += f[a];
     };
     for (let j = 0; j < rings.length - 1; j++) for (let i = 0; i < n; i++) {
-      const e = (i + 1) % n, c = [0, 1, 2].map((a) => (mid[j][a] + mid[j + 1][a]) / 2);
-      face([[j, i], [j, e], [j + 1, e], [j + 1, i]], (m, f) => dot(sub(m, c), f));
+      const e2 = (i + 1) % n, c = [0, 1, 2].map((a) => (mid[j][a] + mid[j + 1][a]) / 2);
+      face([[j, i], [j, e2], [j + 1, e2], [j + 1, i]], (m, f) => dot(sub(m, c), f));
     }
     for (const [j, o] of [[0, 1], [rings.length - 1, rings.length - 2]]) {
       const w = sub(mid[j], mid[o]), tris = THREE.ShapeUtils.triangulateShape(rings[j].map((p) => new THREE.Vector2(p[0], p[1])), []);
@@ -447,7 +452,7 @@ var MeshBatch = class {
     }
     for (let i = 0; i < n; i++) {
       const p = pts[i], q = pts[(i + 1) % n], l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, nx = (q[1] - p[1]) / l, ny = -(q[0] - p[0]) / l, b = this.fill.count;
-      for (const [e, zz] of [[p, z1], [q, z1], [p, z0], [q, z0]]) this.vert(this.fill, x + e[0], y + e[1], zz, nx, ny, 0, S, k);
+      for (const [e2, zz] of [[p, z1], [q, z1], [p, z0], [q, z0]]) this.vert(this.fill, x + e2[0], y + e2[1], zz, nx, ny, 0, S, k);
       I.push(b, b + 2, b + 1, b + 1, b + 2, b + 3);
     }
     if (k.ink !== "none") {
@@ -464,9 +469,9 @@ var MeshBatch = class {
       this.vert(b, s.p[0], s.p[1], s.p[2], s.n[0], s.n[1], s.n[2], hex(s.c), k);
     }
     for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
-      const a = base + j * (nu + 1) + i, c = a + 1, d = a + nu + 1, e = d + 1;
-      if (flip) b.idx.push(a, d, c, c, d, e);
-      else b.idx.push(a, c, d, c, e, d);
+      const a = base + j * (nu + 1) + i, c = a + 1, d = a + nu + 1, e2 = d + 1;
+      if (flip) b.idx.push(a, d, c, c, d, e2);
+      else b.idx.push(a, c, d, c, e2, d);
     }
   }
   /** A picture: centre at (x,y,z), facing +z before the current transform. uv: [u0,v0,u1,v1]. */
@@ -479,11 +484,11 @@ var MeshBatch = class {
   }
   /** A glass box (sides and top). */
   glassBox(w, h, d, x, y, z) {
-    const g = this.glass, q = (a, b, c, e, n) => {
+    const g = this.glass, q = (a, b, c, e2, n) => {
       const i = g.count;
-      for (const p of [a, b, c, e]) {
-        const v = this.v.set(p[0], p[1], p[2]).applyMatrix4(this.m);
-        g.pos.push(v.x, v.y, v.z);
+      for (const p of [a, b, c, e2]) {
+        const v2 = this.v.set(p[0], p[1], p[2]).applyMatrix4(this.m);
+        g.pos.push(v2.x, v2.y, v2.z);
         const m = this.n.set(n[0], n[1], n[2]).transformDirection(this.m);
         g.nor.push(m.x, m.y, m.z);
         g.meta.push(this.bone, 0, 0, 0);
@@ -501,8 +506,8 @@ var MeshBatch = class {
   pane(w, h, x, y, z) {
     const g = this.glass, i = g.count, m = this.n.set(0, 0, 1).transformDirection(this.m);
     for (const [a, c] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-      const v = this.v.set(x + a * w / 2, y + c * h / 2, z).applyMatrix4(this.m);
-      g.pos.push(v.x, v.y, v.z);
+      const v2 = this.v.set(x + a * w / 2, y + c * h / 2, z).applyMatrix4(this.m);
+      g.pos.push(v2.x, v2.y, v2.z);
       g.nor.push(m.x, m.y, m.z);
       g.meta.push(this.bone, 0, 0, 0);
     }
@@ -515,7 +520,7 @@ var MeshBatch = class {
       if (m[i + 1] <= m[i]) continue;
       let far = Infinity;
       for (let j = m[i]; j < m[i + 1]; j++) {
-        const v = b.idx[j] * 3, d = b.pos[v] * dir[0] + b.pos[v + 1] * dir[1] + b.pos[v + 2] * dir[2];
+        const v2 = b.idx[j] * 3, d = b.pos[v2] * dir[0] + b.pos[v2 + 1] * dir[1] + b.pos[v2 + 2] * dir[2];
         if (d < far) far = d;
       }
       parts.push({ a: m[i], e: m[i + 1], key: far });
@@ -615,19 +620,22 @@ function buildShark() {
 var RIG = (
   /* glsl */
   `
-  attribute vec4 iAt,iTurn,iSwim;   // place and size; yaw, pitch, roll, bend; stroke, colour
-  void swim(inout vec3 p,inout vec3 n){ float s=clamp((1.25-p.z)/3.,0.,1.1), a=iSwim.x-s*3.6, amp=.025+.21*s*s; p.x+=amp*sin(a)+iTurn.w*s*s;
+  attribute vec4 aMeta,iAt,iTurn,iSwim;   // place and size; yaw, pitch, roll, bend; stroke, colour, how wide the mouth is open
+  varying float vJaw,vGape;
+  /** The lower jaw swings down on its hinge; what it leaves open is painted as the inside of the mouth. */
+  void swim(inout vec3 p,inout vec3 n){ vGape=iSwim.z; vJaw=aMeta.y>.5&&p.z>.81&&p.y<.005+.0595*(p.z-1.1)?1.:0.; if(vJaw>.5){ float g=iSwim.z*.80,c=cos(g),q=sin(g); vec2 h=vec2(p.y+.02,p.z-.80); p.yz=vec2(-.02+h.x*c-h.y*q,.80+h.x*q+h.y*c); n.yz=vec2(n.y*c-n.z*q,n.y*q+n.z*c); }
+    float s=clamp((1.25-p.z)/3.,0.,1.1), a=iSwim.x-s*3.6, amp=.025+.21*s*s; p.x+=amp*sin(a)+iTurn.w*s*s;
     float d=-(.42*s*sin(a)-amp*3.6*cos(a)+2.*iTurn.w*s)/3.; n.z-=n.x*d; n=normalize(n);
     vec3 c=cos(iTurn.xyz), q=sin(iTurn.xyz); mat3 R=mat3(c.x,0.,-q.x,0.,1.,0.,q.x,0.,c.x)*mat3(1.,0.,0.,0.,c.y,q.y,0.,-q.y,c.y)*mat3(c.z,q.z,0.,-q.z,c.z,0.,0.,0.,1.); p=R*p*iAt.w+iAt.xyz; n=R*n; }`
 );
 var VERT = (
   /* glsl */
-  `attribute vec4 aCol,aMeta; ${RIG} varying vec3 vN,vW,vO,vC; varying float vSkin,vTone;
+  `attribute vec4 aCol; ${RIG} varying vec3 vN,vW,vO,vC; varying float vSkin,vTone;
   void main(){ vec3 p=position,n=normal; swim(p,n); vec4 w=modelMatrix*vec4(p,1.); vW=w.xyz; vN=mat3(modelMatrix)*n; vO=position; vC=aCol.rgb; vSkin=aMeta.y; vTone=iSwim.y; gl_Position=projectionMatrix*viewMatrix*w; }`
 );
 var HULL = (
   /* glsl */
-  `${RIG} uniform float uUnitPx,uInkPx; varying vec3 vW;
+  `${RIG.replace("aMeta.y>.5&&", "").replace("vec4 aMeta,", "vec4 ")} uniform float uUnitPx,uInkPx; varying vec3 vW;
   void main(){ vec3 p=position,n=normal; swim(p,n); vec4 w=modelMatrix*vec4(p,1.); n=normalize(mat3(modelMatrix)*n); float d=projectionMatrix[3][3]>.5?1.:distance(cameraPosition,w.xyz); w.xyz+=n*clamp(uUnitPx*d*uInkPx,.003,.045); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`
 );
 var SEA = (
@@ -638,11 +646,11 @@ var SEA = (
 );
 var FRAG = (
   /* glsl */
-  `varying vec3 vN,vW,vO,vC; varying float vSkin,vTone; uniform vec3 uKey,uKeyCol,uShadeCol; ${SEA}
+  `varying vec3 vN,vW,vO,vC; varying float vSkin,vTone,vJaw,vGape; uniform vec3 uKey,uKeyCol,uShadeCol; ${SEA}
   float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
   float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
   void main(){ vec3 N=normalize(vN), c=vC; if(vSkin>.5||c.b>c.r+.12) c*=vTone<.5?vec3(1.):vTone<1.5?vec3(.86,.90,.98):vec3(1.16,1.02,.90);
-    if(vSkin>.5){ c*=.94+.10*vn(vO.zy*vec2(3.,9.)); float line=-.045+.030*sin(vO.z*4.6+.6)+.055*smoothstep(.8,1.4,vO.z); c=mix(vec3(.95,.94,.89),c,smoothstep(line-.008,line+.008,vO.y)); }
+    if(vSkin>.5){ c*=.94+.10*vn(vO.zy*vec2(3.,9.)); float line=-.045+.030*sin(vO.z*4.6+.6)+.055*smoothstep(.8,1.4,vO.z); c=mix(vec3(.95,.94,.89),c,smoothstep(line-.008,line+.008,vO.y)); if(vGape>.02&&vJaw>.06&&vJaw<.97){ float tooth=.80+.15*abs(fract(vO.z*15.+vO.x*9.)*2.-1.); c=vJaw>tooth?vec3(.99,.98,.92):mix(vec3(.62,.20,.22),vec3(.30,.07,.11),smoothstep(.9,.4,vJaw)); } }
     vec3 L=mix(uShadeCol,uKeyCol,smoothstep(.01,.05,dot(N,uKey)))*(.92+.10*N.y); c*=min(L,vec3(1.16));
     float gloss=smoothstep(.93,.95,dot(N,normalize(uKey+normalize(cameraPosition-vW)))); c+=gloss*.22*step(.5,vSkin)*uKeyCol;
     c=mix(c,vec3(.98,.98,.94)*mix(1.,.6,uNight),(1.-smoothstep(.0,.035,abs(vW.y-uSea-.012)))*.85*step(-50.,uSea)); gl_FragColor=vec4(sea(c)*(1.+(hash(floor(gl_FragCoord.xy))-.5)*.04),1.); }`
@@ -685,7 +693,7 @@ var SharkPod = class {
     this.poses.forEach((p, i) => {
       this.at.setXYZW(i, p.x, p.y, p.z, p.size);
       this.turn.setXYZW(i, p.yaw, p.pitch, p.roll, p.bend);
-      this.swim.setXYZW(i, p.stroke, p.tone, 0, 0);
+      this.swim.setXYZW(i, p.stroke, p.tone, p.gape ?? 0, 0);
     });
     this.at.needsUpdate = this.turn.needsUpdate = this.swim.needsUpdate = true;
   }
@@ -695,29 +703,67 @@ var SharkPod = class {
   }
 };
 
+// src/world/attack.ts
+import * as THREE3 from "three";
+var CATCH = 1.09;
+var smooth = (a, b, x) => {
+  const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+var mix = (a, b, t) => a + (b - a) * t;
+var RISE = 7.7;
+var PULL = 10;
+var e = new THREE3.Euler();
+var v = new THREE3.Vector3();
+var JAWS = new THREE3.Vector3(0, -0.13, 1.16);
+var ACROSS = new THREE3.Quaternion().setFromRotationMatrix(new THREE3.Matrix4().makeBasis(new THREE3.Vector3(0, 0, 1), new THREE3.Vector3(1, 0, 0), new THREE3.Vector3(0, 1, 0)));
+function attack(t, x, z, yaw, sea, from, p) {
+  const near = smooth(0, 0.62, t), up = smooth(0.45, 0.8, t), s = Math.sin(yaw), c = Math.cos(yaw), long = JAWS.z * p.size, hips = sea - 0.5, low = hips - long, u = t - CATCH, go = Math.max(0, u);
+  p.yaw = up > 0 ? yaw : from.yaw;
+  p.pitch = up > 0 ? mix(-1.5, 1.05, smooth(0.3, 1.42, u)) : 0.55 * smooth(0, 0.4, t);
+  p.gape = mix(smooth(0.62, 1.02, t), 0.52, smooth(CATCH - 0.03, CATCH + 0.05, t));
+  const shake = smooth(0, 0.12, u) * (1 - smooth(1, 1.5, u));
+  p.roll = shake * 0.34 * Math.sin(t * 17);
+  p.bend = shake * 0.22 * Math.cos(t * 17) + 0.15 * smooth(0.5, 1.2, u);
+  p.stroke += 0.02;
+  p.y = up > 0 ? low + (u < 0 ? RISE * u : RISE * u - PULL / 2 * u * u) : mix(from.y, sea - 3.4, smooth(0, 0.45, t));
+  const cp = Math.cos(p.pitch) * long;
+  p.x = mix(from.x, x, near) + s * (go * 1.5 - (up > 0 ? cp * 0.06 : 0));
+  p.z = mix(from.z, z, near) + c * (go * 1.5 - (up > 0 ? cp * 0.06 : 0));
+}
+function held(p, out) {
+  out.q.setFromEuler(e.set(p.pitch, p.yaw, p.roll, "YXZ"));
+  v.copy(JAWS).multiplyScalar(p.size).applyQuaternion(out.q);
+  out.x = p.x + v.x;
+  out.y = p.y + v.y;
+  out.z = p.z + v.z;
+  out.q.multiply(ACROSS);
+  return out;
+}
+
 // src/reference/sharkModel.ts
 var SharkModel = class {
-  group = new THREE3.Group();
+  group = new THREE4.Group();
   pose;
   uniforms;
   pod;
   constructor(o = {}) {
-    this.pose = { speed: 1.5, turn: 0, pitch: 0, roll: 0, tone: o.tone ?? 0 };
+    this.pose = { speed: 1.5, turn: 0, pitch: 0, roll: 0, tone: o.tone ?? 0, gape: 0 };
     const U = this.uniforms = {
       uSea: { value: o.sea ?? -1e4 },
       uNight: { value: 0 },
-      uHaze: { value: new THREE3.Vector3(0.86, 0.87, 0.8) },
-      uInk: { value: new THREE3.Vector3(0.165, 0.102, 0.078) },
+      uHaze: { value: new THREE4.Vector3(0.86, 0.87, 0.8) },
+      uInk: { value: new THREE4.Vector3(0.165, 0.102, 0.078) },
       uInkPx: { value: o.ink ?? 1.5 },
       uUnitPx: { value: 1e-3 },
       /** towards the sun */
-      uKey: { value: new THREE3.Vector3(0.55, 0.72, 0.42).normalize() },
-      uKeyCol: { value: new THREE3.Vector3(1.1, 1.02, 0.88) },
-      uShadeCol: { value: new THREE3.Vector3(0.62, 0.6, 0.78) }
+      uKey: { value: new THREE4.Vector3(0.55, 0.72, 0.42).normalize() },
+      uKeyCol: { value: new THREE4.Vector3(1.1, 1.02, 0.88) },
+      uShadeCol: { value: new THREE4.Vector3(0.62, 0.6, 0.78) }
     };
     this.pod = new SharkPod(1, U);
     this.group.add(this.pod.group);
-    const size = new THREE3.Vector2();
+    const size = new THREE4.Vector2();
     this.pod.group.traverse((m) => {
       m.onBeforeRender = (r, _s, camera) => {
         const t = r.getRenderTarget(), h = t ? t.height : r.getDrawingBufferSize(size).y;
@@ -734,8 +780,18 @@ var SharkModel = class {
     q.pitch = p.pitch;
     q.roll = p.roll;
     q.tone = p.tone;
+    q.gape = p.gape;
+    q.x = q.y = q.z = q.yaw = 0;
     this.pod.sync();
   }
+  /** Instead of `update`: `t` seconds into its attack on somebody at (x, z), 3.5 seconds long. It sinks, comes up from below with its mouth open, leaps towards `yaw` and crashes back. `group` stays at the origin. Returns where it holds its prey, or null before it has caught it. */
+  attack(t, x, z, yaw = Math.PI / 2, sea = 0) {
+    const q = this.pod.poses[0];
+    attack(t, x, z, yaw, sea, { x: x - Math.sin(yaw) * 1.6, y: sea - 0.42, z: z - Math.cos(yaw) * 1.6, yaw }, q);
+    this.pod.sync();
+    return t < CATCH ? null : held(q, this.prey);
+  }
+  prey = { x: 0, y: 0, z: 0, q: new THREE4.Quaternion() };
   dispose() {
     this.pod.dispose();
     this.group.removeFromParent();
@@ -750,10 +806,10 @@ var TONES = ["Blue", "Slate", "Sand"];
 var AIR = 1.34;
 if (embed) document.body.classList.add("embed");
 try {
-  const box = $("stage"), renderer = new THREE4.WebGLRenderer({ antialias: true, alpha: true }), scene = new THREE4.Scene(), cam = new THREE4.PerspectiveCamera(30, 1, 0.1, 300);
+  const box = $("stage"), renderer = new THREE5.WebGLRenderer({ antialias: true, alpha: true }), scene = new THREE5.Scene(), cam = new THREE5.PerspectiveCamera(30, 1, 0.1, 300);
   box.append(renderer.domElement);
   renderer.setClearColor(0, 0);
-  const time = { value: 0 }, water = new THREE4.Mesh(new THREE4.CircleGeometry(140, 64).rotateX(-Math.PI / 2), new THREE4.ShaderMaterial({
+  const time = { value: 0 }, water = new THREE5.Mesh(new THREE5.CircleGeometry(140, 64).rotateX(-Math.PI / 2), new THREE5.ShaderMaterial({
     depthWrite: false,
     uniforms: { t: time },
     vertexShader: "varying vec3 p; void main(){ p=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }",
@@ -791,25 +847,25 @@ try {
     sea = !sea;
     show();
   };
-  box.onpointerdown = (e) => {
-    drag = [e.clientX, e.clientY];
-    box.setPointerCapture(e.pointerId);
+  box.onpointerdown = (e2) => {
+    drag = [e2.clientX, e2.clientY];
+    box.setPointerCapture(e2.pointerId);
   };
-  box.onpointermove = (e) => {
+  box.onpointermove = (e2) => {
     if (!drag) return;
-    az -= (e.clientX - drag[0]) * 8e-3;
-    el = Math.max(-0.9, Math.min(1.4, el + (e.clientY - drag[1]) * 6e-3));
-    drag = [e.clientX, e.clientY];
+    az -= (e2.clientX - drag[0]) * 8e-3;
+    el = Math.max(-0.9, Math.min(1.4, el + (e2.clientY - drag[1]) * 6e-3));
+    drag = [e2.clientX, e2.clientY];
   };
   box.onpointerup = box.onpointercancel = () => {
     drag = null;
   };
-  box.addEventListener("wheel", (e) => {
-    e.preventDefault();
-    far = Math.max(0.45, Math.min(1.8, far * Math.exp(e.deltaY * 1e-3)));
+  box.addEventListener("wheel", (e2) => {
+    e2.preventDefault();
+    far = Math.max(0.45, Math.min(1.8, far * Math.exp(e2.deltaY * 1e-3)));
   }, { passive: false });
   const frame = (now) => {
-    const dt = Math.min(0.05, (now - last) / 1e3), e = (k) => 1 - Math.exp(-k * dt);
+    const dt = Math.min(0.05, (now - last) / 1e3), e2 = (k) => 1 - Math.exp(-k * dt);
     last = now;
     t += dt;
     time.value = t;
@@ -820,15 +876,15 @@ try {
       to = y = (sea ? -0.55 : 0) + 6.4 * leap - 4.8 * leap * leap;
       pitch = -Math.atan2(6.4 - 9.6 * leap, 4.4) * 0.92;
       if (leap > AIR) leap = -1;
-    } else y += (to - y) * e(3);
+    } else y += (to - y) * e2(3);
     const sway = Math.sin(t * 0.6) * (calm ? 0.04 : 0.16);
-    p.speed += ((fast ? 5 : 1.5) - p.speed) * e(3);
-    p.turn += (sway - p.turn) * e(3);
-    p.roll += (-sway * 0.8 - p.roll) * e(3);
-    p.pitch += (pitch - p.pitch) * e(9);
+    p.speed += ((fast ? 5 : 1.5) - p.speed) * e2(3);
+    p.turn += (sway - p.turn) * e2(3);
+    p.roll += (-sway * 0.8 - p.roll) * e2(3);
+    p.pitch += (pitch - p.pitch) * e2(9);
     shark.group.position.y = y;
     shark.update(dt);
-    const w = box.clientWidth, h = box.clientHeight, dpr = Math.min(2, devicePixelRatio), s = renderer.getSize(new THREE4.Vector2());
+    const w = box.clientWidth, h = box.clientHeight, dpr = Math.min(2, devicePixelRatio), s = renderer.getSize(new THREE5.Vector2());
     if (s.x !== w || s.y !== h || renderer.getPixelRatio() !== dpr) {
       renderer.setPixelRatio(dpr);
       renderer.setSize(w, h, false);
@@ -836,7 +892,7 @@ try {
       cam.updateProjectionMatrix();
     }
     const d = far * Math.max(7.6, 8.6 / Math.max(0.35, w / h)), up = sea ? Math.max(0.1, el) : el;
-    look += (Math.max(0, y) * 0.75 - look) * e(8);
+    look += (Math.max(0, y) * 0.75 - look) * e2(8);
     cam.position.set(Math.sin(az) * Math.cos(up) * d, 0.1 + Math.sin(up) * d, Math.cos(az) * Math.cos(up) * d);
     cam.lookAt(0, 0.1 + look, 0);
     renderer.render(scene, cam);
@@ -852,9 +908,9 @@ try {
     far = f;
     show();
   } } });
-} catch (e) {
-  console.error(e);
-  $("msg").textContent = /WebGL/i.test(String(e)) ? "This browser has WebGL turned off, so the 3D shark cannot be drawn." : String(e);
+} catch (e2) {
+  console.error(e2);
+  $("msg").textContent = /WebGL/i.test(String(e2)) ? "This browser has WebGL turned off, so the 3D shark cannot be drawn." : String(e2);
 }
 </script>
 </body>

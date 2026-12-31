@@ -37,7 +37,7 @@ export class MeshBatch {
   readonly fill = new Buffers(); readonly hull = new Buffers(); readonly decals = new Buffers(); readonly glass = new Buffers();
   readonly edgeA: number[] = []; readonly edgeB: number[] = []; readonly edgeMeta: number[] = [];
   bone = 0;
-  /** Things that may dissolve when they get between the camera and him: number 1 is veils[0], as boxes [x0,y0,z0,x1,y1,z1] round their parts. */ readonly veils: number[][][] = []; private veil = 0;
+  /** Things that may dissolve when they get between the camera and him: number 1 is veils[0], as boxes [x0,y0,z0,x1,y1,z1] round their parts. */ readonly veils: number[][][] = []; /** and their triangles, nine numbers each */ readonly solids: Float32Array[] = []; private veil = 0;
   /** Parts of the house that can be drawn on their own, in the order they were built. */ readonly zones: Zone[] = [];
   private readonly m = new THREE.Matrix4(); private readonly stack: THREE.Matrix4[] = [];
   private readonly v = new THREE.Vector3(); private readonly n = new THREE.Vector3(); private readonly t = new THREE.Matrix4(); private readonly e = new THREE.Euler();
@@ -54,7 +54,7 @@ export class MeshBatch {
   /** Everything built inside `fn` can dissolve together, as one thing. */
   veiled(fn: () => void): void {
     this.veil = this.veils.length + 1; const { idx, marks, pos } = this.fill, from = marks.length, start = idx.length; fn(); this.veil = 0; const cuts = [...new Set([start, ...marks.slice(from), idx.length])], parts: number[][] = [];
-    for (let i = 0; i < cuts.length - 1; i++) { const q = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]; for (let j = cuts[i]; j < cuts[i + 1]; j++) for (let a = 0; a < 3; a++) { const v = pos[idx[j] * 3 + a]; if (v < q[a]) q[a] = v; if (v > q[a + 3]) q[a + 3] = v; } parts.push(q); } this.veils.push(parts);
+    for (let i = 0; i < cuts.length - 1; i++) { const q = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]; for (let j = cuts[i]; j < cuts[i + 1]; j++) for (let a = 0; a < 3; a++) { const v = pos[idx[j] * 3 + a]; if (v < q[a]) q[a] = v; if (v > q[a + 3]) q[a + 3] = v; } parts.push(q); } this.veils.push(parts); const tri = new Float32Array((idx.length - start) * 3); for (let j = start, k = 0; j < idx.length; j++) for (let a = 0; a < 3; a++) tri[k++] = pos[idx[j] * 3 + a]; this.solids.push(tri);
   }
   withBone(bone: number, fn: () => void): void { const b = this.bone; this.bone = bone; fn(); this.bone = b; }
   world(x: number, y: number, z: number): THREE.Vector3 { return new THREE.Vector3(x, y, z).applyMatrix4(this.m); }

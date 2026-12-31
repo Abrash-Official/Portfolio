@@ -7,7 +7,7 @@ import * as THREE from 'three';
  *  - pen lines are inflated with distance (uUnit) so they stay crisp from the dollhouse camera
  */
 export const AVATAR_VERT = /* glsl */ `
-  uniform float uTime,uWind,uThick,uUnit,uScale; uniform mat4 uHead,uChest; uniform vec3 uHairA,uHairB,uHairP,uCloth,uProxyC,uProxyR; uniform float uSpin,uFlare,uBlow,uWaistLow; uniform vec3 uPants;
+  uniform float uTime,uWind,uThick,uUnit,uScale,uSeat; uniform mat4 uHead,uChest; uniform vec3 uHairA,uHairB,uHairP,uCloth,uProxyC,uProxyR; uniform float uSpin,uFlare,uBlow,uWaistLow; uniform vec3 uPants;
   varying vec3 vWN,vWP,vPN,vON; varying vec2 vUv; varying vec3 vLock; varying vec3 vOP;
   #ifdef MULTI
     attribute float aMat; flat varying float vMat; uniform vec4 uParA[MULTI];
@@ -34,6 +34,10 @@ export const AVATAR_VERT = /* glsl */ `
   #endif
   #ifdef CREASE
     attribute float aCrease; varying float vCrease;
+  #endif
+  #ifdef PANTS
+    /* cloth that bunches up at a bent hip is tucked away inside the smooth seat */
+    vec3 tuck(vec3 p,float k){ vec3 c=vec3(0.,-9.86,-.30),r=vec3(2.0,1.05,1.12),q=(p-c)/r; float l=length(q); return mix(p,c+q*min(1.,.86/max(l,.001))*r,k); }
   #endif
   void main(){
     vec3 p=position,n=normal; vUv=uv; vOP=position; vON=normal; vLock=vec3(0.); vPN=vec3(0.);
@@ -67,6 +71,7 @@ export const AVATAR_VERT = /* glsl */ `
     #ifdef LACE
       vec3 drag=uLace[int(aLimb.w+.5)-2]; p+=drag.x*(aSide1+drag.x*aSide2)+drag.z*(aLong1+drag.z*aLong2); p.y+=drag.y*aFree.x;
     #endif
+    vec3 rest=p;
     #ifdef LIMB
       int limb=int(aLimb.w+.5)*4; float curl=aLimb.z-1.;
       #ifdef LACE
@@ -74,6 +79,13 @@ export const AVATAR_VERT = /* glsl */ `
       #endif
       if(curl>0.)hinge(p,n,limb+3,curl);
       hinge(p,n,limb+2,min(aLimb.z,1.)); hinge(p,n,limb+1,aLimb.y); hinge(p,n,limb,aLimb.x);
+    #endif
+    #ifdef PANTS
+      if(position.y>-13.2)p.y=max(p.y,-11.12-1.3*max(0.,-11.2-position.y)-7.*(1.-uSeat));   // sat on: pressed flat underneath
+      #ifdef CREASE
+        if(aCrease<-8.){ p=mix(vec3(0.,-9.8,-.2),position,uSeat); n=normal; } else
+      #endif
+      { float mid=max(1.-smoothstep(.45,1.0,abs(position.x)),smoothstep(-.1,-.7,position.z)), k=uSeat*smoothstep(-11.2-1.3*mid,-10.5-1.3*mid,position.y); p=tuck(p,k); rest=tuck(rest,k); p.y=mix(p.y,min(p.y,-9.75+1.5*smoothstep(.2,1.1,abs(p.x))),uSeat); }
     #endif
     #ifdef CLOTH
       float give=aFlex.x+aFlex.y+aFlex.z;
@@ -85,7 +97,7 @@ export const AVATAR_VERT = /* glsl */ `
       p.xz=turn(p.xz, dot(aFlex,uCloth));
     #endif
     #ifdef LEG
-      p=mix(p,(uChest*vec4(p,1.)).xyz,smoothstep(uWaistLow,-9.2,position.y));
+      p=mix(p,(uChest*vec4(mix(p,rest,uSeat),1.)).xyz,smoothstep(uWaistLow,-9.2,position.y));
     #endif
     #ifdef NECK
       float k=smoothstep(-.85,.20,p.y); vec4 q=uHead*vec4(p,1.);
@@ -149,7 +161,7 @@ export const SHADOW_GLSL = /* glsl */ `
   }`;
 
 export const AVATAR_FRAG = /* glsl */ `
-  uniform vec3 uBase,uLit,uShade,uSun,uKey,uInk,uC1,uC2,uC3,uKeyTint,uSunTint; uniform float uRim,uPx,uCast,uTime,uScale;
+  uniform vec3 uBase,uLit,uShade,uSun,uKey,uInk,uC1,uC2,uC3,uKeyTint,uSunTint; uniform float uRim,uPx,uCast,uTime,uScale,uSea,uDusk; uniform vec2 uWet;   // uWet: how high up he got wet, and how wet he still is
   #ifdef MULTI
     flat varying float vMat; uniform vec3 uBaseA[MULTI],uLitA[MULTI],uShadeA[MULTI]; uniform vec4 uParA[MULTI],uFxA[MULTI];
   #endif
@@ -235,7 +247,29 @@ export const AVATAR_FRAG = /* glsl */ `
         #endif
         c=mix(c*uKeyTint,litTo*uSunTint,l);
       #endif
+      #if defined(HAIR) || defined(FACE) || defined(EAR)
+        float tall=vOP.y+.4;
+      #elif defined(CLOTH) || defined(NECK)
+        float tall=vOP.y-8.5;
+      #else
+        float tall=vOP.y;
+      #endif
+      float wet=uWet.y*(1.-smoothstep(-.18,.18,tall-uWet.x+(vn(vec2(vOP.x*1.7+vOP.z,uTime*.15))-.5)*.9));
+      if(wet>.01){   // soaked cloth is darker and shines, and drops run down it
+        #if defined(FACE) || defined(NECK) || defined(EAR)
+          c*=mix(1.,.94,wet);
+        #else
+          c*=mix(vec3(1.),vec3(.56,.62,.70),wet);
+        #endif
+        float shine=dot(N,normalize(uKey+E)), run=vn(vec2((vOP.x+vOP.z)*4.6,vOP.y*.9+uTime*1.7));
+        c+=wet*uKeyTint*(.15*smoothstep(.90,.93,shine+(run-.5)*.10)+.085*step(.84,run));
+      }
     #endif
+    if(vWP.y<uSea+.05){   // what is under water takes on its colour, with a line of foam where he breaks the surface
+      float deep=uSea-vWP.y, far=distance(cameraPosition,vWP), v=max(.16,(cameraPosition.y-vWP.y)/far); vec3 w=mix(vec3(.27,.59,.70),vec3(.09,.13,.31),uDusk);
+      if(deep>0.)c=mix(c,w,clamp(.22+deep*.62/v,0.,.93));
+      c=mix(c,vec3(.98,.98,.94)*mix(1.,.6,uDusk),(1.-smoothstep(.006,.030,abs(deep+.012*sin(uTime*2.+vWP.x*9.))))*.8);
+    }
     c*=1.+(hash(floor(gl_FragCoord.xy/uPx)+.5)-.5)*.07;
     gl_FragColor=vec4(c,1.);
   }`;

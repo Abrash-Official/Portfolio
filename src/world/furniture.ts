@@ -10,7 +10,7 @@ import type { RoomId } from './layout';
 
 /** Something the visitor can use. `spot` is where he stands to use it; `box` is what a click or tap has to hit. */
 export interface Interactable { id: string; kind: string; room: RoomId; label: string; spot: [number, number]; r: number; anchor: [number, number, number]; box: [number, number, number, number, number, number]; ref?: string; /** only offered when he stands still and looks at it, and nothing else is in reach */ shy?: boolean; /** no marker over it */ quiet?: boolean; /** hangs under the ceiling, so it is only there when the roof is on */ lid?: boolean }
-export interface SeatDef { x: number; z: number; height: number; yaw: number; recline?: number; zoom?: string; /** stand here first, so he goes round the chair */ entry?: [number, number]; /** collider switched off while he gets in and out */ chair?: string }
+export interface SeatDef { x: number; z: number; height: number; yaw: number; recline?: number; zoom?: string; /** stand here first, so he goes round the chair */ entry?: [number, number]; /** collider switched off while he gets in and out */ chair?: string; /** a place to lie down */ lie?: { yaw: number; dx: number; dz: number; dy?: number }; /** he leans on his knees here */ hunch?: number }
 export interface Build { b: MeshBatch; col: CollisionSystem; uv: Record<string, UV>; add: (i: Interactable) => void; seats: Record<string, SeatDef> }
 
 const WOOD = '#8a5532', DARK = '#5a3620', PALE = '#d6a56b', CREAM = '#f3e3c3', METAL = '#8f97a3', STEEL = '#5b6270', BLACK = '#25222b', LEAF = '#6f9a45', LEAF2 = '#8fb552', POT = '#c8643c', GOLD = '#f2b93f', NAVY = '#2a2f5c', RUST = '#c65f3a', TEAL = '#3f8f8c';
@@ -37,8 +37,8 @@ function mug(o: Build, x: number, y: number, z: number, c: string): void { o.b.c
 function frame(o: Build, w: number, h: number, x: number, y: number, z: number, uv: UV, c = DARK, glow = 0): void { o.b.box(w + .12, h + .12, .05, x, y - h / 2 - .06, z + .025, grain(c)); o.b.decal(w, h, x, y, z + .056, uv, glow); }
 function lampPost(o: Build, id: string, x: number, z: number, h = 1.7): void { const { b } = o; b.veiled(() => { b.cyl(.09, .07, .10, x, 0, z, hull(BLACK), 8); b.bar([[x, .1, z], [x, h, z]], .028, hull(BLACK), 6); b.box(.20, .26, .20, x, h, z, { c: '#ffe2a0', glow: .9, lamp: bulb(id) }); b.box(.27, .05, .27, x, h + .26, z, { c: BLACK }); b.cyl(.10, 0, .10, x, h + .31, z, hull(BLACK), 6); }); o.col.add(x, z, .18, .18); }
 /** A place to sit. He walks to a spot in front of it first; what stands there lets him through while he gets on and off. */
-export function seat(o: Build, id: string, room: RoomId, label: string, x: number, z: number, height: number, yaw: number, r: number, box: Interactable['box'], recline = .06): void {
-  const fx = Math.sin(yaw), fz = Math.cos(yaw); o.seats[id] = { x, z, height, yaw, recline, entry: [x + fx * .58, z + fz * .58], chair: 'seat-' + id }; o.add({ id, kind: 'seat', room, label, spot: [x + fx * .62, z + fz * .62], r, anchor: [x, groundAt(x, z) + height + .72, z], box, ref: id });
+export function seat(o: Build, id: string, room: RoomId, label: string, x: number, z: number, height: number, yaw: number, r: number, box: Interactable['box'], recline = .06, /** where to step in, if not from the front */ entry?: [number, number]): void {
+  const fx = Math.sin(yaw), fz = Math.cos(yaw); o.seats[id] = { x, z, height, yaw, recline, entry: entry ?? [x + fx * .58, z + fz * .58], chair: 'seat-' + id }; o.add({ id, kind: 'seat', room, label, spot: entry ? [entry[0], entry[1]] : [x + fx * .62, z + fz * .62], r, anchor: [x, groundAt(x, z) + height + .72, z], box, ref: id });
 }
 /** Everything that switches a light: the lamps themselves and the plates on the walls. */
 export function switches(o: Build): void {

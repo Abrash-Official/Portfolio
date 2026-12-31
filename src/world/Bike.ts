@@ -6,6 +6,7 @@ import type { HouseBuilder } from './HouseBuilder';
 import type { Pathfinder } from './Pathfinder';
 import type { Interactable } from './furniture';
 import { RAKE, SADDLE, STAND, STEM, WHEELS } from './bikeFrame';
+import { mountPose } from './mount';
 import { buildSuperbike } from './superbike';
 import { BONE, DOORS, GATE, groundAt, roomAt, shoreAt, surfaceAt, WADE } from './layout';
 import type { Surface } from './layout';
@@ -109,11 +110,11 @@ export class Bike {
   /* ================= riding ================= */
   update(dt: number, reins: Reins): void {
     const e = (k: number) => 1 - Math.exp(-k * dt), was = this.v;
-    if (this.phase === 'mount') { this.k = Math.min(1, this.k + dt / .72); if (this.k >= 1) this.phase = 'ride'; }
-    else if (this.phase === 'dismount') { this.k = Math.max(0, this.k - dt / .62); if (this.k <= 0) { this.fillRider(); this.settle(); } }
+    if (this.phase === 'mount') { this.k = Math.min(1, this.k + dt / 1.75); if (this.k >= 1) this.phase = 'ride'; }
+    else if (this.phase === 'dismount') { this.k = Math.max(0, this.k - dt / 1.35); if (this.k <= 0) { this.fillRider(); this.settle(); } }
     else if (this.phase === 'ride') { this.go(dt, reins); if (this.leaving && Math.abs(this.v) < .12) { this.v = 0; this.phase = 'dismount'; const [x, z] = this.side(.66); Object.assign(this.from, { x, z, yaw: this.yaw }); } }
     if (this.phase === 'parked' && !this.stirring) return;
-    const up = this.phase === 'ride' || this.phase === 'mount' ? 1 : 0; this.clock += dt; if (this.phase !== 'ride') { this.turning = 0; this.digging = 0; } this.stand += ((up ? 0 : 1) - this.stand) * e(9);
+    const up = this.phase === 'ride' || (this.phase === 'mount' && this.k > .70) || (this.phase === 'dismount' && this.k > .62) ? 1 : 0; /* the side stand holds it while he swings his leg over */ this.clock += dt; if (this.phase !== 'ride') { this.turning = 0; this.digging = 0; } this.stand += ((up ? 0 : 1) - this.stand) * e(9);
     if (this.phase !== 'ride') this.lean += ((up ? 0 : .10) - this.lean) * e(7); this.dive += (clamp((was - this.v) / Math.max(dt, .001) * .006, -.06, .08) - this.dive) * e(8); this.spin = (this.spin + Math.sign(this.v) * Math.min(Math.abs(this.v), this.pace) * dt / FW.r) % (Math.PI * 2);
     this.gain += ((Math.abs(this.v) - Math.abs(was)) / Math.max(dt, .001) - this.gain) * e(10); this.bars = clamp((this.phase === 'ride' ? Math.atan(BASE * this.turning / Math.max(Math.abs(this.v), 1.2)) * smooth(2.4, 5, Math.abs(this.v)) + this.steer * (1 - smooth(2.4, 5, Math.abs(this.v))) : this.steer) - this.flick, -.44, .44); this.settleOn(dt); this.engine(dt); this.fillRider(); this.pose();
   }
@@ -179,7 +180,10 @@ export class Bike {
 
   /* ================= looks ================= */
   private fillRider(): void {
-    const r = this.rider, f = this.from, t = smooth(0, 1, this.k), sx = this.x + Math.sin(this.yaw) * SADDLE.z, sz = this.z + Math.cos(this.yaw) * SADDLE.z; r.x = f.x + (sx - f.x) * t; r.z = f.z + (sz - f.z) * t; const g0 = groundAt(f.x, f.z); r.y = g0 + (this.y + Math.sin(this.pitch) * SADDLE.z - g0) * t + .20 * Math.sin(Math.PI * this.k); r.pitch = -this.pitch * t; r.yaw = f.yaw + wrap(this.yaw - f.yaw) * smooth(0, .7, this.k); if (this.k >= 1) r.yaw = this.yaw; r.roll = -this.lean * t; r.steer = this.bars; r.k = t; r.speed = Math.abs(this.v);
+    const r = this.rider, f = this.from, k = this.k, s = Math.sin(this.yaw), c = Math.cos(this.yaw), dx = f.x - this.x, dz = f.z - this.z; r.steer = this.bars; r.speed = Math.abs(this.v); r.k = smooth(.45, 1, k);
+    if (k >= 1) { r.mount = undefined; r.x = this.x + s * SADDLE.z; r.z = this.z + c * SADDLE.z; r.y = this.y + Math.sin(this.pitch) * SADDLE.z; r.pitch = -this.pitch; r.yaw = this.yaw; r.roll = -this.lean; return; }
+    // his feet stay on the ground until he is in the saddle
+    const M = r.mount = mountPose(k, { x: dx * c - dz * s, z: dx * s + dz * c, yaw: wrap(f.yaw - this.yaw) }), on = M.hip; r.x = this.x + c * M.x + s * M.z; r.z = this.z - s * M.x + c * M.z; r.yaw = this.yaw + M.yaw; const g = groundAt(r.x, r.z); r.y = g + (this.y + Math.sin(this.pitch) * SADDLE.z - g) * on; r.pitch = -this.pitch * on; r.roll = -this.lean * smooth(.55, .75, k);
   }
   private pose(): void {
     const B = this.bones, i = BONE.BIKE, { m, n } = this, body = B[i]; body.makeRotationY(this.yaw).multiply(m.makeRotationX(-this.pitch)).setPosition(this.x, this.y, this.z); (this.beam.matrix as THREE.Matrix4).copy(body).setPosition(this.x, this.y + .026, this.z); this.beam.matrixWorldNeedsUpdate = true;

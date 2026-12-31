@@ -85,8 +85,12 @@ export function shoreAt(x: number, z: number, out?: { x: number; z: number }): n
 }
 /** He can wade this far in, in metres past the waterline. */
 export const WADE = 1.2;
+/** He can swim this far out. The sharks keep to the water beyond DANGER; whoever comes back nearer than SAFE is left alone. */
+export const SWIM = 30, DANGER = 13, SAFE = 9;
+/** The spot in the sea or on the beach in the same direction from the middle of the island as (x, z), `d` metres past the waterline. */
+export const seaSpot = (x: number, z: number, d: number): [number, number] => { const a = Math.atan2((x - COAST.cx) / COAST.rx, (z - COAST.cz) / COAST.rz); let k = 1 + d / 29; for (let i = 0; i < 3; i++) { const [u, v] = ringAt(COAST, a, k); k += (d + shoreAt(u, v)) / 29; } return ringAt(COAST, a, k); };
 /** How high the sand lies this far from the water: level, then a gentle slope, on into the sea. */
-const dune = (d: number): number => d < 0 ? WATER_Y + .163 * d : -.04 - .76 * Math.pow(Math.max(0, 1 - d / 7), 1.5);
+const dune = (d: number): number => d < 0 ? WATER_Y + .163 * d - .07 * Math.max(0, -d - 1.4) ** 2 : -.04 - .76 * Math.pow(Math.max(0, 1 - d / 7), 1.5);
 export const sandAt = (x: number, z: number): number => dune(shoreAt(x, z));
 /** Height of the ground out of doors and in: 0 in the house and on the grass, which ends in a small step down to the sand. */
 export function groundAt(x: number, z: number): number { const e = islandAt(x, z); if (e < .95) return 0; const g = e / wander(Math.atan2((x - ISLAND.cx) / ISLAND.rx, (z - ISLAND.cz) / ISLAND.rz)); if (g < 1) return 0; const s = sandAt(x, z), k = Math.min(1, (g - 1) / .022); return s * k * k * (3 - 2 * k); }

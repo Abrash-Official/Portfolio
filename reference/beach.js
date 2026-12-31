@@ -12,6 +12,7 @@
      scene.add(palm.group);                      a normal THREE.Group: move, turn, scale it
      palm.update(dt);                            once a frame: leaves sway, the fire burns
      palm.uniforms.uKey.value                    direction to the sun
+     fire.uniforms.uFire.value = 0;              puts the campfire out, 1 lights it
      palm.dispose();
    MANY PIECES IN FOUR DRAW CALLS:
      createBeach([{ name:'umbrella', x:2, z:0, yaw:.4 }, { name:'towel', x:3 }]);
@@ -71,6 +72,8 @@ var MeshBatch = class {
   bone = 0;
   /** Things that may dissolve when they get between the camera and him: number 1 is veils[0], as boxes [x0,y0,z0,x1,y1,z1] round their parts. */
   veils = [];
+  /** and their triangles, nine numbers each */
+  solids = [];
   veil = 0;
   /** Parts of the house that can be drawn on their own, in the order they were built. */
   zones = [];
@@ -109,6 +112,9 @@ var MeshBatch = class {
       parts.push(q);
     }
     this.veils.push(parts);
+    const tri = new Float32Array((idx.length - start) * 3);
+    for (let j = start, k = 0; j < idx.length; j++) for (let a = 0; a < 3; a++) tri[k++] = pos[idx[j] * 3 + a];
+    this.solids.push(tri);
   }
   withBone(bone, fn) {
     const b = this.bone;
@@ -712,19 +718,46 @@ function volleyNet(b) {
     b.box(5.25, 0.012, 0.05, 0, 0, 3.5 * s, { c: CREAM, ink: "none" });
   }
 }
+function tongue(b, x, z, y, r, h, c, id, lamp) {
+  const seg = 7, rows = 7, a0 = Math.atan2(x, z), out = Math.hypot(x, z) ? 1 : 0;
+  b.surface(seg, rows, (u, v) => {
+    const a = u * TAU, w = r * Math.pow(Math.sin(Math.PI * Math.pow(Math.min(1, 0.16 + v * 0.84), 0.62)), 0.9) * (1 - v * 0.15), bend = v * v, cx = x * (1 - 0.55 * bend) + Math.sin(a0 + 1.5) * 0.1 * h * out * Math.sin(v * 3.1), cz = z * (1 - 0.55 * bend) + Math.cos(a0 + 1.5) * 0.1 * h * out * Math.sin(v * 3.1);
+    return { p: [cx + Math.sin(a) * w, y + h * v, cz + Math.cos(a) * w], n: [Math.sin(a), 0.2, Math.cos(a)], c };
+  }, { fx: FX.FLAME, glow: 1, lamp, ach: id });
+}
 function campfire(b, lamp = 0) {
   for (let i = 0; i < 10; i++) {
     const a = i / 10 * TAU, s = 0.13 + 0.03 * Math.sin(i * 5);
     b.ball(s, s * 0.72, s * 0.9, Math.sin(a) * 0.56, 0.05, Math.cos(a) * 0.56, hull(i % 3 ? "#a59a8c" : "#8d8580", { top: "#c1b7a8" }), 0.1, 6);
   }
-  b.cyl(0.46, 0.44, 0.02, 0, 0, 0, { c: "#4a3d3a" }, 12);
-  for (let i = 0; i < 5; i++) {
-    const a = i / 5 * TAU + 0.3;
-    b.bar([[Math.sin(a) * 0.4, 0.05, Math.cos(a) * 0.4], [-Math.sin(a) * 0.06, 0.36, -Math.cos(a) * 0.06]], 0.052, hull(i % 2 ? "#7a4d2e" : "#5a3620", { fx: FX.GRAIN }), 6);
+  b.lathe([[0.5, -0.02], [0.44, 0.025], [0.2, 0.07], [0, 0.085]], 0, 0, 0, { c: "#6a5f5b", top: "#9b918a", ink: "none" }, 14);
+  for (let i = 0; i < 11; i++) {
+    const a = i * 2.4, r = 0.08 + 0.028 * i;
+    b.ball(0.04, 0.026, 0.034, Math.sin(a) * r, 0.075 - r * 0.1, Math.cos(a) * r, i % 3 ? { c: "#2f2624", ink: "none" } : { c: "#ff7a30", glow: 0.9, lamp, ink: "none" }, 0.1, 4);
   }
-  const flame = (r, h, y, c) => b.lathe([[r * 0.55, 0], [r, h * 0.22], [r * 0.82, h * 0.45], [r * 0.42, h * 0.74], [0, h]], 0, y, 0, { c, fx: FX.FLAME, glow: 1, lamp }, 10);
-  flame(0.27, 0.86, 0.1, "#ff8a2e");
-  flame(0.17, 0.56, 0.12, "#ffd65a");
+  for (let i = 0; i < 6; i++) {
+    const a = i / 6 * TAU + 0.3, s = Math.sin(a), c = Math.cos(a), foot = [s * 0.41, 0.05, c * 0.41], tip = [-s * 0.035, 0.4 + i % 2 * 0.05, -c * 0.035], cut = [0, 1, 2].map((k) => foot[k] + (tip[k] - foot[k]) * 0.58);
+    b.bar([foot, cut], 0.05, hull(i % 2 ? "#8a5a34" : "#74482a", { fx: FX.GRAIN }), 7);
+    b.bar([cut, tip], 0.046, hull("#2c2220", { fx: FX.GRAIN }), 7);
+    b.at(foot[0], foot[1], foot[2], a, () => b.lathe([[0.049, 0], [0, 3e-3]], 0, 0, 0, { c: "#dcb684", ink: "none" }, 7), Math.atan2(0.36, 0.41) * -1 + Math.PI / 2);
+  }
+  for (let i = 0; i < 6; i++) {
+    const a = i / 6 * TAU, r = 0.17 + 0.02 * (i % 2);
+    tongue(b, Math.sin(a) * r, Math.cos(a) * r, 0.07, 0.105, 0.4 + 0.17 * (i * 2 % 3), "#f0602a", 1 + i, lamp);
+  }
+  for (let i = 0; i < 4; i++) {
+    const a = i / 4 * TAU + 0.5;
+    tongue(b, Math.sin(a) * 0.1, Math.cos(a) * 0.1, 0.08, 0.115, 0.68 + 0.12 * (i % 2), "#ff9a34", 8 + i, lamp);
+  }
+  tongue(b, 0, 0, 0.08, 0.15, 1, "#ff8a2e", 13, lamp);
+  for (let i = 0; i < 3; i++) {
+    const a = i / 3 * TAU + 0.2;
+    tongue(b, Math.sin(a) * 0.2, Math.cos(a) * 0.2, 0.06, 0.07, 0.26, "#ffd65a", 14 + i, lamp);
+  }
+  for (let i = 0; i < 9; i++) {
+    const a = i * 2.4;
+    b.ball(0.011, 0.015, 0.011, Math.sin(a) * 0.15, 0.1, Math.cos(a) * 0.15, { c: "#ffc24a", glow: 1, lamp, fx: FX.FLAME, ach: 30 + i, ink: "none" }, 0, 3);
+  }
 }
 function logSeat(b, len = 1.5) {
   b.at(0, 0.18, 0, 0, () => {
@@ -829,16 +862,16 @@ function lifebuoy(b, r = 0.27) {
   }
 }
 function hammock(b, d, h = 1.35) {
-  const e = d / 2, w = 1.15, y = (t) => h - 0.62 * (1 - (2 * t - 1) ** 2) - 0.12, S = 9;
-  for (let i = 0; i < S; i++) b.surface(1, 2, (u, v) => {
-    const t = (i + u) / S, x = -w + 2 * w * t, k = v * 2 - 1, half = 0.2 + 0.22 * Math.sin(Math.PI * t);
-    return { p: [x, y(t) + 0.16 * k * k, k * half], n: [0, 0.95, -k * 0.3], c: i % 2 ? CREAM : "#e8785a" };
+  const e = d / 2, w = 1.15, y = (t) => h - 0.62 * (1 - (2 * t - 1) ** 2) - 0.12, S = 9, half = (t) => 0.2 + 0.28 * Math.sin(Math.PI * t), lift = (t) => 0.16 - 0.12 * Math.sin(Math.PI * t);
+  for (let i = 0; i < S; i++) b.surface(2, 4, (u, v) => {
+    const t = (i + u) / S, x = -w + 2 * w * t, k = v * 2 - 1;
+    return { p: [x, y(t) + lift(t) * k * k, k * half(t)], n: [0, 0.95, -k * 0.3], c: i % 2 ? CREAM : "#e8785a" };
   }, {});
   for (const s of [-1, 1]) {
-    const half = (t) => 0.2 + 0.22 * Math.sin(Math.PI * t);
-    b.polyline(Array.from({ length: 10 }, (_, i) => [-w + 2 * w * i / 9, y(i / 9) + 0.16, s * half(i / 9)]));
+    b.polyline(Array.from({ length: 19 }, (_, i) => [-w + 2 * w * i / 18, y(i / 18) + lift(i / 18), s * half(i / 18)]));
     for (const q of [-1, 0, 1]) b.bar([[s * w, y(0) + 0.16 * q * q, q * 0.2], [s * (e - 0.1), h + 0.12, 0]], 8e-3, { c: CREAM, ink: "thin" }, 4);
   }
+  b.at(0.79, y(0.843) + 0.1, 0, 0, () => b.rbox(0.25, 0.09, 0.36, 0, -0.045, 0, 0.04, hull(BLUE, { top: "#5a9ac8" })), 0, 0.62);
 }
 function driftwood(b) {
   b.bar([[-0.95, 0.07, 0.05], [-0.3, 0.13, -0.08], [0.4, 0.09, 0.06], [1, 0.2, 0]], 0.085, hull("#b7a48c", { fx: FX.GRAIN }), 7, 10);
@@ -882,7 +915,7 @@ function crab(b, c = "#e2603f") {
     for (const z of [-0.05, -0.01, 0.03]) b.bar([[0.08 * s, 0.06, z], [0.14 * s, 0.075, z * 1.6], [0.165 * s, 0, z * 2]], 9e-3, hull(c), 4, 3);
   }
 }
-function beachSign(b, uv) {
+function beachSign(b, uv, home) {
   b.bar([[0, -0.1, 0], [0, 1.55, 0]], 0.045, hull(WOOD, { fx: FX.GRAIN }), 7);
   b.at(0, 1.18, 0.06, 0, () => {
     b.extrude([[-0.55, -0.15], [0.5, -0.15], [0.68, 0], [0.5, 0.15], [-0.55, 0.15]], 0.05, 0, 0, 0, grain(PALE));
@@ -891,7 +924,13 @@ function beachSign(b, uv) {
       b.at(0, 0, 0, Math.PI, () => b.decal(0.98, 0.22, 0.03, 0, 0.028, uv));
     }
   });
-  b.at(0, 0.78, 0.06, 0, () => b.extrude([[0.4, -0.1], [-0.36, -0.1], [-0.5, 0], [-0.36, 0.1], [0.4, 0.1]], 0.045, 0, 0, 0, grain(TEAL)), 0, -0.05);
+  b.at(0, 0.78, 0.06, 0, () => {
+    b.extrude([[0.4, -0.12], [-0.36, -0.12], [-0.52, 0], [-0.36, 0.12], [0.4, 0.12]], 0.045, 0, 0, 0, grain("#3f9c9a"));
+    if (home) {
+      b.decal(0.7, 0.16, 0.02, 0, 0.026, home);
+      b.at(0, 0, 0, Math.PI, () => b.decal(0.7, 0.16, -0.02, 0, 0.026, home));
+    }
+  }, 0, -0.05);
 }
 function torch(b, lamp = 0) {
   b.bar([[0, -0.1, 0], [0, 1.42, 0]], 0.034, hull("#d0a860", { fx: FX.GRAIN }), 6);
@@ -918,6 +957,7 @@ var PIECES = {
     b.at(0, 0, -1.75, 0, () => logSeat(b));
     for (const s of [-1, 1]) b.at(1.85 * s, 0, 0.1, Math.PI / 2, () => logSeat(b));
   },
+  log: (b) => logSeat(b),
   lifeguard: (b) => lifeguard(b),
   volleyball: (b) => volleyNet(b),
   rowboat: (b) => rowboat(b),
@@ -933,7 +973,7 @@ var PIECES = {
   },
   coolbox: (b) => coolBox(b),
   torch: (b) => torch(b),
-  sign: (b, uv) => beachSign(b, uv.beach),
+  sign: (b, uv) => beachSign(b, uv.beach, uv.home),
   lifebuoy: (b) => b.at(0, 0.34, 0, 0, () => lifebuoy(b)),
   driftwood: (b) => driftwood(b),
   crab: (b) => crab(b),
@@ -948,26 +988,27 @@ var BEACH_PIECES = Object.keys(PIECES);
 var BEACH_SCENE = [{ name: "hammock", x: -5.2, z: -3.4, yaw: 0.25 }, { name: "juicebar", x: 3.4, z: -3.2, yaw: -0.35 }, { name: "umbrella", x: -1.6, z: 0.8, yaw: 0.4 }, { name: "deckchair", x: -2.5, z: 1.1 }, { name: "deckchair", x: -0.7, z: 1.1 }, { name: "towel", x: 0.7, z: 1.5, yaw: -0.2 }, { name: "campfire", x: -5.6, z: 1.6 }, { name: "surfboards", x: 7, z: -1.6, yaw: -0.4 }, { name: "rowboat", x: 5.6, z: 2.6, yaw: 1 }, { name: "sandcastle", x: 0.4, z: 3.8, yaw: 0.3 }, { name: "coolbox", x: -3.6, z: 0.4, yaw: 0.5 }, { name: "torch", x: 1.2, z: -1.2 }, { name: "crab", x: 2.6, z: 3.6, yaw: -0.6 }, { name: "starfish", x: -1.8, z: 4.4, yaw: 0.8 }, { name: "shells", x: -3, z: 4 }, { name: "driftwood", x: 3.2, z: 5, yaw: 0.2 }];
 var NOISE = `float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
   float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }`;
-var WIND = `uniform float uTime; vec3 wind(vec3 p,float fx){ if(abs(fx-1.)<.5){ float s=uTime*1.3+p.x*.7+p.z*.5; p+=vec3(sin(s),.35*sin(s*1.7+1.),cos(s*.8))*.022*clamp(p.y,0.,3.); }
-    if(abs(fx-17.)<.5){ float h=clamp(p.y,0.,1.), a=uTime*7.+p.y*9.; p.xz+=vec2(sin(a)+.6*sin(a*1.7+2.),cos(a*.9)+.5*sin(a*2.1))*.075*h; p.y+=h*(.10*sin(uTime*9.)+.06*sin(uTime*15.7+p.x*20.)); } return p; }`;
-var VERT = `attribute vec4 aCol,aMeta; ${WIND} varying vec3 vN,vW,vO; varying vec4 vCol; flat varying float vFx; varying vec2 vUv;
-  void main(){ vec4 w=modelMatrix*vec4(wind(position,aMeta.y),1.); vN=mat3(modelMatrix)*normal; vW=w.xyz; vO=position; vCol=aCol; vFx=aMeta.y; vUv=vec2(0.);
+var WIND = `uniform float uTime,uFire; vec3 wind(vec3 p,float fx,float id){ if(abs(fx-1.)<.5){ float s=uTime*1.3+p.x*.7+p.z*.5; p+=vec3(sin(s),.35*sin(s*1.7+1.),cos(s*.8))*.022*clamp(p.y,0.,3.); }
+    if(abs(fx-17.)<.5){ float y=p.y, h=clamp(y-.05,0.,1.2); if(id>29.5){ float q=fract(uTime*(.34+.05*fract(id*.37))+id*.377); p+=vec3(sin(uTime*2.1+id*3.)*.16*q,q*1.35,cos(uTime*1.7+id*5.)*.16*q); }   // sparks
+      else { float t=uTime*(5.2+fract(id*.618)*2.4)+id*2.3, s=h*h; p.xz+=vec2(sin(t-y*5.),cos(t*.83-y*4.))*.085*s; p.y+=h*(.13*sin(t*1.35)+.07*sin(t*2.7+1.)); } if(uFire<.5)p=vec3(0.); } return p; }`;
+var VERT = `attribute vec4 aCol,aMeta; ${WIND} varying vec3 vN,vW,vO; varying vec4 vCol; flat varying float vFx,vId; varying vec2 vUv;
+  void main(){ vec4 w=modelMatrix*vec4(wind(position,aMeta.y,aMeta.z),1.); vN=mat3(modelMatrix)*normal; vW=w.xyz; vO=position; vCol=aCol; vFx=aMeta.y; vId=aMeta.z; vUv=vec2(0.);
     #ifdef DECAL
       vUv=uv;
     #endif
     gl_Position=projectionMatrix*viewMatrix*w; }`;
-var FRAG = `varying vec3 vN,vW,vO; varying vec4 vCol; flat varying float vFx; varying vec2 vUv; uniform vec3 uKey,uKeyCol,uShadeCol; uniform float uTime; uniform sampler2D uAtlas; ${NOISE}
+var FRAG = `varying vec3 vN,vW,vO; varying vec4 vCol; flat varying float vFx,vId; varying vec2 vUv; uniform vec3 uKey,uKeyCol,uShadeCol; uniform float uTime; uniform sampler2D uAtlas; ${NOISE}
   void main(){ vec3 N=normalize(vN), c=vCol.rgb; float glow=vCol.a;
     #ifdef DECAL
       vec4 t=texture2D(uAtlas,vUv); if(t.a<.35) discard; c*=t.rgb;
     #endif
     if(abs(vFx-7.)<.5) c*=.95+.09*vn(vec2((vO.x+vO.z)*1.8,vO.y*1.8)*vec2(1.,7.));
     if(abs(vFx-1.)<.5){ float up=dot(N,normalize(vec3(-.3,.9,.35)))+(vn(vO.xz*7.+vO.y*5.)-.5)*.75; c=mix(c*vec3(.72,.80,.84),c,smoothstep(-.25,-.18,up)); c=mix(c,c*vec3(1.24,1.18,.86),smoothstep(.52,.58,up)); }
-    if(abs(vFx-17.)<.5) c*=.94+.14*step(.52,vn(vec2(vO.x*9.,vO.y*6.-uTime*4.)));
+    if(abs(vFx-17.)<.5){ float h=vW.y+.10*vn(vec2(vO.x*7.+vId*3.,vO.y*5.-uTime*3.6)); c=mix(mix(vec3(1.,.90,.52),vec3(1.,.72,.26),smoothstep(.15,.18,h)),c,smoothstep(.33,.37,h)); c=mix(c,vec3(.90,.27,.12),smoothstep(.72,.78,h)*step(vId,29.)*.8); }
     vec3 L=mix(uShadeCol,uKeyCol,smoothstep(.01,.05,dot(N,uKey)))*(.92+.10*N.y); c*=.955+.09*vn(vW.xz*.9+vW.y*1.3); c=mix(c*min(L,vec3(1.16)),c,glow);
     gl_FragColor=vec4(c*(1.+(hash(floor(gl_FragCoord.xy))-.5)*.045),1.); }`;
 var HULL = `attribute vec4 aMeta; ${WIND} uniform vec2 uRes; uniform float uInkPx;
-  void main(){ vec3 w=(modelMatrix*vec4(wind(position,aMeta.y),1.)).xyz, n=normalize(mat3(modelMatrix)*normal); float s=length(modelMatrix[0].xyz), px=2./(projectionMatrix[1][1]*uRes.y)*(projectionMatrix[3][3]>.5?1.:distance(cameraPosition,w)); w+=n*clamp(px*uInkPx,.002*s,.036*s); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`;
+  void main(){ vec3 w=(modelMatrix*vec4(wind(position,aMeta.y,aMeta.z),1.)).xyz, n=normalize(mat3(modelMatrix)*normal); float s=length(modelMatrix[0].xyz), px=2./(projectionMatrix[1][1]*uRes.y)*(projectionMatrix[3][3]>.5?1.:distance(cameraPosition,w)); w+=n*clamp(px*uInkPx,.002*s,.036*s); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`;
 var EDGE = `attribute vec3 aA,aB; attribute vec4 aMeta; uniform vec2 uRes; uniform float uInkPx;
   void main(){ vec3 a=(modelMatrix*vec4(aA,1.)).xyz, b=(modelMatrix*vec4(aB,1.)).xyz; a+=normalize(cameraPosition-a)*.012; b+=normalize(cameraPosition-b)*.012; vec4 va=viewMatrix*vec4(a,1.), vb=viewMatrix*vec4(b,1.); if(va.z>-.05||vb.z>-.05){ gl_Position=vec4(2.,2.,2.,1.); return; }
     vec4 ca=projectionMatrix*va, cb=projectionMatrix*vb, c=mix(ca,cb,position.x); vec2 d=(cb.xy/cb.w-ca.xy/ca.w)*uRes; float l=length(d); d=l>1e-4?d/l:vec2(1.,0.); c.xy+=(vec2(-d.y,d.x)*position.y+d*(position.x*2.-1.)*.5)*uInkPx*(aMeta.z>.5?.62:1.)*2./uRes*c.w; gl_Position=c; }`;
@@ -975,9 +1016,9 @@ var INK = "uniform vec3 uInk; void main(){ gl_FragColor=vec4(uInk,1.); }";
 function signs() {
   const e = document.createElement("canvas");
   e.width = 512;
-  e.height = 256;
+  e.height = 512;
   const c = e.getContext("2d"), font = '"Nunito Variable","Nunito","Segoe UI",system-ui,sans-serif', uv = {};
-  [["beach", "BEACH", "#dcb684", "#5a3620", 78], ["juice", "FRESH COCONUTS", "#3f9c9a", "#fff3d6", 50]].forEach(([id, s, back, ink, size], i) => {
+  [["beach", "BEACH", "#dcb684", "#5a3620", 78], ["juice", "FRESH COCONUTS", "#3f9c9a", "#fff3d6", 50], ["home", "HOME", "#3f9c9a", "#fff3d6", 78]].forEach(([id, s, back, ink, size], i) => {
     const y = 4 + i * 110;
     c.fillStyle = back;
     c.fillRect(4, y, 500, 100);
@@ -986,7 +1027,7 @@ function signs() {
     c.textAlign = "center";
     c.textBaseline = "middle";
     c.fillText(s, 254, y + 53, 470);
-    uv[id] = [6 / 512, 1 - (y + 98) / 256, 502 / 512, 1 - (y + 2) / 256];
+    uv[id] = [6 / 512, 1 - (y + 98) / 512, 502 / 512, 1 - (y + 2) / 512];
   });
   const map = new THREE2.CanvasTexture(e);
   map.anisotropy = 8;
@@ -1001,6 +1042,8 @@ var BeachModel = class {
     for (const q of typeof what === "string" ? [{ name: what }] : what) b.at(q.x ?? 0, 0, q.z ?? 0, q.yaw ?? 0, () => PIECES[q.name](b, art.uv));
     const U = this.uniforms = {
       uTime: { value: 0 },
+      /** 1 the campfire burns, 0 it is out */
+      uFire: { value: 1 },
       uRes: { value: new THREE2.Vector2(1, 1) },
       uInkPx: { value: o.ink ?? 1.5 },
       uInk: { value: new THREE2.Vector3(0.165, 0.102, 0.078) },

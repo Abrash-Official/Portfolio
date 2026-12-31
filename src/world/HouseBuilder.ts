@@ -29,10 +29,17 @@ const TRIM = '#7a4a2b', CUT = '#5a3a26';
 /** Well clear of the house: what stands here dissolves instead of stopping the camera. */
 const inGarden = (x: number, z: number): boolean => [-.3, .3].every(a => [-.3, .3].every(b => roomAt(x + a, z + b) === 'outside'));
 const inBox = (q: number[], p: THREE.Vector3, r: number): boolean => p.x > q[0] - r && p.x < q[3] + r && p.y > q[1] - r && p.y < q[4] + r && p.z > q[2] - r && p.z < q[5] + r;
-/** Does the line from the camera to a point `up` above his feet pass through this box, grown by r? */
-function across(q: number[], c: THREE.Vector3, him: THREE.Vector3, up: number, r: number): boolean {
-  let t0 = 0, t1 = 1; const o = [c.x, c.y, c.z], e = [him.x, him.y + up, him.z]; for (let a = 0; a < 3; a++) { const d = e[a] - o[a] || 1e-9, m = (q[a] - r - o[a]) / d, n = (q[a + 3] + r - o[a]) / d; t0 = Math.max(t0, Math.min(m, n)); t1 = Math.min(t1, Math.max(m, n)); if (t0 > t1) return false; } return true;
+/** Does the line from c, d long, pass through this box? */
+function across(q: number[], c: number[], d: number[]): boolean { let t0 = 0, t1 = 1; for (let a = 0; a < 3; a++) { const e = d[a] || 1e-9, m = (q[a] - c[a]) / e, n = (q[a + 3] - c[a]) / e; t0 = Math.max(t0, Math.min(m, n)); t1 = Math.min(t1, Math.max(m, n)); if (t0 > t1) return false; } return true; }
+/** Does it hit one of these triangles? */
+function strikes(T: Float32Array, c: number[], d: number[]): boolean {
+  for (let i = 0; i < T.length; i += 9) {
+    const ax = T[i], ay = T[i + 1], az = T[i + 2], ux = T[i + 3] - ax, uy = T[i + 4] - ay, uz = T[i + 5] - az, vx = T[i + 6] - ax, vy = T[i + 7] - ay, vz = T[i + 8] - az, px = d[1] * vz - d[2] * vy, py = d[2] * vx - d[0] * vz, pz = d[0] * vy - d[1] * vx, det = ux * px + uy * py + uz * pz; if (det > -1e-9 && det < 1e-9) continue;
+    const sx = c[0] - ax, sy = c[1] - ay, sz = c[2] - az, u = (sx * px + sy * py + sz * pz) / det; if (u < 0 || u > 1) continue; const qx = sy * uz - sz * uy, qy = sz * ux - sx * uz, qz = sx * uy - sy * ux, v = (d[0] * qx + d[1] * qy + d[2] * qz) / det; if (v < 0 || u + v > 1) continue; const t = (vx * qx + vy * qy + vz * qz) / det; if (t > 0 && t < 1) return true;
+  } return false;
 }
+/** Twelve points on him: how high, and how far to the side. */
+const SPOTS = [.35, .80, 1.20, 1.58].flatMap(up => [-.17, 0, .17].map(side => [up, side]));
 
 /** The dollhouse: five rooms, their furniture and doors, merged into a handful of draw calls and animated through rigid bones. */
 export class HouseBuilder {
@@ -67,13 +74,15 @@ export class HouseBuilder {
   }
 
   /* ================= things in the way ================= */
-  private readonly veil = { boxes: [] as number[][][], k: new Float32Array(1).fill(1), on: false, meshes: [] as { x: THREE.Mesh; plain: THREE.Material; soft: THREE.Material }[], last: new THREE.Vector3() };
-  /** Trees, bushes and posts never stop the third-person camera. Whatever it dives into, or whatever comes between it and him, dissolves and comes back afterwards. */
+  private readonly veil = { boxes: [] as number[][][], solids: [] as Float32Array[], hides: [] as boolean[], turn: 0, k: new Float32Array(1).fill(1), on: false, meshes: [] as { x: THREE.Mesh; plain: THREE.Material; soft: THREE.Material }[], last: new THREE.Vector3() }; private readonly ahead = new THREE.Vector3();
+  /** Trees, bushes and posts never stop the third-person camera. What it dives into dissolves, and so does what really covers a good part of him; what stands beside or behind him stays as it is. */
   unveil(camera: THREE.Vector3, him: THREE.Vector3, dt: number): void {
-    const V = this.veil, v = Math.min(18, camera.distanceTo(V.last) / Math.max(dt, .004)), near = .40 + v * .14, out = 1 - Math.exp(-14 * dt), back = 1 - Math.exp(-4.5 * dt); V.last.copy(camera); let on = false;
+    const V = this.veil, out = 1 - Math.exp(-14 * dt), back = 1 - Math.exp(-4.5 * dt), ahead = this.ahead.copy(camera).sub(V.last); if (dt > .001) ahead.multiplyScalar(.13 / dt).clampLength(0, 2.4); else ahead.set(0, 0, 0); ahead.add(camera); V.last.copy(camera); let on = false; const fresh = V.turn++ % 3 === 0 || !dt;   // `ahead` is where the camera will be in a moment
+    const c = [camera.x, camera.y, camera.z], lx = him.x - camera.x, lz = him.z - camera.z, l = Math.hypot(lx, lz) || 1;
     V.boxes.forEach((parts, i) => {
       const was = V.k[i + 1], grow = was < .9 ? .16 : 0; let to = 1;
-      for (const q of parts) { if (inBox(q, camera, .10)) { to = -1; break; } if (inBox(q, camera, near + grow)) to = 0; else if (to && (across(q, camera, him, 1.45, .10 + grow) || across(q, camera, him, .55, .06 + grow))) to = Math.min(to, .16); }
+      if (fresh) { let n = 0; for (const [up, side] of SPOTS) { const d = [lx - lz / l * side, him.y + up - camera.y, lz + lx / l * side]; if (parts.some(q => across(q, c, d)) && strikes(V.solids[i], c, d)) n++; } V.hides[i] = n >= (V.hides[i] ? 2 : 4); } if (V.hides[i]) to = .16;
+      for (const q of parts) { if (inBox(q, camera, .10)) { to = -1; break; } if (inBox(q, camera, .32 + grow) || inBox(q, ahead, .24 + grow)) to = 0; }
       let k = to < 0 || !dt ? Math.max(0, to) : was + (to - was) * (to < was ? out : back); if (Math.abs(k - to) < .01) k = Math.max(0, to); V.k[i + 1] = k; if (k < 1) on = true;
     });
     if (on !== V.on) { V.on = on; for (const m of V.meshes) m.x.material = on ? m.soft : m.plain; }
@@ -83,7 +92,7 @@ export class HouseBuilder {
   build(): void {
     const U = this.uniforms, key = U.uKey.value as THREE.Vector3, M = this.mats;
     const b = new MeshBatch(lampSampler), o: Build = { b, col: this.collisions, uv: this.atlas.uv, seats: this.seats, add: i => this.interactables.push(i) };
-    b.begin('outside'); buildIsland(b); b.begin('shell'); this.shell(o); b.begin('living'); living(o); b.begin('projects'); projectsRoom(o); b.begin('achievements'); gallery(o, skills.length); b.begin('gaming'); arcade(o); b.begin('garage'); garage(o); b.begin('outside'); garden(o, seeded(5)); switches(o); this.veil.boxes = b.veils; U.uVeil = { value: this.veil.k = new Float32Array((b.veils.length + 4) & ~3).fill(1) }; this.raw = { batch: b, index: b.fill.idx };
+    b.begin('outside'); buildIsland(b); b.begin('shell'); this.shell(o); b.begin('living'); living(o); b.begin('projects'); projectsRoom(o); b.begin('achievements'); gallery(o, skills.length); b.begin('gaming'); arcade(o); b.begin('garage'); garage(o); b.begin('outside'); garden(o, seeded(5)); switches(o); this.veil.boxes = b.veils; this.veil.solids = b.solids; U.uVeil = { value: this.veil.k = new Float32Array((b.veils.length + 4) & ~3).fill(1) }; this.raw = { batch: b, index: b.fill.idx };
 
     b.sortFrontToBack([Math.sin(CAMERA_AZIMUTH) * Math.cos(CAMERA_PITCH), Math.sin(CAMERA_PITCH), Math.cos(CAMERA_AZIMUTH) * Math.cos(CAMERA_PITCH)]);
     const geo = <T extends THREE.BufferGeometry>(g: T): T => { this.own.push(g); return g; };

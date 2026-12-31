@@ -32,30 +32,33 @@ export function buildShark(): MeshBatch {
 
 /** Bends the body from side to side as it swims, then puts it where it belongs. One shark per instance. */
 const RIG = /* glsl */ `
-  attribute vec4 iAt,iTurn,iSwim;   // place and size; yaw, pitch, roll, bend; stroke, colour
-  void swim(inout vec3 p,inout vec3 n){ float s=clamp((1.25-p.z)/3.,0.,1.1), a=iSwim.x-s*3.6, amp=.025+.21*s*s; p.x+=amp*sin(a)+iTurn.w*s*s;
+  attribute vec4 aMeta,iAt,iTurn,iSwim;   // place and size; yaw, pitch, roll, bend; stroke, colour, how wide the mouth is open
+  varying float vJaw,vGape;
+  /** The lower jaw swings down on its hinge; what it leaves open is painted as the inside of the mouth. */
+  void swim(inout vec3 p,inout vec3 n){ vGape=iSwim.z; vJaw=aMeta.y>.5&&p.z>.81&&p.y<.005+.0595*(p.z-1.1)?1.:0.; if(vJaw>.5){ float g=iSwim.z*.80,c=cos(g),q=sin(g); vec2 h=vec2(p.y+.02,p.z-.80); p.yz=vec2(-.02+h.x*c-h.y*q,.80+h.x*q+h.y*c); n.yz=vec2(n.y*c-n.z*q,n.y*q+n.z*c); }
+    float s=clamp((1.25-p.z)/3.,0.,1.1), a=iSwim.x-s*3.6, amp=.025+.21*s*s; p.x+=amp*sin(a)+iTurn.w*s*s;
     float d=-(.42*s*sin(a)-amp*3.6*cos(a)+2.*iTurn.w*s)/3.; n.z-=n.x*d; n=normalize(n);
     vec3 c=cos(iTurn.xyz), q=sin(iTurn.xyz); mat3 R=mat3(c.x,0.,-q.x,0.,1.,0.,q.x,0.,c.x)*mat3(1.,0.,0.,0.,c.y,q.y,0.,-q.y,c.y)*mat3(c.z,q.z,0.,-q.z,c.z,0.,0.,0.,1.); p=R*p*iAt.w+iAt.xyz; n=R*n; }`;
-const VERT = /* glsl */ `attribute vec4 aCol,aMeta; ${RIG} varying vec3 vN,vW,vO,vC; varying float vSkin,vTone;
+const VERT = /* glsl */ `attribute vec4 aCol; ${RIG} varying vec3 vN,vW,vO,vC; varying float vSkin,vTone;
   void main(){ vec3 p=position,n=normal; swim(p,n); vec4 w=modelMatrix*vec4(p,1.); vW=w.xyz; vN=mat3(modelMatrix)*n; vO=position; vC=aCol.rgb; vSkin=aMeta.y; vTone=iSwim.y; gl_Position=projectionMatrix*viewMatrix*w; }`;
-const HULL = /* glsl */ `${RIG} uniform float uUnitPx,uInkPx; varying vec3 vW;
+const HULL = /* glsl */ `${RIG.replace('aMeta.y>.5&&', '').replace('vec4 aMeta,', 'vec4 ')} uniform float uUnitPx,uInkPx; varying vec3 vW;
   void main(){ vec3 p=position,n=normal; swim(p,n); vec4 w=modelMatrix*vec4(p,1.); n=normalize(mat3(modelMatrix)*n); float d=projectionMatrix[3][3]>.5?1.:distance(cameraPosition,w.xyz); w.xyz+=n*clamp(uUnitPx*d*uInkPx,.003,.045); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`;
 /** What is under the surface takes on the colour of the water in front of it. */
 const SEA = /* glsl */ `uniform float uSea,uNight; uniform vec3 uHaze;
   vec3 sea(vec3 c){ float deep=uSea-vW.y, far=distance(cameraPosition,vW); vec3 v=(cameraPosition-vW)/far, w=mix(vec3(.27,.59,.70),vec3(.09,.13,.31),uNight);
     if(deep>0.) c=mix(c,w,clamp(.30+deep*.42/max(.16,v.y),0.,.96)); return mix(c,uHaze,smoothstep(20.,120.,far)*.75); }`;
-const FRAG = /* glsl */ `varying vec3 vN,vW,vO,vC; varying float vSkin,vTone; uniform vec3 uKey,uKeyCol,uShadeCol; ${SEA}
+const FRAG = /* glsl */ `varying vec3 vN,vW,vO,vC; varying float vSkin,vTone,vJaw,vGape; uniform vec3 uKey,uKeyCol,uShadeCol; ${SEA}
   float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
   float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
   void main(){ vec3 N=normalize(vN), c=vC; if(vSkin>.5||c.b>c.r+.12) c*=vTone<.5?vec3(1.):vTone<1.5?vec3(.86,.90,.98):vec3(1.16,1.02,.90);
-    if(vSkin>.5){ c*=.94+.10*vn(vO.zy*vec2(3.,9.)); float line=-.045+.030*sin(vO.z*4.6+.6)+.055*smoothstep(.8,1.4,vO.z); c=mix(vec3(.95,.94,.89),c,smoothstep(line-.008,line+.008,vO.y)); }
+    if(vSkin>.5){ c*=.94+.10*vn(vO.zy*vec2(3.,9.)); float line=-.045+.030*sin(vO.z*4.6+.6)+.055*smoothstep(.8,1.4,vO.z); c=mix(vec3(.95,.94,.89),c,smoothstep(line-.008,line+.008,vO.y)); if(vGape>.02&&vJaw>.06&&vJaw<.97){ float tooth=.80+.15*abs(fract(vO.z*15.+vO.x*9.)*2.-1.); c=vJaw>tooth?vec3(.99,.98,.92):mix(vec3(.62,.20,.22),vec3(.30,.07,.11),smoothstep(.9,.4,vJaw)); } }
     vec3 L=mix(uShadeCol,uKeyCol,smoothstep(.01,.05,dot(N,uKey)))*(.92+.10*N.y); c*=min(L,vec3(1.16));
     float gloss=smoothstep(.93,.95,dot(N,normalize(uKey+normalize(cameraPosition-vW)))); c+=gloss*.22*step(.5,vSkin)*uKeyCol;
     c=mix(c,vec3(.98,.98,.94)*mix(1.,.6,uNight),(1.-smoothstep(.0,.035,abs(vW.y-uSea-.012)))*.85*step(-50.,uSea)); gl_FragColor=vec4(sea(c)*(1.+(hash(floor(gl_FragCoord.xy))-.5)*.04),1.); }`;
 const INK = /* glsl */ `varying vec3 vW; uniform vec3 uInk; ${SEA} void main(){ gl_FragColor=vec4(sea(uInk),1.); }`;
 
 /** Where one shark is and what it is doing. Angles in radians; `stroke` runs on as it swims; `tone` 0 blue, 1 slate, 2 sand. */
-export interface SharkPose { x: number; y: number; z: number; size: number; yaw: number; pitch: number; roll: number; bend: number; stroke: number; tone: number }
+export interface SharkPose { x: number; y: number; z: number; size: number; yaw: number; pitch: number; roll: number; bend: number; stroke: number; tone: number; /** how wide the mouth is open, 0 to 1 */ gape?: number }
 /** The light it is painted in, shared with whatever it swims in front of. `uSea` is the height of the water; far below everything when there is none. */
 export type SharkLight = Record<'uKey' | 'uKeyCol' | 'uShadeCol' | 'uHaze' | 'uNight' | 'uInk' | 'uUnitPx' | 'uInkPx' | 'uSea', THREE.IUniform>;
 
@@ -69,6 +72,6 @@ export class SharkPod {
       const m = new THREE.ShaderMaterial({ uniforms: light, vertexShader, fragmentShader, side, transparent: true, depthWrite: true }), x = new THREE.Mesh(q, m); x.frustumCulled = false; x.renderOrder = order; this.own.push(q, m); this.group.add(x);
     } this.sync();
   }
-  sync(): void { this.poses.forEach((p, i) => { this.at.setXYZW(i, p.x, p.y, p.z, p.size); this.turn.setXYZW(i, p.yaw, p.pitch, p.roll, p.bend); this.swim.setXYZW(i, p.stroke, p.tone, 0, 0); }); this.at.needsUpdate = this.turn.needsUpdate = this.swim.needsUpdate = true; }
+  sync(): void { this.poses.forEach((p, i) => { this.at.setXYZW(i, p.x, p.y, p.z, p.size); this.turn.setXYZW(i, p.yaw, p.pitch, p.roll, p.bend); this.swim.setXYZW(i, p.stroke, p.tone, p.gape ?? 0, 0); }); this.at.needsUpdate = this.turn.needsUpdate = this.swim.needsUpdate = true; }
   dispose(): void { this.own.forEach(o => o.dispose()); this.group.removeFromParent(); }
 }

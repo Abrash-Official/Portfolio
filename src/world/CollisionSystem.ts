@@ -18,7 +18,7 @@ export class CollisionSystem {
   setEnabled(id: string, on: boolean): void { const l = this.byId.get(id); if (l) for (const c of l) c.enabled = on; }
 
   /** Pushes a circle out of everything it touches; it slides along walls and round corners. */
-  resolve(p: { x: number; y?: number; z: number }, r = this.radius, ignore?: Set<string>): void {
+  resolve(p: { x: number; y?: number; z: number }, r = this.radius, ignore?: Set<string>, /** how far into the sea, in metres */ sea = WADE): void {
     const y = p.y ?? -9;
     for (let pass = 0; pass < 3; pass++) {
       let hit = false;
@@ -31,7 +31,7 @@ export class CollisionSystem {
       }
       if (!hit) break;
     }
-    for (let i = 0; i < 2; i++) { const o = this.out, far = -WADE - shoreAt(p.x, p.z, o); if (far <= 0) break; p.x -= o.x * far; p.z -= o.z * far; }   // knee-deep in the sea is far enough
+    for (let i = 0; i < 2; i++) { const o = this.out, far = -sea - shoreAt(p.x, p.z, o); if (far <= 0) break; p.x -= o.x * far; p.z -= o.z * far; }   // knee-deep in the sea is far enough, except for a swimmer
   }
 
   /** The height of the highest thing he can stand on here, no higher than his feet. */

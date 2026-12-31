@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Block } from '../world/roof';
-import { groundAt } from '../world/layout';
+import { groundAt, WATER_Y } from '../world/layout';
 
 /** Distance along a ray to the first solid block, each grown by r. Blocks the ray starts inside are ignored. */
 export function sight(blocks: Block[], o: THREE.Vector3, d: THREE.Vector3, max: number, r = 0, wallsOnly = false): number {
@@ -18,6 +18,7 @@ const EYE = 1.52, EYE_SEATED = 1.20, SHOULDER = .52, SKIN = .15;
 
 /** The third-person camera: looks over his shoulder, is turned by the visitor, drifts back behind him as he walks, and never leaves the room through a wall. */
 export class FollowCamera {
+  /** 0 to 1: hangs well back, for something big to look at */ wide = 0; private open = 0;
   /** Direction from him to the camera, the same convention as the dollhouse camera. */
   yaw = 0; pitch = .15; blocks: Block[] = [];
   /** On the motorbike (0 to 1), and how fast it is going (0 to 1): the camera hangs further back and swings in behind. */ ride = 0; rush = 0;
@@ -29,7 +30,7 @@ export class FollowCamera {
 
   /** Mouse, finger or stick: radians. */
   look(dx: number, dy: number): void { this.yaw = wrap(this.yaw - dx); this.pitch = Math.max(-.62, Math.min(1.12, this.pitch + dy)); this.rest = 0; this.turnTo = null; }
-  zoomBy(f: number): void { this.far = Math.max(1.5, Math.min(4.6, this.far * f)); }
+  zoomBy(f: number): void { this.far = Math.max(1.5, Math.min(6, this.far * f)); }
   /** Swing round until the camera is behind someone facing `facing`. */
   behind(facing: number, now = false, off = 0): void { const y = wrap(facing + Math.PI + off); if (now) { this.yaw = y; this.pitch = .15; this.turnTo = null; } else this.turnTo = y; this.rest = 9; }
   snap(p: THREE.Vector3): void { this.seen = false; this.back = this.ride; this.at.copy(p); }
@@ -41,11 +42,11 @@ export class FollowCamera {
     if (this.turnTo !== null) { const q = wrap(this.turnTo - this.yaw); this.yaw = wrap(this.yaw + q * e(4.2)); this.pitch += (.15 - this.pitch) * e(3); if (Math.abs(q) < .01) this.turnTo = null; }
     else if (this.ride > .5) { if (speed > .35 && this.rest > .75) { this.yaw = wrap(this.yaw + wrap(facing + Math.PI - this.yaw) * e(1.2 + 3 * Math.min(1, speed / 3))); if (this.rest > 1.6) this.pitch += (.21 - this.pitch) * e(1.4); } }
     else if (!locked && speed > .4 && this.rest > .9) { const q = wrap(facing + Math.PI - this.yaw); this.yaw = wrap(this.yaw + q * e(1.7 * Math.abs(Math.sin(q)) * Math.min(1, speed))); if (this.rest > 2.5) this.pitch += (.15 - this.pitch) * e(.8); }   // no swing when he walks straight at the camera
-    this.fast += ((running && speed > 2 ? 1 : 0) - this.fast) * e(3.5); const lag = this.calm ? 40 : 16 + 8 * this.rush * this.ride; this.at.x += (p.x - this.at.x) * e(lag); this.at.z += (p.z - this.at.z) * e(lag); this.at.y += (p.y - this.at.y) * e(this.calm ? 40 : 9); this.back += (this.ride - this.back) * e(4); this.eyeY += ((EYE + (EYE_SEATED - EYE) * seated) - this.eyeY) * e(8);
+    this.fast += ((running && speed > 2 ? 1 : 0) - this.fast) * e(3.5); const lag = this.calm ? 40 : 16 + 8 * this.rush * this.ride; this.at.x += (p.x - this.at.x) * e(lag); this.at.z += (p.z - this.at.z) * e(lag); this.at.y += (p.y - this.at.y) * e(this.calm ? 40 : 9); this.back += (this.ride - this.back) * e(4); this.open += (this.wide - this.open) * e(3); this.eyeY += ((EYE + (EYE_SEATED - EYE) * seated) - this.eyeY) * e(8);
     const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw), sp = Math.sin(this.pitch), cp = Math.cos(this.pitch); this.dir.set(sy * cp, sp, cy * cp); this.right.set(cy, 0, -sy); this.pivot.set(this.at.x, this.eyeY + this.at.y * .8 + this.back * .06, this.at.z);
     const wantSide = (this.portrait ? .16 : SHOULDER) * (seated > .5 ? .45 : 1) * (1 - .75 * this.back), room = Math.max(0, sight(this.blocks, this.pivot, this.right, wantSide + .1, SKIN) - .02); this.side += (Math.min(wantSide, room) - this.side) * (room < this.side ? 1 : e(5)); this.pivot.addScaledVector(this.right, this.side);
-    let free = sight(this.blocks, this.pivot, this.dir, this.far + (this.portrait ? .95 : 0) + this.back * 1.0, SKIN); if (sp < 0) free = Math.min(free, (this.pivot.y - this.at.y - .24) / -sp); this.dist += (free - this.dist) * (free < this.dist ? e(26) : e(4.5)); if (this.dist > free) this.dist = Math.max(free, this.dist - 9 * dt);   // in quickly, out gently
-    const d = Math.min(this.dist, free + .10); this.tooClose = d < .62; camera.position.copy(this.pivot).addScaledVector(this.dir, d); camera.lookAt(this.right.copy(camera.position).sub(this.dir)); camera.position.y = Math.max(camera.position.y, groundAt(camera.position.x, camera.position.z) + .22); const fov = this.fov(camera.aspect); if (Math.abs(camera.fov - fov) > .02) { camera.fov = fov; camera.updateProjectionMatrix(); } camera.updateMatrixWorld();
+    let free = sight(this.blocks, this.pivot, this.dir, this.far + (this.portrait ? .95 : 0) + this.back * 1.0 + this.open * 2.0, SKIN); if (sp < 0) free = Math.min(free, (this.pivot.y - this.at.y - .24) / -sp); this.dist += (free - this.dist) * (free < this.dist ? e(26) : e(4.5)); if (this.dist > free) this.dist = Math.max(free, this.dist - 9 * dt);   // in quickly, out gently
+    const d = Math.min(this.dist, free + .10); this.tooClose = d < .62; camera.position.copy(this.pivot).addScaledVector(this.dir, d); camera.lookAt(this.right.copy(camera.position).sub(this.dir)); camera.position.y = Math.max(camera.position.y, Math.max(groundAt(camera.position.x, camera.position.z), WATER_Y + .12) + .22); const fov = this.fov(camera.aspect); if (Math.abs(camera.fov - fov) > .02) { camera.fov = fov; camera.updateProjectionMatrix(); } camera.updateMatrixWorld();
   }
   get azimuth(): number { return this.yaw; }
 }

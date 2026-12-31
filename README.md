@@ -52,17 +52,23 @@ He can hop onto the coffee table, the gallery bench, the stools and the tyres, a
 
 Every lamp can be switched on its own: walk up and press E, or click it. The switch on the wall of each room turns all of its lights off or on. Ceiling lamps hang from the ceiling, so they can only be clicked in TPP. Screens and arcade machines stay on.
 
-He can sit on the sofa, both stools at the round table, the desk and gaming chairs, the beanbag, the floor cushions, the gallery bench and the garage stool, and on the beach in the deck chairs, on the logs and at the bar. The record player in the living room plays a small tune made in code.
+He can sit on the sofa, both stools at the round table, the desk and gaming chairs, the beanbag, the floor cushions, the gallery bench and the garage stool, and on the beach in the deck chairs, on the logs, at the bar and lying in the hammock. The record player in the living room plays a small tune made in code.
 
 ### The beach
 
-Sand runs all the way round the garden and slopes into the sea, where he can wade up to his knees. There are deck chairs under sunshades, a volleyball net, a juice bar, a campfire with logs to sit on, a hammock, a rowing boat, surfboards, a lifeguard's chair and a sandcastle. E at the juice bar pours a coconut, E at the fire lights it or puts it out, and the beach ball flies when he or the motorbike runs into it.
+Sand runs all the way round the garden and slopes into the sea. There are deck chairs under sunshades, a volleyball net, a juice bar, a campfire with logs to sit on, a hammock, a rowing boat, surfboards, a lifeguard's chair and a sandcastle. E at the juice bar gives him a coconut to drink, E at the fire lights it or puts it out, and the beach ball flies when he or the motorbike runs into it.
 
 He leaves footprints, walks a little slower on sand and slower still in the water. Every floor has its own footsteps: wood, rug, tiles, stone, grass, dry sand, wet sand and water.
 
+### Swimming and wildlife
+
+Walk into the sea, or click on it, and he swims once it is too deep to stand: front crawl, faster while running, and treading water when he stops. His clothes and hair come out wet and dripping, and dry in about a minute.
+
+Clownfish, blue tangs, butterflyfish, parrotfish and sardines live in the shallows with sea turtles, rays, jellyfish and two dolphins. Crabs, hermit crabs and a turtle walk on the sand. Gulls and sandpipers move off when he comes near, pelicans float and glide along the coast, and a sea eagle circles overhead.
+
 ### The sharks
 
-Five of them swim round the island. They dive, leap now and then, and one comes to look when you stand at the water's edge.
+Five of them swim round the island, well away from the beach. They dive, leap now and then, and one comes nearer when you stand at the water's edge. Swim out about 10 metres and they notice: turn back and they give up, stay or go on and they attack. Then the visit starts again in the living room.
 
 ### The motorbike
 
@@ -116,7 +122,8 @@ src/world/HouseBuilder.ts   walls, doors, lights, shadows, draw calls, which roo
 src/world/roof.ts           ceilings, full outer walls, windows and roof, built the first time TPP opens
 src/world/furniture.ts      what is in each room
 src/world/layout.ts         floor plan, coastline, height of the ground and what it is made of
-src/world/Bike.ts           the motorbike: riding, getting on and off
+src/world/Bike.ts           the motorbike: riding
+src/world/mount.ts          getting on and off it, step by step
 src/world/superbike.ts      its shape and colours
 src/world/bikeFrame.ts      where the rider sits, holds on and puts their feet
 src/world/Cat.ts            the cat: where it goes, following, eating, riding along
@@ -127,15 +134,18 @@ src/world/BeachBall.ts      the ball: bouncing, rolling, floating
 src/world/Tracks.ts         footprints, tyre tracks, flying sand and spray
 src/world/lights.ts         every lamp and wall switch, and which are on
 src/world/windows.ts        where the windows are cut through the walls
-src/world/Sharks.ts         the sharks: where they swim, dive and leap
-src/world/sharkBody.ts      their shape, colours and tail stroke
+src/world/Sharks.ts         the sharks: where they swim, dive, leap and attack
+src/world/sharkBody.ts      their shape, colours, tail stroke and jaws
+src/world/attack.ts         the leap out of the water, second by second
+src/world/ShoreLife.ts      fish, turtles, crabs and birds: where they are and what they do
+src/world/creatures.ts      their shapes, colours and movements
 src/world/                  collisions, path finding, interactions, sky, textures
 src/systems/FollowCamera.ts the third-person camera
 src/systems/                dollhouse camera, input, sound, storage, achievements
 src/games/                  Data Snake and Neural Breaker (loaded on demand)
 src/ui/                     HUD, windows, 2D view, icons
 src/systems/SuperbikeEngine.ts  the engine sound
-src/reference/              the pages round the standalone bike, shark and beach
+src/reference/              the pages round the standalone models
 reference/character.html    the original character study
 reference/bike.html         the motorbike on its own: open it in a browser
 reference/bike.js           the motorbike as a module for other three.js projects (how to use it is at the top)
@@ -143,6 +153,10 @@ reference/shark.html        a shark on its own
 reference/shark.js          the shark as a module, one or many at once
 reference/beach.html        the beach things on their own, one at a time or all together
 reference/beach.js          the same as a module: createBeach('palm')
+reference/animals.html      every fish, turtle, crab and bird on its own
+reference/animals.js        the same as a module: createAnimal('turtle')
+reference/moves.html        the character sitting by the fire, swimming, wet, drinking, lying down, getting on the bike, attacked by a shark
+reference/moves.js          the character with all of that as a module
 ```
 
-`npm run reference` rebuilds the bike, shark and beach files after a change to any of them.
+`npm run reference` rebuilds all of these except character.html after a change to any of them.

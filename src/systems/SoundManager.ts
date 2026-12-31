@@ -57,6 +57,17 @@ export class SoundManager {
       this.surf = { vol, src }; }
     this.surf.vol.gain.setTargetAtTime(v, c.currentTime, .5);
   }
+  /** An arm pulling through the water. */
+  stroke(hard: number): void { if (!this.ready) return; const k = .9 + Math.random() * .25; this.hiss('lowpass', 1300 * k, 320, .6, 0, .42, .11 + .15 * hard, .07); this.hiss('bandpass', 2300 * k, 3400, .8, .10, .24, .035 + .04 * hard, .06); for (let i = 0; i < 3; i++) this.tone('sine', 420 + Math.random() * 420, 760 + Math.random() * 380, .16 + Math.random() * .22, .05, .016, .01); }
+  /** Something big rushes up and bites. */
+  bite(): void { if (!this.ready) return; this.tone('sine', 74, 38, 0, .55, .5, .04); this.hiss('lowpass', 900, 120, .8, 0, .5, .5, .01); for (let i = 0; i < 4; i++) { this.hiss('lowpass', 1700, 260, .6, .16 + i * .22, .30, .30, .01); this.hiss('highpass', 2600, 5000, .5, .18 + i * .22, .22, .08, .02); } this.tone('sine', 220, 52, .9, .9, .22, .05); for (let i = 0; i < 12; i++) this.tone('sine', 180 + Math.random() * 240, 360 + Math.random() * 300, 1.1 + i * .09 + Math.random() * .05, .07, .05, .01); }
+  /** Two low notes that come back: something is circling. */
+  dread(near: number): void { if (!this.ready) return; this.tone('triangle', 82.4, 82, 0, .34, .10 + .12 * near, .03); this.tone('triangle', 87.3, 87, .36, .30, .10 + .12 * near, .03); }
+  /** Birds: gull, sandpiper or eagle, `v` loud. */
+  bird(kind: 'gull' | 'piper' | 'eagle', v = 1): void {
+    if (!this.ready || v < .03) return; if (kind === 'gull') { const n = 2 + Math.floor(Math.random() * 3); for (let i = 0; i < n; i++) { const f = 1050 + Math.random() * 160 - i * 40, at = i * .27; this.tone('sawtooth', f, f * 1.5, at, .07, .018 * v, .02); this.tone('sawtooth', f * 1.5, f * .82, at + .07, .17, .024 * v, .01); this.tone('sine', f * 1.5, f * .84, at + .06, .18, .045 * v, .02); } return; }
+    if (kind === 'piper') { for (let i = 0; i < 3; i++) this.tone('sine', 3000, 2500, i * .11, .07, .035 * v, .01); return; } for (let i = 0; i < 6; i++) this.tone('sine', 2700 - i * 130, 2050 - i * 110, i * .13, .11, .05 * v * (1 - i * .1), .012);
+  }
   /** Slurping through a straw, and a contented gulp. */
   drink(): void { if (!this.ready) return; for (let i = 0; i < 2; i++) { this.hiss('bandpass', 900, 2300, 3, i * .62, .42, .11, .08); for (let j = 0; j < 6; j++) this.tone('sine', 300 + Math.random() * 260, 520 + Math.random() * 300, i * .62 + .06 + j * .055, .045, .030, .01); } this.tone('sine', 260, 110, 1.24, .12, .16, .02); }
   /** Air and thin rubber. */
