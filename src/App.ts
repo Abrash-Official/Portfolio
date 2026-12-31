@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GhibliAvatar } from './avatar/GhibliAvatar';
+import { GhibliAvatar, SEAT_REACH } from './avatar/GhibliAvatar';
 import { HouseBuilder } from './world/HouseBuilder';
 import { Bike } from './world/Bike';
 import { Cat } from './world/Cat';
@@ -139,7 +139,8 @@ export class App {
     if (l > 0 && !this.swap) { rig.skipIntro(); this.endRing(); if (this.third || !input.pointing) { const k = input.pointing ? 1 : 1 / Math.max(Math.abs(input.x), Math.abs(input.y)); r.gas = input.y * k; r.turn = -input.x * k; if (input.pointing && l > .3 && input.y > -.35) r.gas = Math.max(input.y, .30); } else { const s = Math.sin(rig.azimuth), c = Math.cos(rig.azimuth); this.aim[0] = input.x * c - input.y * s; this.aim[1] = -input.x * s - input.y * c; r.to = this.aim; } }
     const steady = bike.steady; bike.update(dt, r); if (bike.steady && !steady) this.S.hud.setRiding(true); rig.wide = !bike.ridden ? 0 : this.room === 'outside' ? .8 + .9 * bike.rush : .25; rig.lead(bike.ridden ? bike.v * Math.sin(bike.yaw) : 0, bike.ridden ? bike.v * Math.cos(bike.yaw) : 0); if (!bike.ridden) { a.place(bike.rider.x, bike.rider.z, bike.rider.yaw); S.sound.motorOff(); S.hud.setRiding(false); this.endRing(); return; } a.setRide(bike.rider); if (bike.phase === 'dismount') S.sound.motorOff(); else S.sound.motor(bike.rpm, bike.load, bike.rush, this.third ? 1 : .72);
   }
-  private mount(): void { const a = this.avatar; a.cancelPath(); this.endRing(); this.bike.mount(a.position, a.facing); this.path.rebuild(); this.cat.moved(); if (this.third) this.rig.follow.behind(this.bike.yaw); }
+  /** Goes round to its side first, so that he never climbs on through it. */
+  private mount(near = false): void { const a = this.avatar, [x, z] = this.bike.item.spot; if (!near && Math.hypot(a.position.x - x, a.position.z - z) > .4 && this.walk(x, z, () => this.mount(true), true)) return; a.cancelPath(); this.endRing(); this.bike.mount(a.position, a.facing); this.path.rebuild(); this.cat.moved(); if (this.third) this.rig.follow.behind(this.bike.yaw); }
   jump(): void { const a = this.avatar; if (this.paused.size || this.swap || this.bike.ridden) return; if (this.rig.introPlaying) { this.rig.skipIntro(); return; } if (a.busySitting) this.stand(); else a.jump(); }
 
   /* ================= the cat ================= */
@@ -179,7 +180,7 @@ export class App {
     if (i.kind === 'gate') { x += (Math.sign(p.x - GATE.x) || -1) * 1.0; z = Math.max(GATE.z0 + .5, Math.min(GATE.z1 - .5, p.z)); }
     if (i.kind === 'cat') { if (Math.hypot(p.x - this.cat.x, p.z - this.cat.z) < 1.25) this.petCat(); else { this.cat.wait(); this.walk(x, z, () => this.petCat()); } return; }
     const reach = i.kind === 'door' ? 1.25 : i.kind === 'gate' ? 1.6 : i.kind === 'seat' ? 0 : .45; if (Math.hypot(p.x - x, p.z - z) < reach && !a.busySitting) { this.use(i); return; }
-    if (!this.walk(x, z, () => this.use(i))) this.use(i);
+    if (!this.walk(x, z, () => this.use(i)) && i.kind !== 'seat' && i.kind !== 'bike') this.use(i);
   }
   /** Opens doors for a click-to-walk path (and always, when auto-open is on), and closes them behind him. */
   private doorKeeper(): void {
@@ -223,7 +224,9 @@ export class App {
 
   private sit(id: string): void {
     const s = this.house.seats[id], a = this.avatar, go = () => { this.seatId = id; this.leaving = ''; this.endRing(); if (s.chair) this.house.collisions.setEnabled(s.chair, false); a.sit(s, () => { this.S.sound.sit(); if (id === 'sofa') this.S.feats.unlock('couch'); }); if (s.zoom) this.rig.focus(s.zoom); if (this.third) this.rig.follow.behind(s.yaw, false, .18); };
-    if (s.entry && Math.hypot(a.position.x - s.entry[0], a.position.z - s.entry[1]) > .3) { if (!this.walk(s.entry[0], s.entry[1], go, true)) go(); } else go();
+    const [x, z] = s.entry ?? [s.x + Math.sin(s.yaw) * SEAT_REACH, s.z + Math.cos(s.yaw) * SEAT_REACH];   // round the furniture to the front of the seat first: sitting down itself is not stopped by anything
+    const d = Math.hypot(a.position.x - x, a.position.z - z);
+    if (d < .3) go(); else if (!this.walk(x, z, go, true)) if (d < .6) go(); /* no route needed: he is standing right in front of it */ else this.S.hud.toast('There is no way to get to that seat', icon.close);
   }
   stand(): void { if (this.bike.ridden) { this.bike.dismount(); return; } if (!this.avatar.busySitting) return; this.avatar.standUp(); this.rig.focus(null); }
   private useSeat(): void { if (this.seatId === 'sofa') this.watchTv(); else if (this.seatId === 'desk') { this.S.feats.unlock('code'); this.S.hud.openProjects(); } else if (this.seatId === 'gamer') void this.S.hud.openArcade('breaker'); else this.stand(); }
