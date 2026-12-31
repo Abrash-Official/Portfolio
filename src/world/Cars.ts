@@ -1,0 +1,115 @@
+import * as THREE from 'three';
+import { MeshBatch } from './MeshBatch';
+import type { Collider } from './CollisionSystem';
+import type { HouseBuilder } from './HouseBuilder';
+import type { Speedway } from './Speedway';
+import type { Interactable } from './furniture';
+import { CarBody } from './carKit';
+import { CARS } from './carModels';
+import type { CarModel } from './carModels';
+import { BAYS } from './circuit';
+import { BONE, groundAt, surfaceAt } from './layout';
+import type { Surface } from './layout';
+import { CARGLASS_FRAG, CARGLASS_VERT, CARSHADE_FRAG, CARSHADE_VERT, GHOST_FRAG, GHOST_VERT } from './shaders';
+import { bounce, drive, GROUND } from '../race/drive';
+import type { Body, Ground } from '../race/drive';
+import type { VehicleState } from '../race/vehicle';
+import type { Ride } from '../avatar/GhibliAvatar';
+import type { Bike, Reins } from './Bike';
+
+/** Each car is four rigid parts: body, two front wheels, and the back axle. */
+const PARTS = 4, SLOTS = BONE.COUNT, clamp = (x: number, a: number, b: number): number => Math.max(a, Math.min(b, x)), wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
+/** What moves on a car besides the state that is shared: its springs and wheels. */
+interface Car extends Body { model: CarModel; i: number; y: number; pitch: number; roll: number; dive: number; spin: number; base: number; half: number; /** the steering wheel, from his hips */ grip: { y: number; z: number }; boxes: Collider[]; item: Interactable; home: { x: number; z: number; yaw: number } }
+
+/** All the cars of the showroom, in four draw calls, and the one that is being driven. */
+export class Cars {
+  readonly all: Car[]; /** the car he is in */ mine: Car | null = null; readonly rider: Ride = { x: 0, y: 0, z: 0, yaw: 0, roll: 0, steer: 0, k: 1, speed: 0, pitch: 0 }; private leaving = false; private out = false; onParked: (() => void) | null = null; onBump: ((hard: number) => void) | null = null; onShift: ((hard: number) => void) | null = null; /** it has come to a stop and he wants to get out */ onOut: (() => void) | null = null;
+  /** engine speed and pull, 0 to 1; gear; how much the tyres are slipping */ rpm = 0; load = 0; gear = 0; private shift = 0; slip = 0; on: Surface = 'stone';
+  readonly group = new THREE.Group(); private readonly near: THREE.Object3D[] = []; private readonly own: { dispose(): void }[] = []; private readonly bones = Array.from({ length: SLOTS }, () => new THREE.Matrix4()); private readonly shadeAt: THREE.InstancedBufferAttribute; private readonly shadeK: THREE.InstancedBufferAttribute; private readonly wheel: THREE.Object3D[] = []; private readonly wheelBones = Array.from({ length: SLOTS }, () => new THREE.Matrix4()); private readonly fill: THREE.BufferGeometry; private readonly parts: [number, number][] = [];
+  private readonly ghost: THREE.Mesh; private readonly ghostBones = Array.from({ length: SLOTS }, () => new THREE.Matrix4()); private readonly ghostU = { uBones: { value: this.ghostBones }, uCol: { value: new THREE.Vector3(.55, .92, 1) }, uA: { value: 0 } }; private readonly m = new THREE.Matrix4(); private readonly n = new THREE.Matrix4(); private readonly e = new THREE.Euler(); private readonly p = { x: 0, z: 0 }; /** 1: his car has moved, 2: any of them may have */ private moved = 2; private readonly grip: Ground = { grip: 1, drag: 0 };
+
+  constructor(private readonly house: HouseBuilder, track: Speedway, private readonly bike: Bike) {
+    const U = track.uniforms, M = house.mats, keep = <T extends { dispose(): void }>(o: T): T => { this.own.push(o); return o; }, b = new MeshBatch(() => [1, 0, 0, 0]); this.all = CARS.map((model, i) => {
+      const s = model.shape, k = new CarBody(b, s, model.paint), from = b.fill.idx.length; b.withBone(i * PARTS, () => { k.shell(); if (!model.open) k.cabin(); model.draw(k); }); (['fl', 'fr', 'rear'] as const).forEach((a, j) => b.withBone(i * PARTS + j + 1, () => model.wheels(k, a))); this.parts.push([from, b.fill.idx.length - from]);
+      const bay = BAYS[i], home = { x: bay.x, z: bay.z, yaw: Math.PI / 2 }, half = Math.max(...s.w.map(w => w[1])), boxes = Array.from({ length: 4 }, () => house.collisions.add(0, 0, 1, 1, 'car-' + model.id)), item: Interactable = { id: 'car-' + model.id, kind: 'car', room: 'outside', label: `Drive the ${model.name}`, spot: [0, 0], r: 1.35, anchor: [0, 1.5, 0], box: [0, 0, 0, 0, 0, 0], ref: String(i) }; house.interactables.push(item);
+      return { model, i, ...home, v: 0, u: 0, w: 0, steer: 0, y: 0, pitch: 0, roll: 0, dive: 0, spin: 0, grip: model.hands ?? { y: .43 - model.back * .06, z: .51 - model.back * .25 }, base: s.front.z - s.rear.z, half, boxes, item, home };
+    });
+    const own = { ...U, uBones: { value: this.bones } }, skin = (s: THREE.ShaderMaterial, uniforms: Record<string, THREE.IUniform>) => keep(new THREE.ShaderMaterial({ uniforms, vertexShader: s.vertexShader, fragmentShader: s.fragmentShader, defines: { ...s.defines }, side: s.side })), glass = keep(new THREE.ShaderMaterial({ uniforms: own, vertexShader: CARGLASS_VERT, fragmentShader: CARGLASS_FRAG, transparent: true, depthWrite: false }));
+    const add = (g: THREE.BufferGeometry, m: THREE.Material, order: number, close: boolean) => { const x = new THREE.Mesh(g, m); x.frustumCulled = false; x.matrixAutoUpdate = false; x.renderOrder = order; this.group.add(x); if (close) this.near.push(x); return x; }; this.fill = keep(MeshBatch.geometry(b.fill));
+    add(this.fill, skin(M.fill, own), .36, false); add(keep(MeshBatch.geometry(b.hull)), skin(M.hull, own), .36, true); add(keep(b.edgeGeometry()), skin(M.edge, own), .36, true); add(keep(MeshBatch.geometry(b.glass)), glass, 3.2, true);
+    // shadows on the ground, and one patch of headlight
+    const g = keep(new THREE.InstancedBufferGeometry()), list = () => new THREE.InstancedBufferAttribute(new Float32Array((CARS.length + 1) * 4), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, 0, -1, 1, 0, -1, -1, 0, 1, 1, 0, 1]), 3)); g.setIndex([0, 2, 1, 1, 2, 3]); g.setAttribute('iAt', this.shadeAt = list()); g.setAttribute('iK', this.shadeK = list()); g.instanceCount = CARS.length + 1; add(g, keep(new THREE.ShaderMaterial({ uniforms: { uNight: U.uNight }, vertexShader: CARSHADE_VERT, fragmentShader: CARSHADE_FRAG, transparent: true, depthWrite: false })), 1.9, true);
+    // the steering wheel, which goes with whichever car he is in
+    { const w = new MeshBatch(() => [1, 0, 0, 0]), R = .165; w.bar(Array.from({ length: 17 }, (_, i) => { const a = i / 16 * Math.PI * 2; return [Math.sin(a) * R, Math.cos(a) * R * .94, 0]; }), .016, { c: '#2f2c36', ink: 'hull' }, 7, 26); for (const a of [-1.5, 1.5, Math.PI]) w.bar([[0, 0, .02], [Math.sin(a) * R, Math.cos(a) * R * .94, 0]], .013, { c: '#8d929c', ink: 'hull' }, 5); w.at(0, 0, 0, 0, () => w.lathe([[.05, .0], [.045, .03], [0, .035]], 0, 0, 0, { c: '#2f2c36', ink: 'hull' }, 12), -Math.PI / 2); w.box(.022, .03, .012, 0, R * .94 - .014, -.012, { c: '#ff5a45', ink: 'none' }); const u = { ...U, uBones: { value: this.wheelBones } }; this.wheel.push(add(keep(MeshBatch.geometry(w.fill)), skin(M.fill, u), .3, false), add(keep(MeshBatch.geometry(w.hull)), skin(M.hull, u), .3, false)); }
+    this.ghost = add(this.fill.clone(), keep(new THREE.ShaderMaterial({ uniforms: this.ghostU, vertexShader: GHOST_VERT, fragmentShader: GHOST_FRAG, transparent: true, depthWrite: false })), 3.4, false); this.own.push(this.ghost.geometry); this.ghostBike = add(bike.shape, this.ghost.material as THREE.Material, 3.4, false); this.ghost.visible = this.ghostBike.visible = false;
+    house.group.add(this.group); for (const c of this.all) { this.settle(c); this.park(c); } this.pose(this.all);
+  }
+
+  /* ================= in and out ================= */
+  get driven(): boolean { return this.mine !== null; }
+  get rush(): number { return this.mine ? Math.min(1, Math.abs(this.mine.v) / 44) : 0; }
+  get travelling(): boolean { return false; }
+  enter(i: number): void { const c = this.all[i]; this.mine = c; this.leaving = this.out = false; this.gear = 0; this.rpm = 0; this.moved = 2; this.house.collisions.setEnabled('car-' + c.model.id, false); c.v = c.u = c.w = 0; this.fillRider(); }
+  /** Brakes to a stop first; then he steps out by himself. */
+  exit(): void { if (this.mine) this.leaving = true; }
+  get stopping(): boolean { return this.leaving; }
+  /** He is out, wherever the car happens to be. */
+  drop(): [number, number, number] | null { const c = this.mine; if (!c) return null; this.mine = null; this.leaving = false; c.v = c.u = c.w = 0; c.steer *= .4; this.park(c); this.moved = 2; this.onParked?.(); return [c.item.spot[0], c.item.spot[1], c.yaw]; }
+  /** Every car back to its place in the showroom. */
+  tidy(): void { for (const c of this.all) if (c !== this.mine) { Object.assign(c, c.home, { v: 0, u: 0, w: 0, steer: 0 }); this.settle(c); this.park(c); } this.moved = 2; this.onParked?.(); }
+  /** Puts it down somewhere else, standing still. */
+  put(x: number, z: number, yaw: number): void { const c = this.mine; if (c) { Object.assign(c, { x, z, yaw, v: 0, u: 0, w: 0, steer: 0 }); this.settle(c); } }
+  /** Free ground beside a car: the driver's door if possible. */
+  private side(c: Car): [number, number] { const s = Math.sin(c.yaw), q = Math.cos(c.yaw), col = this.house.collisions, d = c.half + .48, l = Math.sign(c.model.seat.x) || 1; for (const [a, f] of [[l, .1], [-l, .1], [l, .9], [-l, .9], [l, -.9], [-l, -.9], [0, 1], [0, -1]]) { const x = c.x + q * a * d + s * (a ? f : f * 2.95), z = c.z - s * a * d + q * (a ? f : f * 2.95); if (col.free(x, z, .27)) return [x, z]; } return [c.x + q * d, c.z - s * d]; }
+  private park(c: Car): void {
+    const s = Math.sin(c.yaw), q = Math.cos(c.yaw), l = (c.model.shape.z1 - c.model.shape.z0) / 2, mid = (c.model.shape.z1 + c.model.shape.z0) / 2, id = 'car-' + c.model.id, r = Math.abs(s * q) > .2 ? c.half * .86 : c.half; c.boxes.forEach((b, i) => { const o = mid + (i - 1.5) / 1.5 * (l - r), x = c.x + s * o, z = c.z + q * o; b.x0 = x - r; b.x1 = x + r; b.z0 = z - r; b.z1 = z + r; });
+    this.house.collisions.setEnabled(id, true); const [x, z] = this.side(c), i = c.item, hx = Math.abs(s) * l + Math.abs(q) * c.half, hz = Math.abs(q) * l + Math.abs(s) * c.half, g = groundAt(c.x, c.z); i.spot[0] = x; i.spot[1] = z; const k = .45; i.anchor[0] = c.x + (x - c.x) * k; i.anchor[1] = g + 1.42; i.anchor[2] = c.z + (z - c.z) * k; i.box = [c.x - hx, g, c.z - hz, c.x + hx, g + 1.3, c.z + hz];
+  }
+
+  /* ================= driving ================= */
+  /** `held`: on the grid, waiting for the lights. */
+  update(dt: number, r: Reins, held: boolean): void {
+    const c = this.mine; if (!c) return; let gas = r.gas, turn = r.turn; if (r.to) { const d = wrap(Math.atan2(r.to[0], r.to[1]) - c.yaw), m = Math.min(1, Math.hypot(r.to[0], r.to[1])); gas = Math.abs(d) > 2.4 && Math.abs(c.v) < 4 ? -m * .7 : m * (Math.abs(d) > 1 ? .55 : 1); turn = gas < 0 ? -clamp(d * 1.7, -1, 1) : clamp(d * 1.7, -1, 1); }
+    this.on = surfaceAt(c.x, c.z); const G = GROUND[this.on] ?? GROUND.stone, k = 1 - Math.exp(-8 * dt); this.grip.grip += (G.grip - this.grip.grip) * k; this.grip.drag += (G.drag - this.grip.drag) * k; const was = c.v, steps = Math.max(1, Math.ceil(Math.hypot(c.v, c.u) * dt / .28)), h = dt / steps, stop = this.leaving || held; let hit = 0;
+    for (let i = 0; i < steps; i++) { drive(c, c.model.drive, { gas: stop ? 0 : gas, turn: held ? 0 : turn, hand: r.brake && !held, fast: r.fast }, this.grip, c.base, h); if (stop) { c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), 24 * h); c.u *= Math.exp(-6 * h); } hit = Math.max(hit, this.touch(c)); }
+    c.yaw = wrap(c.yaw); if (hit > 1.6) this.onBump?.(Math.min(1, hit / 14)); const e = (q: number) => 1 - Math.exp(-q * dt), a = (c.v - was) / Math.max(dt, .001); c.dive += (clamp(-a * .0022, -.030, .035) - c.dive) * e(7); c.roll += (clamp(c.w * c.v * .0032, -.055, .055) * (c.model.open ? .3 : 1) - c.roll) * e(6); c.spin = (c.spin + c.v * dt / c.model.shape.front.r) % (Math.PI * 2);
+    const slide = clamp((Math.abs(c.u) - 1.1) / 5, 0, 1), burn = gas > 0 && Math.abs(c.v) < 7 && r.fast && !stop ? .5 * (1 - Math.abs(c.v) / 7) : 0, lock = gas < 0 && c.v > 9 ? .3 : 0; this.slip += (Math.max(slide, burn, lock, r.brake && Math.abs(c.v) > 4 ? .6 : 0) - this.slip) * e(9); this.settle(c, dt); this.engine(dt, stop ? 0 : Math.max(0, gas), held && gas > 0); this.fillRider(); this.moved ||= 1; if (this.leaving && Math.hypot(c.v, c.u) < .15 && !this.out) { this.out = true; this.onOut?.(); }
+  }
+  /** Three circles along its length keep it out of things. */
+  private touch(c: Car): number {
+    const s = c.model.shape, col = this.house.collisions, p = this.p, r = Math.min(c.half, .98), l = Math.max(.1, (s.z1 - s.z0) / 2 - r), mid = (s.z1 + s.z0) / 2; let hard = 0; for (const o of [mid + l, mid - l, mid]) { const sy = Math.sin(c.yaw), cy = Math.cos(c.yaw), x = p.x = c.x + sy * o, z = p.z = c.z + cy * o; col.resolve(p, r); const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz); if (d < 1e-4) continue; c.x += dx; c.z += dz; hard = Math.max(hard, bounce(c, dx / d, dz / d, o)); } return hard;
+  }
+  /** All four wheels on the ground. */
+  private settle(c: Car, dt = 0): void { const s = c.model.shape, sy = Math.sin(c.yaw), cy = Math.cos(c.yaw), f = groundAt(c.x + sy * s.front.z, c.z + cy * s.front.z), b = groundAt(c.x + sy * s.rear.z, c.z + cy * s.rear.z), y = (f * -s.rear.z + b * s.front.z) / c.base, p = Math.atan((f - b) / c.base), k = dt ? 1 - Math.exp(-18 * dt) : 1; c.y += (y - c.y) * k; c.pitch += (p - c.pitch) * k; }
+  private engine(dt: number, pull: number, rev: boolean): void {
+    const c = this.mine!, h = c.model.drive, e = (k: number) => 1 - Math.exp(-k * dt), v = Math.abs(c.v), top = (g: number) => h.top * 1.03 * Math.pow((g + 1) / h.gears, .82), was = this.gear; this.shift = Math.max(0, this.shift - dt); if (this.gear < h.gears - 1 && v > top(this.gear) * (pull > .6 ? .95 : .72)) { this.gear++; this.shift = .11; } else if (this.gear && v < top(this.gear - 1) * (pull > .6 ? .78 : .55)) { this.gear--; this.shift = .06; } if (this.gear > was && pull > .5) this.onShift?.(.4 + .6 * this.rush);
+    const want = rev ? .72 + .12 * Math.sin(performance.now() * .011) : .10 + .88 * Math.min(1, v / top(this.gear)) + (this.gear ? 0 : pull * .22 * Math.max(0, 1 - v / 6)); this.rpm += (Math.min(1, want) - this.rpm) * e(this.shift ? 20 : rev ? 6 : 10); this.load += ((this.shift ? .25 : rev ? .6 : pull) - this.load) * e(this.shift ? 30 : 9);
+  }
+  /** The seat, in the world: where his hips are, and how the car tips him. */
+  private fillRider(): void { const c = this.mine!, r = this.rider, q = c.model.seat, sy = Math.sin(c.yaw), cy = Math.cos(c.yaw); r.x = c.x + cy * q.x + sy * q.z; r.z = c.z - sy * q.x + cy * q.z; r.y = c.y + Math.sin(c.pitch) * q.z; r.yaw = c.yaw; r.pitch = -c.pitch + c.dive; r.roll = c.roll; r.steer = c.steer; r.speed = c.model.open ? Math.abs(c.v) : 0; r.car = this.cab; const w = c.grip; this.cab.y = q.y; this.cab.back = c.model.back; this.cab.hy = w.y; this.cab.hz = w.z; this.cab.turn = this.wheelTurn; }
+  private readonly cab = { back: .4, y: 0, hy: 0, hz: 0, turn: 0 };
+  /** How far the steering wheel is turned: more than the road wheels, as in a real car. */
+  get wheelTurn(): number { return this.mine ? clamp(this.mine.steer * 3.4, -1.7, 1.7) : 0; }
+  state(out: VehicleState): VehicleState { const c = this.mine!; out.kind = c.model.id; out.x = c.x; out.z = c.z; out.yaw = c.yaw; out.v = c.v; out.steer = c.steer; out.roll = c.roll; return out; }
+
+  /* ================= looks ================= */
+  private write(B: THREE.Matrix4[], i: number, s: CarModel['shape'], c: { x: number; y: number; z: number; yaw: number; pitch: number; roll: number; dive: number; steer: number; spin: number }): void {
+    const o = i * PARTS, { m, n } = this, base = m.makeRotationFromEuler(this.e.set(-c.pitch, c.yaw, 0, 'YXZ')).setPosition(c.x, c.y, c.z); B[o].copy(base).multiply(n.makeRotationFromEuler(this.e.set(c.dive, 0, c.roll, 'YXZ')));
+    for (const [j, w, x] of [[1, s.front, s.front.x], [2, s.front, -s.front.x], [3, s.rear, 0]] as const) B[o + j].copy(base).multiply(n.makeTranslation(x, w.r, w.z)).multiply(n.makeRotationFromEuler(this.e.set(c.spin * s.front.r / w.r, j < 3 ? c.steer : 0, 0, 'YXZ'))).multiply(n.makeTranslation(-x, -w.r, -w.z));
+  }
+  private pose(list: Car[]): void { for (const c of list) { this.write(this.bones, c.i, c.model.shape, c); const s = c.model.shape; this.shadeAt.setXYZW(c.i, c.x + .10, c.y + .032, c.z - .16, c.yaw); this.shadeK.setXYZW(c.i, c.half + .42, (s.z1 - s.z0) / 2 + .42, 0, Math.tan(c.pitch)); } this.shadeAt.needsUpdate = this.shadeK.needsUpdate = true; }
+  /** Shows the ghost of a vehicle in this state, or hides it with null. */
+  haunt(s: VehicleState | null, dt: number): void {
+    const bike = s?.kind === 'bike', i = s && !bike ? CARS.findIndex(c => c.id === s.kind) : -1, g = this.ghost, u = this.ghostU.uA; g.visible = i >= 0; this.ghostBike.visible = bike; if (!s || !bike && i < 0) { u.value = 0; return; } u.value += (1 - u.value) * (1 - Math.exp(-3 * dt)); const y = groundAt(s.x, s.z), r = bike ? .31 : CARS[i].shape.front.r; this.spun = (this.spun + s.v * dt / r) % (Math.PI * 2);
+    if (bike) this.bike.ghostly(this.ghostBones, s, y, this.spun); else { const [from, n] = this.parts[i]; g.geometry.setDrawRange(from, n); this.write(this.ghostBones, i, CARS[i].shape, { ...s, y, pitch: 0, dive: 0, spin: this.spun }); }
+  }
+  private readonly pyramid = new THREE.Frustum(); private readonly ball = new THREE.Sphere(new THREE.Vector3(), 4); private spun = 0; private readonly ghostBike: THREE.Mesh;
+  /** What is drawn from here. `detail`: close enough for ink, glass and shadows. */
+  render(camera: THREE.PerspectiveCamera, visible: boolean, detail: boolean, night: number): void {
+    this.pyramid.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); this.group.visible = visible && (this.ghost.visible || this.ghostBike.visible || this.all.some(c => { this.ball.center.set(c.x, c.y + .7, c.z); return this.pyramid.intersectsSphere(this.ball); })); if (this.moved) { this.pose(this.moved > 1 ? this.all : [this.mine!]); this.moved = 0; } for (const o of this.near) o.visible = detail; const c = this.mine; for (const w of this.wheel) w.visible = !!c;
+    if (c) { const q = c.model.seat, w = c.grip; this.wheelBones[0].copy(this.bones[c.i * PARTS]).multiply(this.n.makeTranslation(q.x, q.y + w.y, q.z + w.z)).multiply(this.n.makeRotationFromEuler(this.e.set(.38, 0, 0))).multiply(this.n.makeRotationZ(this.wheelTurn)); }
+    const k = CARS.length; if (c && night > .02) { const z = c.model.shape.z1; this.shadeAt.setXYZW(k, c.x + Math.sin(c.yaw) * z, c.y + .04, c.z + Math.cos(c.yaw) * z, c.yaw); this.shadeK.setXYZW(k, 7.5, 11, 1, 0); } else this.shadeK.setXYZW(k, 0, 0, 1, 0); this.shadeK.needsUpdate = this.shadeAt.needsUpdate = true;
+  }
+  dispose(): void { this.own.forEach(o => o.dispose()); this.group.removeFromParent(); }
+}

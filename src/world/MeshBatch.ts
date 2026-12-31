@@ -185,6 +185,16 @@ export class MeshBatch {
     const b = this.fill, base = b.count; for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const s = fn(i / nu, j / nv); this.vert(b, s.p[0], s.p[1], s.p[2], s.n[0], s.n[1], s.n[2], hex(s.c), k as Look); }
     for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = base + j * (nu + 1) + i, c = a + 1, d = a + nu + 1, e = d + 1; if (flip) b.idx.push(a, d, c, c, d, e); else b.idx.push(a, c, d, c, e, d); }
   }
+  /** A curved skin given as a grid of points and normals. `pick` says for each cell: a colour, 'glass', or null to leave it out. */
+  skin(P: number[][][], N: number[][][], k: Omit<Look, 'c'>, pick: (i: number, j: number) => string | null): void {
+    this.fill.marks.push(this.fill.idx.length); const G = this.glass, seen = new Map<string, number>(), at = (kind: string, i: number, j: number, make: () => number) => { const key = kind + i + ',' + j; let v = seen.get(key); if (v === undefined) seen.set(key, v = make()); return v; };
+    for (let j = 0; j < P.length - 1; j++) for (let i = 0; i < P[j].length - 1; i++) {
+      const c = pick(i, j); if (!c) continue; const q = [[i, j], [i + 1, j], [i, j + 1], [i + 1, j + 1]], [a, d, e, f] = q.map(([u, v]) => P[v][u]), U = [d[0] - e[0], d[1] - e[1], d[2] - e[2]], V = [f[0] - a[0], f[1] - a[1], f[2] - a[2]], n = N[j][i], m = N[j + 1][i + 1], out = (U[1] * V[2] - U[2] * V[1]) * (n[0] + m[0]) + (U[2] * V[0] - U[0] * V[2]) * (n[1] + m[1]) + (U[0] * V[1] - U[1] * V[0]) * (n[2] + m[2]) > 0;
+      const put = (I: number[], w: number[]) => { if (out) I.push(w[0], w[1], w[2], w[1], w[3], w[2]); else I.push(w[0], w[2], w[1], w[1], w[2], w[3]); };
+      if (c === 'glass') { put(G.idx, q.map(([u, v]) => at('g', u, v, () => { const p = this.v.set(P[v][u][0], P[v][u][1], P[v][u][2]).applyMatrix4(this.m), s = this.n.set(N[v][u][0], N[v][u][1], N[v][u][2]).transformDirection(this.m), id = G.count; G.pos.push(p.x, p.y, p.z); G.nor.push(s.x, s.y, s.z); G.meta.push(this.bone, 0, 0, 0); return id; }))); continue; }
+      const C = hex(c); put(this.fill.idx, q.map(([u, v]) => at(c, u, v, () => this.vert(this.fill, P[v][u][0], P[v][u][1], P[v][u][2], N[v][u][0], N[v][u][1], N[v][u][2], C, k as Look)))); if (k.ink !== 'none') put(this.hull.idx, q.map(([u, v]) => at('h', u, v, () => this.hullVert(P[v][u][0], P[v][u][1], P[v][u][2], N[v][u][0], N[v][u][1], N[v][u][2]))));
+    }
+  }
   /** A picture: centre at (x,y,z), facing +z before the current transform. uv: [u0,v0,u1,v1]. */
   decal(w: number, h: number, x: number, y: number, z: number, uv: number[], glow = 0, tint = '#ffffff', lamp = 0): void {
     const b = this.decals, k: Look = { c: tint, glow, lamp }, C = hex(tint), i = this.vert(b, x - w / 2, y - h / 2, z, 0, 0, 1, C, k, uv[0], uv[1]); this.vert(b, x + w / 2, y - h / 2, z, 0, 0, 1, C, k, uv[2], uv[1]); this.vert(b, x - w / 2, y + h / 2, z, 0, 0, 1, C, k, uv[0], uv[3]); this.vert(b, x + w / 2, y + h / 2, z, 0, 0, 1, C, k, uv[2], uv[3]); b.idx.push(i, i + 1, i + 2, i + 1, i + 3, i + 2);

@@ -1,11 +1,11 @@
-// Writes a page (one file, opens on its own) and a module for other three.js projects into reference/ for the bike, the shark, the beach, the animals and the character's moves,
+// Writes a page (one file, opens on its own) and a module for other three.js projects into reference/ for the bike, the shark, the beach, the animals, the cars, the race track and the character's moves,
 // from the same source the portfolio uses. Run it after changing one of them:  npm run reference
 import { build } from 'esbuild';
 import { readFileSync, writeFileSync } from 'node:fs';
 const VERSION = JSON.parse(readFileSync('package.json', 'utf8')).dependencies.three;
 const onlyPaintNames = { name: 'fx', setup(b) {   // the house's own shaders are not needed here, only the list of surface effects
   b.onLoad({ filter: /world[\\/]shaders\.ts$/ }, a => ({ loader: 'ts', contents: readFileSync(a.path, 'utf8').match(/export const FX = .*/)[0] })); } };
-const bundle = async entry => (await build({ entryPoints: [entry], bundle: true, write: false, format: 'esm', target: 'es2022', charset: 'utf8', external: ['three'], plugins: [onlyPaintNames], legalComments: 'none' })).outputFiles[0].text;
+const bundle = async (entry, whole) => (await build({ entryPoints: [entry], bundle: true, write: false, format: 'esm', target: 'es2022', charset: 'utf8', external: ['three'], plugins: whole ? [] : [onlyPaintNames], legalComments: 'none' })).outputFiles[0].text;
 const bike = `/* =====================================================================
    GHIBLI SUPERBIKE: no model, image or sound downloads. Every shape and
    the engine sound are built in code. The only outside file is three.js.
@@ -137,6 +137,59 @@ const moves = `/* ==============================================================
    AS A PICTURE ON A PAGE: <iframe src="moves.html?embed&move=swim"> is transparent, with no buttons.
    ===================================================================== */
 `;
+const cars = `/* =====================================================================
+   GHIBLI CARS: Bugatti Chiron, Koenigsegg Jesko, Lamborghini Aventador
+   and eight more. No model or image downloads: every shape and engine
+   sound is built in code. The only outside file is three.js.
+
+   Made by scripts/reference.mjs from the portfolio's own source, so
+   change it there (src/world/carModels.ts) and run: npm run reference
+
+   USE IT IN A THREE.JS PROJECT (copy cars.js next to your code):
+     import { createCar, CAR_LIST, CarEngine } from './cars.js';
+     const car = createCar('jesko');             CAR_LIST lists id, name and a line
+     scene.add(car.group);                       a normal THREE.Group: move and turn it
+     car.speed = 12; car.steer = .2;             metres a second, radians
+     car.roll = .02; car.dive = .01;             lean of the body
+     car.update(dt);                             once a frame, after moving the group
+     car.paint.uniforms.uKey.value               direction to the sun
+     car.plan.seat                               where the driver's hips go
+     car.dispose();
+   ENGINE (start it from a click):
+     const engine = new CarEngine(audioContext, audioContext.destination, car.plan.voice);
+     engine.update(rpm, load, wind);             once a frame, each 0 to 1
+     engine.stop();
+   A car faces +z, stands on y = 0 and is in metres. Four draw calls each.
+   AS A PICTURE ON A PAGE: <iframe src="cars.html?embed&car=aventador"> is transparent, with no buttons.
+   ===================================================================== */
+`;
+const track = `/* =====================================================================
+   GHIBLI RACE TRACK: an island with a circuit, start lights, a stand
+   with people, a showroom with eleven bays and a stone bridge. No model
+   or image downloads. The only outside file is three.js.
+
+   Made by scripts/reference.mjs from the portfolio's own source, so
+   change it there (src/world/Speedway.ts, circuit.ts) and run: npm run reference
+
+   USE IT IN A THREE.JS PROJECT (copy track.js next to your code):
+     import { createTrack, placeAt, trackAt, gridSpot, BAYS, HALF } from './track.js';
+     const track = createTrack(renderer);        needs the renderer to paint its shadows once
+     scene.add(track.group);                     leave it where it is, move the camera instead
+     track.update(dt, camera, night);            once a frame; night is 0 to 1
+     track.signal(3);  track.signal(0, true);    three red lights; green
+     track.roofs(false);                         look into the showroom from above
+     track.collisions.free(x, z, radius);        is there room to stand here
+     track.dispose();
+   WHERE THINGS ARE:
+     placeAt(at, side)                           { x, z, yaw } at 0 to 1 of a lap, side in metres
+     trackAt(x, z)                               { at, side } the other way round; |side| > HALF is off
+     gridSpot(n)                                 the nth starting place
+     BAYS[i]                                     where a car stands in the showroom
+   Race keeps laps and places for any number of drivers.
+   Draw your water at about y = -0.55.
+   AS A PICTURE ON A PAGE: <iframe src="track.html?embed&place=start"> is transparent, with no buttons.
+   ===================================================================== */
+`;
 const page = ({ title, sky, label, controls, wait, about }, code) => `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -147,6 +200,7 @@ const page = ({ title, sky, label, controls, wait, about }, code) => `<!DOCTYPE 
   *{box-sizing:border-box}
   html,body{margin:0;height:100%}
   body{background:${sky};color:#2a1a0e;font:600 15px/1.4 "Nunito","Segoe UI",system-ui,sans-serif;overflow:hidden}
+  body.night{background:linear-gradient(#141640,#2b2f6b 50%,#4a4f8a)}
   body.plain{background:#f3e6cf}
   body.embed,html:has(body.embed){background:transparent}
   #stage{position:fixed;inset:0;cursor:grab;touch-action:none}
@@ -196,12 +250,23 @@ const MODELS = {
   <button id="b-next" aria-label="Next animal">Next</button>
   <button id="b-act">Swimming</button>
   <button id="b-spin" aria-pressed="true">Turn round</button>` },
+  cars: { whole: true, title: 'Ghibli cars', sky: 'linear-gradient(#7fb9bd,#cfe3cf 50%,#f5dfae)', label: 'Hand-painted 3D cars: Bugatti, Koenigsegg, Lamborghini and eight more. Drag to turn them.', wait: 'Painting the cars…', about: cars, controls: `  <button id="b-prev" aria-label="Previous car">Back</button>
+  <button id="b-name" aria-live="polite">Bugatti Chiron</button>
+  <button id="b-next" aria-label="Next car">Next</button>
+  <button id="b-go" aria-pressed="false">Drive</button>
+  <button id="b-spin" aria-pressed="true">Turn round</button>` },
+  track: { whole: true, title: 'Ghibli race track', sky: 'linear-gradient(#5fb3c4,#cfe3cf 40%,#f5dfae)', label: 'Hand-painted 3D race track on an island, with a showroom, a stand and a bridge. Drag to turn it.', wait: 'Painting the race track…', about: track, controls: `  <button id="b-prev" aria-label="Previous place">Back</button>
+  <button id="b-name" aria-live="polite">Whole track</button>
+  <button id="b-next" aria-label="Next place">Next</button>
+  <button id="b-start">Start a race</button>
+  <button id="b-night" aria-pressed="false">Night</button>
+  <button id="b-spin" aria-pressed="true">Turn round</button>` },
   moves: { title: 'Ghibli character: moves', sky: 'linear-gradient(#5fb3c4,#cfe3cf 40%,#f5dfae)', label: 'The hand-painted 3D character swimming, sitting, lying in a hammock, drinking, getting on a motorbike and more. Drag to turn him.', wait: 'Drawing the character…', about: moves, controls: `  <button id="b-prev" aria-label="Previous move">Back</button>
   <button id="b-name" aria-live="polite">Stand</button>
   <button id="b-next" aria-label="Next move">Next</button>
   <button id="b-spin" aria-pressed="true">Turn round</button>` },
 };
 await Promise.all(Object.entries(MODELS).map(async ([name, m]) => {
-  const [demo, model] = await Promise.all([bundle(`src/reference/${name}Page.ts`), bundle(`src/reference/${name}Model.ts`)]), html = page(m, demo); writeFileSync(`reference/${name}.html`, html); writeFileSync(`reference/${name}.js`, m.about + model);
+  const [demo, model] = await Promise.all([bundle(`src/reference/${name}Page.ts`, m.whole), bundle(`src/reference/${name}Model.ts`, m.whole)]), html = page(m, demo); writeFileSync(`reference/${name}.html`, html); writeFileSync(`reference/${name}.js`, m.about + model);
   console.log(`reference/${name}.html ${(html.length / 1024).toFixed(0)} KB, reference/${name}.js ${((m.about + model).length / 1024).toFixed(0)} KB`);
 }));

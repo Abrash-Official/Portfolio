@@ -21,7 +21,7 @@ const HOP = 3.95, GRAVITY = 11;
 
 export interface AvatarView { camera: THREE.PerspectiveCamera; azimuth: number; elevation: number; width: number; height: number; dpr: number }
 /** Astride the motorbike. k runs from standing beside it (0) to in the saddle (1); angles in radians, speed in world units per second. */
-export interface Ride { x: number; y: number; z: number; yaw: number; roll: number; steer: number; k: number; speed: number; /** nose down on a slope */ pitch?: number; /** getting on or off; leave it out and he simply rides */ mount?: MountPose }
+export interface Ride { x: number; y: number; z: number; yaw: number; roll: number; steer: number; k: number; speed: number; /** nose down on a slope */ pitch?: number; /** getting on or off; leave it out and he simply rides */ mount?: MountPose; /** in a car instead: how high its seat is, where the steering wheel is seen from his hips (up and ahead), and how far it is turned */ car?: { /** how far he leans back, in radians: more under a low roof */ back: number; y: number; hy: number; hz: number; turn: number } }
 export interface Seat { x: number; z: number; height: number; yaw: number; recline?: number; /** something to lie down on: which way his feet point then, and how far he shuffles over */ lie?: { yaw: number; dx: number; dz: number; /** how much higher he lies than he sat, or lower on sloping ground */ dy?: number }; /** something low without a back: he leans on his knees, 0 to 1 */ hunch?: number }
 type SeatState = 'none' | 'approach' | 'turn' | 'lower' | 'seated' | 'rise';
 interface Follower { k: number; a: number; v: number; b: number; w: number }
@@ -174,7 +174,7 @@ export class GhibliAvatar {
     whole(head, body.skull, toon({ base: PAL.skin, lit: PAL.skinLit, shade: PAL.skinTint, rim: .60 }, { FACE: '' }));
     whole(head, body.ears, toon(body.earMats, { EAR: '' }), false);
     whole(head, body.hair, toon({ base: PAL.hair, lit: PAL.hairLit, shade: '#120c07', rim: .66, thick: .024 }, { HAIR: '' }, { uProxyC: { value: body.hairC }, uProxyR: { value: body.hairR } }));
-    whole(chest, body.neck, toon({ base: PAL.skin, lit: PAL.skinLit, shade: PAL.skinTint, rim: .62 }, { NECK: `${HIP.x.toFixed(2)},${HIP.y.toFixed(2)},${HIP.z.toFixed(2)}` }), false);
+    whole(chest, body.neck, toon({ base: PAL.skin, lit: PAL.skinLit, shade: PAL.skinTint, rim: .62 }, { NECK: `${HIP.x.toFixed(2)},${HIP.y.toFixed(2)},${HIP.z.toFixed(2)}` }), false); this.neck = chest.children.filter(o => (o as THREE.Mesh).geometry === body.neck && !this.shadowTwins.includes(o));
     whole(chest, body.chest, toon(body.bodyMats, { CLOTH: '', LIMB: '', CREASE: '' }));
     mesh(chest, body.chestInk, ink({ CLOTH: '', LIMB: '', ONSKIN: '.03' }));
     whole(legs, body.pants, toon({ base: PAL.pants, lit: PAL.pantsLit, shade: PAL.pantsShade, rim: .74, fold: .10 }, { LEG: '', PANTS: '', LIMB: '', CREASE: '' }));
@@ -270,6 +270,11 @@ export class GhibliAvatar {
   private lay(y: number): void { const p = this.root.position, f = this.terrain, d = .3, r = this.shade.rotation; this.shade.position.y = y / SCALE; if (!f) return; r.set(Math.atan((f(p.x, p.z + d) - f(p.x, p.z - d)) / (2 * d)) * -1, 0, Math.atan((f(p.x + d, p.z) - f(p.x - d, p.z)) / (2 * d))); }
   /** Put him on the motorbike, or take him off with null. While he rides, the bike decides where he is. */
   setRide(r: Ride | null): void { if (r && !this.ride) { this.cancelPath(); this.grounded(); this.resizeShadow(19.5); } else if (!r && this.ride) { this.grounded(); this.root.position.y = this.state.y; this.resizeShadow(13.5); } this.ride = r; }
+  /** Seen through his own eyes: his head is left out of the picture, but keeps its shadow. */
+  set faceless(on: boolean) { if (this.blind === on) return; this.blind = on; this.head.traverse(o => { if (o !== this.head && !this.shadowTwins.includes(o)) o.visible = !on; }); for (const o of this.neck) o.visible = !on; }
+  private blind = false; private neck: THREE.Object3D[] = [];
+  /** Where his eyes are, in the world. */
+  eyes(out: THREE.Vector3): THREE.Vector3 { return out.set(0, 1.75, .9).applyMatrix4(this.head.matrixWorld); }
   private resizeShadow(half: number): void { const c = this.shadowCam; c.left = c.bottom = -half * SCALE; c.right = c.top = half * SCALE; c.updateProjectionMatrix(); }
 
   /** Takes a coconut from a counter in front of him, drinks and puts it back. `y`: the counter above his feet, `z`: how far away it is, in metres. */
@@ -365,7 +370,7 @@ export class GhibliAvatar {
     this.night += (this.nightT - this.night) * ease(3.2); const n = this.night, L = this.lamp;
     (G.uKeyTint.value as THREE.Vector3).set(mix(1.24, .62 + L.x * .66, n), mix(1.18, .64 + L.y * .62, n), mix(1.10, .88 + L.z * .42, n));
     (G.uSunTint.value as THREE.Vector3).set(mix(1.12, .54 + L.x * .66, n), mix(1.08, .60 + L.y * .54, n), mix(1.02, 1.02 + L.z * .10, n));
-    this.groundU.uDark.value = mix(1, .82, n); G.uDusk.value = n; G.uSea.value = this.sea ?? -1e4; (G.uWet.value as THREE.Vector2).set(S.wetTop, S.wet); this.shade.visible = S.swim < .4;
+    this.groundU.uDark.value = mix(1, .82, n); G.uDusk.value = n; G.uSea.value = this.sea ?? -1e4; (G.uWet.value as THREE.Vector2).set(S.wetTop, S.wet); this.shade.visible = S.swim < .4 && !R?.car;
     this.root.updateMatrixWorld();
   }
 
@@ -526,6 +531,7 @@ export class GhibliAvatar {
 
   /** Astride the motorbike: hips over the saddle, feet on the pegs. On the way there the feet, hips and hands follow mountPose. */
   private ridePose(dt: number, r: Ride): void {
+    if (r.car) { this.drivePose(dt, r.car); return; }
     const { pose, pelvis, pelvisInv, hipQ, legs } = this, S = this.state, M = r.mount ?? (RIDING.lean = .72, RIDING), k = r.mount ? r.k : 1, buzz = this.calm ? 0 : Math.sin(S.t * 41) * .018 * k, drop = (SADDLE.y / SCALE + FLOOR + 1.35) + 9.55, c = Math.cos(M.yaw), q = Math.sin(M.yaw);
     pose.shift.set(0, drop * M.hip + buzz, 0); pose.bob = 0; pose.lean = M.lean + .14 * Math.min(1, r.speed / 9) * k; pose.nod = -.04 * k; pose.twist = -r.steer * .18 * k; pose.roll = M.roll * .55;   // tucked in behind the screen, lower the faster he goes
     pelvis.makeTranslation(HUB.x, HUB.y + pose.shift.y, HUB.z).multiply(tm().makeRotationFromEuler(tmpE.set(.16 * k + M.lean * .22 * (1 - k), 0, M.roll))).multiply(tm().makeTranslation(-HUB.x, -HUB.y, -HUB.z)); legs.matrix.copy(pelvis); pelvisInv.copy(pelvis).invert(); hipQ.setFromRotationMatrix(pelvis);
@@ -534,6 +540,18 @@ export class GhibliAvatar {
       this.leg(n, tv(x + (R.A.x - FEET.x * s) * (1 - k), R.A.y + fy / SCALE + Math.sin(tip) * .9, z + (R.A.z - FEET.z) * (1 - k)), aim, 1, -tip * .4, 0, dt); this.foot(n, x, z, FEET.turn * s, fy / SCALE);
     }
     const free = 1 - M.hands; this.arm(0, 6 * free, 14 * free, 3 * free, 0, 0, 10 * free); this.arm(1, 6 * free, 14 * free, 3 * free, 0, 0, 10 * free); (this.groundU.uBody.value as THREE.Vector4).set(0, 0, mix(5.2, 8.5, k), 0);
+  }
+  /** At the wheel of a car: leaning back in the seat, legs towards the pedals. The right foot works them. */
+  private drivePose(dt: number, C: NonNullable<Ride['car']>): void {
+    const { pose, pelvis, pelvisInv, hipQ, legs } = this, back = C.back, drop = (C.y / SCALE + FLOOR + 1.35) + 9.55, buzz = this.calm ? 0 : Math.sin(this.state.t * 37) * .010;
+    pose.shift.set(0, drop + buzz, 0); pose.bob = 0; pose.lean = -back; pose.nod = back * .55; pose.twist = -C.turn * .05; pose.roll = 0; pose.sink = .75;
+    pelvis.makeTranslation(HUB.x, HUB.y + pose.shift.y, HUB.z).multiply(tm().makeRotationX(-back * .8)).multiply(tm().makeTranslation(-HUB.x, -HUB.y, -HUB.z)); legs.matrix.copy(pelvis); pelvisInv.copy(pelvis).invert(); hipQ.setFromRotationMatrix(pelvis);
+    for (let n = 0; n < 2; n++) { const s = n ? 1 : -1, R = this.legRest[n], y = Math.max(.12, C.y - .20) / SCALE + FLOOR + (R.A.y - FLOOR), z = (.80 + (n ? 0 : -.05)) / SCALE; this.leg(n, tv(s * 1.75, y, z), tq().setFromAxisAngle(this.body.TIP[n + 2], -rad(38)), 1, 0, 0, dt); this.foot(n, s * 1.75, z, FEET.turn * s, 40); }
+    this.arm(0, 0, 0, 0, 0, 0, 0); this.arm(1, 0, 0, 0, 0, 0, 0); (this.groundU.uBody.value as THREE.Vector4).set(0, 0, 5.2, 0);
+  }
+  /** Both hands on the steering wheel, at a quarter to three. In a tight turn they stop at the top and let it slide through. */
+  private holdWheel(C: NonNullable<Ride['car']>): void {
+    for (let n = 0; n < 2; n++) { const s = n ? 1 : -1, a = clamp(C.turn, -1.15, 1.15), x = Math.cos(a) * s * .168, up = Math.sin(a) * s * .160 + .012; this.grab(n, tv(x / SCALE, (C.y + C.hy + up * .93 - .012) / SCALE + FLOOR, (C.hz + up * .37 - .058) / SCALE), 1, tv(s * .60, -.78, -.20), -14, GRIP_HOLD.fist); }
   }
   /** Bends an arm until its wrist is at `D` (in the figure's space), `k` of the way from where it was; the elbow points along `pole`. Runs once the chest has settled, because the arms hang from it. */
   private grab(n: number, D: THREE.Vector3, k: number, pole: THREE.Vector3, wrist: number, fist: number): void {
@@ -544,6 +562,7 @@ export class GhibliAvatar {
   }
   /** Both hands reach for the grips, wherever the bars are turned and wherever he stands. */
   private holdBars(r: Ride): void {
+    if (r.car) { this.holdWheel(r.car); return; }
     const M = r.mount ?? RIDING; if (M.hands <= 0) return; const c = Math.cos(M.yaw), q = Math.sin(M.yaw);
     for (let n = 0; n < 2; n++) { const s = n ? 1 : -1, g = gripAt(s, r.steer, tv()), dx = g.x + s * GRIP_HOLD.x - M.x, dz = g.z + GRIP_HOLD.z - M.z; this.grab(n, tv((dx * c - dz * q) / SCALE, (g.y + GRIP_HOLD.y) / SCALE + FLOOR, (dx * q + dz * c) / SCALE), M.hands, tv(s * .75, -.62, -.42), -GRIP_HOLD.wrist, GRIP_HOLD.fist); }
   }

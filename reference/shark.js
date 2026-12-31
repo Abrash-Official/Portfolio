@@ -32,7 +32,7 @@ import * as THREE2 from "three";
 import * as THREE from "three";
 
 // src/world/shaders.ts
-var FX = { NONE: 0, LEAF: 1, PLANKS: 2, TILES: 3, CONCRETE: 4, CARPET: 5, GRASS: 6, GRAIN: 7, LED: 8, ROCK: 9, PAVING: 10, NEON: 11, GOLD: 12, SHINGLE: 13, BRICK: 14, GLOSS: 15, SAND: 16, FLAME: 17 };
+var FX = { NONE: 0, LEAF: 1, PLANKS: 2, TILES: 3, CONCRETE: 4, CARPET: 5, GRASS: 6, GRAIN: 7, LED: 8, ROCK: 9, PAVING: 10, NEON: 11, GOLD: 12, SHINGLE: 13, BRICK: 14, GLOSS: 15, SAND: 16, FLAME: 17, ROAD: 18 };
 
 // src/world/MeshBatch.ts
 var cache = /* @__PURE__ */ new Map();
@@ -433,6 +433,38 @@ var MeshBatch = class {
       const a = base + j * (nu + 1) + i, c = a + 1, d = a + nu + 1, e2 = d + 1;
       if (flip) b.idx.push(a, d, c, c, d, e2);
       else b.idx.push(a, c, d, c, e2, d);
+    }
+  }
+  /** A curved skin given as a grid of points and normals. `pick` says for each cell: a colour, 'glass', or null to leave it out. */
+  skin(P, N, k, pick) {
+    this.fill.marks.push(this.fill.idx.length);
+    const G = this.glass, seen = /* @__PURE__ */ new Map(), at = (kind, i, j, make) => {
+      const key = kind + i + "," + j;
+      let v2 = seen.get(key);
+      if (v2 === void 0) seen.set(key, v2 = make());
+      return v2;
+    };
+    for (let j = 0; j < P.length - 1; j++) for (let i = 0; i < P[j].length - 1; i++) {
+      const c = pick(i, j);
+      if (!c) continue;
+      const q = [[i, j], [i + 1, j], [i, j + 1], [i + 1, j + 1]], [a, d, e2, f] = q.map(([u, v2]) => P[v2][u]), U = [d[0] - e2[0], d[1] - e2[1], d[2] - e2[2]], V = [f[0] - a[0], f[1] - a[1], f[2] - a[2]], n = N[j][i], m = N[j + 1][i + 1], out = (U[1] * V[2] - U[2] * V[1]) * (n[0] + m[0]) + (U[2] * V[0] - U[0] * V[2]) * (n[1] + m[1]) + (U[0] * V[1] - U[1] * V[0]) * (n[2] + m[2]) > 0;
+      const put = (I, w) => {
+        if (out) I.push(w[0], w[1], w[2], w[1], w[3], w[2]);
+        else I.push(w[0], w[2], w[1], w[1], w[2], w[3]);
+      };
+      if (c === "glass") {
+        put(G.idx, q.map(([u, v2]) => at("g", u, v2, () => {
+          const p = this.v.set(P[v2][u][0], P[v2][u][1], P[v2][u][2]).applyMatrix4(this.m), s = this.n.set(N[v2][u][0], N[v2][u][1], N[v2][u][2]).transformDirection(this.m), id = G.count;
+          G.pos.push(p.x, p.y, p.z);
+          G.nor.push(s.x, s.y, s.z);
+          G.meta.push(this.bone, 0, 0, 0);
+          return id;
+        })));
+        continue;
+      }
+      const C = hex(c);
+      put(this.fill.idx, q.map(([u, v2]) => at(c, u, v2, () => this.vert(this.fill, P[v2][u][0], P[v2][u][1], P[v2][u][2], N[v2][u][0], N[v2][u][1], N[v2][u][2], C, k))));
+      if (k.ink !== "none") put(this.hull.idx, q.map(([u, v2]) => at("h", u, v2, () => this.hullVert(P[v2][u][0], P[v2][u][1], P[v2][u][2], N[v2][u][0], N[v2][u][1], N[v2][u][2]))));
     }
   }
   /** A picture: centre at (x,y,z), facing +z before the current transform. uv: [u0,v0,u1,v1]. */

@@ -149,6 +149,9 @@ export function shadowTarget(size: number): THREE.WebGLRenderTarget {
   return new THREE.WebGLRenderTarget(n, n, { depthTexture: d, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
 }
 export const SHADOW_GLSL = /* glsl */ `
+  #ifdef NO_SHADOW
+  float shadowRaw(vec3 wp){ return 0.; }   // a model on its own has no shadow map
+  #else
   uniform highp sampler2DShadow uShadow; uniform mat4 uShMat; uniform vec3 uShCfg;   // texel size, bias, on/off
   float shadowRaw(vec3 wp){
     if(uShCfg.z<.5)return 0.;
@@ -158,7 +161,9 @@ export const SHADOW_GLSL = /* glsl */ `
     if(r<.001)return 1.; if(r>1.999)return 0.;   // clearly in shadow or clearly lit; only edges need the other two
     r+=textureLod(uShadow,vec3(s.xy+vec2(.5,-1.3)*t,z),0.)+textureLod(uShadow,vec3(s.xy+vec2(-.5,1.3)*t,z),0.);
     return smoothstep(.22,.78,1.-r*.25);
-  }`;
+  }
+  #endif
+`;
 
 export const AVATAR_FRAG = /* glsl */ `
   uniform vec3 uBase,uLit,uShade,uSun,uKey,uInk,uC1,uC2,uC3,uKeyTint,uSunTint; uniform float uRim,uPx,uCast,uTime,uScale,uSea,uDusk; uniform vec2 uWet;   // uWet: how high up he got wet, and how wet he still is

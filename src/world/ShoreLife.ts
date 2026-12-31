@@ -2,12 +2,13 @@ import * as THREE from 'three';
 import type { CollisionSystem } from './CollisionSystem';
 import type { AnimalName, AnimalPose, SeaLight } from './creatures';
 import { Menagerie } from './creatures';
-import { COAST, WATER_Y, groundAt, onSand, ringAt, sandAt, shoreAt } from './layout';
+import { BRIDGE } from './circuit';
+import { COAST, coastAt, WATER_Y, groundAt, onSand, ringAt, sandAt, shoreAt } from './layout';
 
 const TAU = Math.PI * 2, wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (x: number, a: number, b: number): number => Math.max(a, Math.min(b, x)), between = (a: number, b: number): number => a + Math.random() * (b - a), ease = (k: number, dt: number): number => 1 - Math.exp(-k * dt);
 const angleOf = (x: number, z: number): number => Math.atan2((x - COAST.cx) / COAST.rx, (z - COAST.cz) / COAST.rz);
 /** A spot in direction `a` from the middle of the island, `d` metres past the waterline (less than 0: on the beach). */
-const off = (a: number, d: number): [number, number] => { let k = 1 + d / 29; for (let i = 0; i < 3; i++) { const [x, z] = ringAt(COAST, a, k); k += (d + shoreAt(x, z)) / 29; } return ringAt(COAST, a, k); };
+const off = (a: number, d: number): [number, number] => { let k = 1 + d / 29; for (let i = 0; i < 3; i++) { const [x, z] = ringAt(COAST, a, k); k += (d + (x > 24 && Math.abs(z - BRIDGE.z) < 4 ? 29 * (1 - coastAt(x, z)) : shoreAt(x, z))) / 29; } const p = ringAt(COAST, a, k), side = p[1] - BRIDGE.z; p[0] = Math.min(p[0], 42); if (p[0] > 19 && Math.abs(side) < 4.6) p[1] = BRIDGE.z + (side < 0 ? -4.6 : 4.6); return p; };
 
 /** One animal and what it is up to. */
 interface Beast { p: AnimalPose; job: 'shoal' | 'cruise' | 'drift' | 'leap' | 'scuttle' | 'crawl' | 'gull' | 'piper' | 'soar' | 'skim' | 'float'; v: number; t: number; /** direction round the island, and how far out it keeps */ a: number; out: number; way: number; /** where in its group */ dx: number; dz: number; dy: number; flock: number; /** in the air */ up: boolean; tx: number; tz: number; h: number }
@@ -59,7 +60,7 @@ export class ShoreLife {
   private drift(b: Beast, dt: number): void { const p = b.p; b.a += b.way * .004 * dt; const [x, z] = off(b.a, b.out + Math.sin(this.time * .1 + b.t) * 1.4); p.x += (x - p.x) * ease(.6, dt); p.z += (z - p.z) * ease(.6, dt); p.phase = (p.phase + dt * 2.1) % (TAU * 50); p.y = WATER_Y - .55 + .16 * Math.sin(this.time * .5 + b.t) + .04 * Math.sin(p.phase); p.pitch = .12 * Math.sin(this.time * .4 + b.t); p.roll = .12 * Math.cos(this.time * .33 + b.t); }
   /** Two dolphins side by side, up through the surface and down again. */
   private leap(b: Beast, dt: number): void {
-    const p = b.p, f = this.flocks[b.flock], first = b.way < 0; f.v = 2.4; const [x, z] = off(f.a + f.way * (first ? .10 : .075), b.out + (first ? 0 : 1.3)); this.steer(b, x, z, 2.5 + Math.min(2, Math.hypot(x - p.x, z - p.z) * .3), 1.2, dt); b.t += dt; const T = 9.5, u = (b.t + (first ? 0 : .35)) % T, air = 1.25; let y = WATER_Y - .55 - .25 * Math.sin(this.time * 1.4 + b.dy * 9), slope = 0;
+    const p = b.p, f = this.flocks[b.flock], first = b.way < 0; f.v = 2.4; const [x, z] = off(f.a + f.way * (first ? .10 : .075), b.out + (first ? 0 : 1.3)); this.steer(b, x, z, 2.5 + Math.min(2, Math.hypot(x - p.x, z - p.z) * .3), 1.2, dt); b.t += dt; const T = 9.5, u = (b.t + (first ? 0 : .35)) % T, air = p.x > 26 && Math.abs(p.z - BRIDGE.z) < 9 ? 0 : 1.25 /* not into the bridge */; let y = WATER_Y - .55 - .25 * Math.sin(this.time * 1.4 + b.dy * 9), slope = 0;
     if (u < air) { const k = u / air; y = WATER_Y - .35 + 4 * 1.45 * k * (1 - k); slope = 4 * 1.45 * (1 - 2 * k) / air; } if (u < air && !b.up || u >= air && b.up) { b.up = u < air; this.onSplash?.(p.x, p.z, b.up ? .35 : .6); } p.y += (y - p.y) * (u < air ? 1 : ease(3, dt)); p.pitch += (-Math.atan2(slope, 3) - p.pitch) * ease(9, dt); p.phase = (p.phase + dt * 5) % (TAU * 50); p.wave = -.085;
   }
   /** Can something small stand here? */

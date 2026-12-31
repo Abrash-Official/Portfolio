@@ -1,6 +1,6 @@
 import { store } from './Storage';
 import { SuperbikeEngine } from './SuperbikeEngine';
-import type { Ground } from './SuperbikeEngine';
+import type { Ground, Voice } from './SuperbikeEngine';
 import type { Surface } from '../world/layout';
 
 /** Every sound is synthesised on the spot, so there is nothing to download. Silent until the visitor's first click, tap or key. */
@@ -119,7 +119,7 @@ export class SoundManager {
   jump(): void { if (!this.ready) return; this.hiss('bandpass', 700, 1500, .8, 0, .13, .07, .03); this.tone('sine', 150, 240, 0, .10, .06, .01); }
   land(hard: number, on: Surface): void { if (!this.ready) return; this.tread(on, 1.2 + 1.1 * hard, .82); const soft = on === 'sand' || on === 'grass' || on === 'rug' || on === 'water' || on === 'wet'; this.hiss('lowpass', soft ? 420 : 620, soft ? 100 : 130, .7, 0, .13, .10 + .18 * hard); if (!soft) this.tone('sine', 120, 48, 0, .13, .10 + .14 * hard); }
   /** The motorbike engine: runs until motorOff. Engine speed, pull and road speed are 0 to 1; `near` is how close it sounds, `ground` what the tyres are on. */
-  motor(rpm: number, load: number, rush: number, near = 1, ground: Ground = 'road'): void { if (!this.ctx || this.ctx.state !== 'running') return; (this.bike ??= new SuperbikeEngine(this.ctx, this.out)).update(rpm, load, rush, near, ground); }
+  motor(rpm: number, load: number, rush: number, near = 1, ground: Ground = 'road', voice?: Voice, slip = 0): void { if (!this.ctx || this.ctx.state !== 'running') return; (this.bike ??= new SuperbikeEngine(this.ctx, this.out, voice)).update(rpm, load, rush, near, ground, slip); }
   gear(hard: number): void { this.bike?.shift(hard); }
   motorOff(): void { this.bike?.stop(); this.bike = null; }
   /** The bike runs into something. */

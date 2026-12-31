@@ -14,7 +14,7 @@ import { BEAM_VERT, BLOB_FRAG } from './shaders';
 const SIZE = .94, wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (x: number, a: number, b: number): number => Math.max(a, Math.min(b, x)), smooth = (a: number, b: number, x: number): number => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, between = (a: number, b: number): number => a + Math.random() * (b - a), pick = <T>(l: T[]): T => l[Math.floor(Math.random() * l.length)];
 
 /** What the cat needs to know about the visitor. */
-export interface Him { x: number; z: number; yaw: number; v: number; seat: string; riding: boolean; bike: { x: number; z: number; yaw: number; v: number } }
+export interface Him { x: number; z: number; yaw: number; v: number; seat: string; riding: boolean; /** in a car */ driving: boolean; bike: { x: number; z: number; yaw: number; v: number } }
 export type CatSound = 'meow' | 'purr' | 'eat' | 'drink' | 'flap' | 'hop';
 /** Somewhere to jump up to, and where to jump from. */
 interface Perch { x: number; z: number; y: number; from: [number, number]; yaw?: number; poses: PoseName[] }
@@ -160,10 +160,11 @@ export class Cat {
     this.sleepy = Math.min(this.sleepy, .5); if (this.plan.length && 'leap' in this.plan[0]) return; if (this.dining && d < 7) return;
     if (him.seat === 'sofa') { if (this.perch !== SOFA && !this.plan.length) { this.route.length = 0; this.plan = [{ go: SOFA.from, pace: 2 }, { leap: SOFA }, { pose: 'sit', time: 3 }, { pose: 'loaf', time: 1e9 }]; this.t = 0; } if (this.plan.length) return; }
     if (this.perch) { this.plan = [{ leap: this.down() }]; this.t = 0; return; } this.plan.length = 0;
+    if (him.driving) { this.route.length = 0; this.v = 0; this.rig.pose = 'sit'; this.watch(him, dt); return; }   // no cats in racing cars: it waits
     if (him.riding) { const s = this.saddle(this.s), g = Math.hypot(s.x - this.x, s.z - this.z); if (g < 2.7 && Math.abs(him.bike.v) < 3.2) { this.leap([s.x, s.z], true); return; } }
     const idle = !him.riding && him.v < .25, heel = him.riding ? null : this.heel(him, idle), gx = heel ? heel[0] : him.x, gz = heel ? heel[1] : him.z, off = Math.hypot(gx - this.x, gz - this.z), there = idle ? heel ? off < .16 || (d < .62 && off < .5) : d < .95 : !heel && d < .62; this.replan -= dt;
     if (!there && (this.chasing || !idle || d > 1.7)) {
-      this.chasing = true; this.still = 0; if (this.replan <= 0 || !this.route.length) { this.replan = d > 5 ? .5 : .16; if (!this.find(heel && !idle ? gx + Math.sin(him.yaw) * him.v * .4 : gx, heel && !idle ? gz + Math.cos(him.yaw) * him.v * .4 : gz)) this.route.length = 0; }
+      this.chasing = true; this.still = 0; if (this.replan <= 0 || !this.route.length) { this.replan = d > 30 ? 2.5 : d > 5 ? .5 : .16; if (!this.find(heel && !idle ? gx + Math.sin(him.yaw) * him.v * .4 : gx, heel && !idle ? gz + Math.cos(him.yaw) * him.v * .4 : gz)) this.route.length = 0; }
       const behind = heel && !idle && off < 1.6 ? (gx - this.x) * Math.sin(him.yaw) + (gz - this.z) * Math.cos(him.yaw) : off - (heel ? 0 : .95); this.pace = clamp((him.riding ? Math.abs(him.bike.v) : him.v) + behind * (idle ? 2.2 : 1.7), idle ? .5 : .15, 6.6);
       if (this.route.length) { this.walk(dt); this.rig.pose = this.v > 2.6 ? 'run' : 'happy'; if (d > 14 && (this.gone += dt) > 9) { this.gone = 0; this.say('meow'); } } else this.v = 0;
     } else {

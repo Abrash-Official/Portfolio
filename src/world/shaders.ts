@@ -4,7 +4,7 @@ import { LIGHT_SLOTS } from './lights';
 import { achievements } from '../data/portfolioData';
 
 /** Surface effects, chosen per vertex. */
-export const FX = { NONE: 0, LEAF: 1, PLANKS: 2, TILES: 3, CONCRETE: 4, CARPET: 5, GRASS: 6, GRAIN: 7, LED: 8, ROCK: 9, PAVING: 10, NEON: 11, GOLD: 12, SHINGLE: 13, BRICK: 14, GLOSS: 15, SAND: 16, FLAME: 17 } as const;
+export const FX = { NONE: 0, LEAF: 1, PLANKS: 2, TILES: 3, CONCRETE: 4, CARPET: 5, GRASS: 6, GRAIN: 7, LED: 8, ROCK: 9, PAVING: 10, NEON: 11, GOLD: 12, SHINGLE: 13, BRICK: 14, GLOSS: 15, SAND: 16, FLAME: 17, ROAD: 18 } as const;
 
 const RIG = /* glsl */ `
   uniform mat4 uBones[${BONE.COUNT}]; uniform float uTime;
@@ -99,6 +99,7 @@ export const HOUSE_FRAG = /* glsl */ `
         float rip=sin((g.y*.8+g.x*.35)*7.5+wind*2.6+vn(g*1.3)*1.6); c*=1.+.045*far*(1.-wet)*smoothstep(.2,.9,rip)-.055*far*(1.-wet)*smoothstep(.3,.95,-rip); c=mix(c,c*vec3(1.05,1.01,.93),smoothstep(.55,.60,vn(g*.42+3.)));
         float sp=hash(floor(g*26.)); c*=1.-.16*far*step(.972,sp)+.12*far*step(sp,.018); c=mix(c,c*vec3(.70,.66,.66),wet*.85); c=mix(c,vec3(.95,.93,.86),.35*wet*smoothstep(.80,.88,vn(g*vec2(1.1,1.4)+uTime*.05))); }
       else if(fx==17){ float h=vW.y+.10*vn(vec2(vO.x*7.+vMeta.z*3.,vO.y*5.-uTime*3.6)); c=mix(mix(vec3(1.,.90,.52),vec3(1.,.72,.26),smoothstep(.15,.18,h)),c,smoothstep(.33,.37,h)); c=mix(c,vec3(.90,.27,.12),smoothstep(.72,.78,h)*step(vMeta.z,29.)*.8); }   // yellow at the foot, orange, red tips; no discard in here, it would slow down every wall and floor
+      else if(fx==18){ float far=clamp(1.3-fwidth(g.x)*6.,0.,1.), sp=hash(floor(g*30.)); c*=.95+.07*vn(g*.7)+.05*vn(g*vec2(3.1,2.7)); c*=1.+far*(.16*step(.95,sp)-.12*step(sp,.06)); }   // asphalt: old patches and bright chippings
       if(fx==16||fx==6) cover=texture2D(uCast,(vW.xz-uCastRect.xy)/uCastRect.zw).r;
       c*=rough*(.955+.09*big);
       vec3 L=lightAt(N,vW,vLamp);
@@ -190,8 +191,9 @@ export const DOME_FRAG = /* glsl */ `
 /** The painted sea round the island: shallow turquoise at the rocks, a ring of lapping foam, drifting ripple streaks and a glint of sun or moon, melting into the haze far out. */
 export const WATER_VERT = /* glsl */ `varying vec3 vW; void main(){ vW=(modelMatrix*vec4(position,1.)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`;
 export const WATER_FRAG = /* glsl */ `
-  varying vec3 vW; uniform float uTime,uNight,uPx; uniform vec3 uKey,uKeyCol,uHaze; uniform vec4 uIsland; ${NOISE}
-  void main(){ vec2 q=(vW.xz-uIsland.xy)/uIsland.zw; float a=atan(q.x,q.y), e=pow(pow(abs(q.x),${ISLAND.pow.toFixed(2)})+pow(abs(q.y),${ISLAND.pow.toFixed(2)}),${(1 / ISLAND.pow).toFixed(4)})/(1.+.022*sin(a*5.+1.)+.014*sin(a*11.));
+  varying vec3 vW; uniform float uTime,uNight,uPx; uniform vec3 uKey,uKeyCol,uHaze; uniform vec4 uIsland,uFar; uniform float uEdge; ${NOISE}
+  float ring(vec2 q,float a){ return pow(pow(abs(q.x),${ISLAND.pow.toFixed(2)})+pow(abs(q.y),${ISLAND.pow.toFixed(2)}),${(1 / ISLAND.pow).toFixed(4)})/(1.+.022*sin(a*5.+1.)+.014*sin(a*11.)); }
+  void main(){ vec2 q=(vW.xz-uIsland.xy)/uIsland.zw; float a=atan(q.x,q.y), e=ring(q,a); q=(vW.xz-uFar.xy)/uFar.zw; { float a2=atan(q.x,q.y), e2=1.+(ring(q,a2)-1.)*uFar.z*.033; if(e2<e){ e=e2; a=a2; } }   // two islands: the nearer shore counts
     if(e<.93)discard;
     vec2 g=vW.xz; float d=distance(cameraPosition,vW), shore=1.-smoothstep(1.,1.35,e);
     vec3 sd=mix(vec3(.24,.55,.68),vec3(.44,.78,.76),shore), sn=mix(vec3(.07,.10,.27),vec3(.15,.22,.44),shore), c=mix(sd,sn,uNight);
@@ -203,7 +205,7 @@ export const WATER_FRAG = /* glsl */ `
     c*=mix(vec3(1.),uKeyCol,.35); c+=mix(vec3(1.,.93,.70),vec3(.80,.85,1.),uNight)*sp*.55;
     c=mix(c,uHaze,smoothstep(20.,120.,d-max(0.,cameraPosition.y-14.)*1.4)*.75);
     c*=1.+(hash(floor(gl_FragCoord.xy/uPx)+.5)-.5)*.035;
-    gl_FragColor=vec4(c,mix(max(foam*.92,mix(.34,.80,smoothstep(1.,1.10,e))),1.,smoothstep(1.08,1.24,e))*(1.-smoothstep(100.,145.,d))); }`;
+    gl_FragColor=vec4(c,mix(max(foam*.92,mix(.34,.80,smoothstep(1.,1.10,e))),1.,smoothstep(1.08,1.24,e))*(1.-smoothstep(uEdge*.68,uEdge,d))); }`;
 
 /** Pollen by day, fireflies by night. */
 export const MOTE_VERT = /* glsl */ `attribute vec4 aSeed; uniform float uTime,uNight,uSize; varying float vA; void main(){ vec3 p=position; float t=uTime*(.25+aSeed.x*.35); p+=vec3(sin(t+aSeed.y*9.),sin(t*1.3+aSeed.z*7.)*.45,cos(t*.9+aSeed.w*8.))*(.5+aSeed.x); vA=mix(.35,.5+.5*sin(uTime*(1.1+aSeed.z*2.)+aSeed.y*20.),uNight); vec4 v=viewMatrix*vec4(p,1.); gl_PointSize=min(uSize*(.6+aSeed.w)*mix(.7,1.5,uNight)/max(.2,-v.z),uSize*.20); gl_Position=projectionMatrix*v; }`;
@@ -231,3 +233,15 @@ export const WAKE_FRAG = /* glsl */ `varying vec2 vP; varying vec3 vK; uniform f
 /** Water thrown up by a leap. */
 export const DROP_VERT = /* glsl */ `attribute vec4 aSeed; uniform vec3 uAt; uniform float uAge,uSize; varying float vA; void main(){ float a=aSeed.x*6.283, t=uAge*(1.+.25*aSeed.w); vec2 o=vec2(sin(a),cos(a))*(.35+1.5*aSeed.y)*(.25+t); vec3 p=uAt+vec3(o.x,(1.6+3.6*aSeed.z)*t-4.9*t*t,o.y); vA=step(uAt.y-.02,p.y); vec4 v=viewMatrix*vec4(p,1.); gl_PointSize=vA*uSize*(.5+aSeed.w)*.55/max(.5,-v.z); gl_Position=projectionMatrix*v; }`;
 export const DROP_FRAG = /* glsl */ `varying float vA; uniform float uNight; void main(){ if(vA<.5||length(gl_PointCoord-.5)>.5) discard; gl_FragColor=vec4(mix(vec3(.96,1.,1.),vec3(.55,.62,.86),uNight),.95); }`;
+
+/** Car windows: smoked, with a band of sky across them. */
+export const CARGLASS_VERT = /* glsl */ `attribute vec4 aMeta; uniform mat4 uBones[${BONE.COUNT}]; varying vec3 vW,vN; void main(){ mat4 B=uBones[int(aMeta.x+.5)]; vW=(B*vec4(position,1.)).xyz; vN=mat3(B)*normal; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`;
+export const CARGLASS_FRAG = /* glsl */ `varying vec3 vW,vN; uniform vec3 uKeyCol; void main(){ vec3 r=reflect(normalize(vW-cameraPosition),normalize(vN)); float h=r.y+.12*sin(r.x*3.+r.z*2.), s=smoothstep(.34,.37,h)*(1.-smoothstep(.62,.65,h))+.55*smoothstep(.72,.74,h)*(1.-smoothstep(.79,.81,h)); gl_FragColor=vec4(mix(vec3(.07,.09,.14),vec3(.80,.92,.95)*mix(uKeyCol,vec3(1.),.3),s),.40+.30*s); }`;
+/** The soft shadow under every car, and the light its headlamps throw ahead at night. */
+export const CARSHADE_VERT = /* glsl */ `attribute vec4 iAt,iK; varying vec2 vP; flat varying vec4 vK; void main(){ vK=iK; vP=position.xz*vec2(iK.x,iK.y); float s=sin(iAt.w),c=cos(iAt.w); vec2 q=vP+vec2(0.,iK.z*iK.y); vec3 w=vec3(iAt.x+q.x*c+q.y*s,iAt.y+q.y*iK.w,iAt.z+q.y*c-q.x*s); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`;
+export const CARSHADE_FRAG = /* glsl */ `varying vec2 vP; flat varying vec4 vK; uniform float uNight; void main(){
+  if(vK.z<.5){ vec2 q=abs(vP)-(vK.xy-vec2(.62)); float d=length(max(q,0.))+min(max(q.x,q.y),0.), a=(1.-smoothstep(-.28,.56,d))*.52; if(a<.005)discard; gl_FragColor=vec4(.10,.06,.12,a); return; }
+  float z=vP.y+vK.y, u=vP.x, w=.80+z*.26, a=0.; for(int i=0;i<2;i++){ float x=u+(i==0?.62:-.62); a+=(1.-smoothstep(.10,1.,abs(x)/w)); } a=min(a,1.)*smoothstep(0.,.8,z)*(1.-smoothstep(vK.y*.7,vK.y*2.,z))*uNight*.50; if(a<.005)discard; gl_FragColor=vec4(1.,.90,.64,a); }`;
+/** A ghost: the car of an earlier lap, or somebody else's, as a pane of pale light. */
+export const GHOST_VERT = /* glsl */ `attribute vec4 aMeta; uniform mat4 uBones[${BONE.COUNT}]; varying vec3 vW,vN; void main(){ mat4 B=uBones[int(aMeta.x+.5)]; vW=(B*vec4(position,1.)).xyz; vN=mat3(B)*normal; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`;
+export const GHOST_FRAG = /* glsl */ `varying vec3 vW,vN; uniform vec3 uCol; uniform float uA; void main(){ vec3 v=normalize(cameraPosition-vW); float f=1.-abs(dot(normalize(vN),v)), a=(.10+.62*pow(f,1.6))*uA*smoothstep(3.,7.,distance(cameraPosition,vW)); if(a<.01)discard; gl_FragColor=vec4(mix(uCol,vec3(1.),f*.6),a); }`;

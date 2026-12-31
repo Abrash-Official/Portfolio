@@ -2,15 +2,16 @@
 
 An interactive, hand-painted 3D house built with Vite, TypeScript and Three.js. No 3D model files, no physics engine: every wall, cushion, roof tile and trophy is generated in code.
 
-## Three views
+## Four views
 
 | View | What it is | Direct link |
 |---|---|---|
 | 3D | The open dollhouse, seen from above | `/` |
 | TPP | Third-person view: the camera follows the character, with ceilings and a roof on the house | `/#tpp` |
+| FPP | First-person view: through his own eyes, on foot, on the motorbike and at the wheel | `/#fpp` |
 | 2D | A plain page with the same content. It does not download the 3D code | `/#classic` |
 
-Switch with the buttons at the top, or press V to go between 3D and TPP.
+Switch with the buttons at the top, or press V to go from 3D to TPP to FPP.
 
 ## Run it
 
@@ -41,10 +42,10 @@ Files under `/assets/*` are cached for a year. When you replace a picture, give 
 | Use things | E nearby, or click them | Tap them, or the button that appears |
 | Stand up | Esc, Space, or just walk | Stand up button |
 | Laugh | L | |
-| Look around | Scroll to zoom, drag to turn. In TPP, click once to look with the mouse and press Esc to free it | Pinch to zoom, drag to turn |
-| Switch 3D / TPP | V, or the buttons at the top | The buttons at the top |
+| Look around | Scroll to zoom, drag to turn. In TPP and FPP, click once to look with the mouse and press Esc to free it | Pinch to zoom, drag to turn |
+| Switch 3D / TPP / FPP | V, or the buttons at the top | The buttons at the top |
 
-In TPP a click on the floor does not walk: use WASD, or on touch the thumbstick.
+In TPP and FPP a click on the floor does not walk: use WASD, or on touch the thumbstick.
 
 He can hop onto the coffee table, the gallery bench, the stools and the tyres, and over the garden fence.
 
@@ -76,7 +77,7 @@ It stands in the garage. Walk up to it and press E (or tap it) to get on. The ga
 
 | | Desktop | Touch |
 |---|---|---|
-| Ride | W gas, S brake and reverse, A and D steer, the same in 3D and TPP | In TPP: stick up for gas, sideways to steer, down to reverse. In 3D: the stick points the way |
+| Ride | W gas, S brake and reverse, A and D steer, the same in every view | In TPP and FPP: stick up for gas, sideways to steer, down to reverse. In 3D: the stick points the way |
 | Ride there by itself (3D) | Click where to go | Tap where to go |
 | Faster | Hold Shift | Push the stick to the edge |
 | Brake | Space | Brake button |
@@ -85,6 +86,21 @@ It stands in the garage. Walk up to it and press E (or tap it) to get on. The ga
 It turns like a real one: at walking pace it goes where the bars point, and faster than that it has to lean first, with the bars almost straight and the back wheel following its own line. Holding a full turn costs speed.
 
 It is slow indoors and fast on grass and paving. On sand it only reaches about half its speed, slides a little, throws up sand and leaves tracks, and the sea slows it to a crawl. The engine and the tyres sound different on each. It stays where you leave it until the page is reloaded.
+
+### The race track
+
+The road in front of the garage goes over a bridge to an island with a circuit. The *Race* button takes you straight there. Drive or ride onto the track and the clock starts at the line; a lap only counts if it goes all the way round without leaving the road.
+
+Beside the track is a showroom: Bugatti Chiron, Koenigsegg Jesko, Lamborghini Aventador, Ferrari F40, McLaren P1, Porsche 911 GT3, Nissan Skyline GT-R, Ford Mustang, a formula car, Fiat 500 and Mercedes G-Class. Each has its own speed, grip and engine sound.
+
+| | Desktop | Touch |
+|---|---|---|
+| Get in a car, or out of it | E | Tap it, *Get out* button |
+| Drive | The same keys as the motorbike | The same as the motorbike |
+| Start a race: five lights, three laps | F in a car or on the motorbike | *Start a race* button |
+| Back onto the road when stuck | R | *Back on track* button |
+
+Your best lap in each vehicle is kept in the browser, and after that its ghost drives along for you to beat. Other people cannot join yet: `src/race/` keeps every vehicle as a small packed state and a race takes any number of drivers, so a server that passes those states on is what is missing. The speedometer counts double, because the circuit is small.
 
 ### The cat
 
@@ -126,6 +142,12 @@ src/world/Bike.ts           the motorbike: riding
 src/world/mount.ts          getting on and off it, step by step
 src/world/superbike.ts      its shape and colours
 src/world/bikeFrame.ts      where the rider sits, holds on and puts their feet
+src/world/circuit.ts        where the race track, the bridge and the showroom are
+src/world/Speedway.ts       what they look like
+src/world/Cars.ts           the cars: getting in, driving, parking, the ghost
+src/world/carModels.ts      the shape, colours, handling and engine of each car
+src/world/carKit.ts         what car bodies are made with
+src/race/                   how cars drive, laps and races, recorded laps, vehicle states for multiplayer
 src/world/Cat.ts            the cat: where it goes, following, eating, riding along
 src/world/catBody.ts        its shape and movements
 src/world/beach.ts          what is on the beach and where
@@ -140,7 +162,7 @@ src/world/attack.ts         the leap out of the water, second by second
 src/world/ShoreLife.ts      fish, turtles, crabs and birds: where they are and what they do
 src/world/creatures.ts      their shapes, colours and movements
 src/world/                  collisions, path finding, interactions, sky, textures
-src/systems/FollowCamera.ts the third-person camera
+src/systems/FollowCamera.ts the third-person and first-person camera
 src/systems/                dollhouse camera, input, sound, storage, achievements
 src/games/                  Data Snake and Neural Breaker (loaded on demand)
 src/ui/                     HUD, windows, 2D view, icons
@@ -155,6 +177,10 @@ reference/beach.html        the beach things on their own, one at a time or all 
 reference/beach.js          the same as a module: createBeach('palm')
 reference/animals.html      every fish, turtle, crab and bird on its own
 reference/animals.js        the same as a module: createAnimal('turtle')
+reference/cars.html         every car on its own, with its engine
+reference/cars.js           the same as a module: createCar('jesko')
+reference/track.html        the race track, showroom and bridge on their own
+reference/track.js          the same as a module: createTrack(renderer)
 reference/moves.html        the character sitting by the fire, swimming, wet, drinking, lying down, getting on the bike, attacked by a shark
 reference/moves.js          the character with all of that as a module
 ```

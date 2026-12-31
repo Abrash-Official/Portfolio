@@ -50,13 +50,13 @@ export class HouseBuilder {
   private readonly atlas: Atlas; private readonly own: { dispose(): void }[] = []; private readonly bones = Array.from({ length: BONE.COUNT }, () => new THREE.Matrix4());
   private readonly wallY = WALLS.map(() => 0); private readonly wallV = WALLS.map(() => 0); private readonly trophyT = achievements.map(() => 0);
   private shadowRT: THREE.WebGLRenderTarget | null = null; private shadowSize = 0; private readonly shadowCam = new THREE.OrthographicCamera(-23, 23, 20, -20, 1, 90); readonly shadowScene = new THREE.Scene(); private shadowDirty = true;
-  /** Third-person view: walls up, ceilings and roof on. */ roofOn = false; blocks: Block[] = []; private readonly lid: THREE.Object3D[] = []; private roofK = 0; private fillGeo: THREE.BufferGeometry | null = null;
+  /** Third-person view: walls up, ceilings and roof on. */ roofOn = false; blocks: Block[] = []; /** solid things away from the house that stop the camera */ readonly farBlocks: Block[] = []; private readonly lid: THREE.Object3D[] = []; private roofK = 0; private fillGeo: THREE.BufferGeometry | null = null;
   /** The house cut into zones for the third-person view, where most of it is out of sight. */ private raw: { batch: MeshBatch; index: number[] } | null = null; private readonly whole: THREE.Mesh[] = []; private readonly zones: { name: string; mesh: THREE.Mesh }[] = []; /** stretches of one buffer that lie end to end, in order: neighbours in sight are drawn in one go */ private readonly runs: { name: string; mesh: THREE.Mesh; from: number; to: number }[][] = []; private zoned = false; private readonly corner = new THREE.Vector4(); /** each room in sight, and the part of the screen it can show up in */ private readonly seen = new Map<string, number[]>(); private readonly todo: string[] = []; private gates: Gate[] = [];
   private readonly m = new THREE.Matrix4(); private readonly hingeBox = DOOR_W - .05;
 
   readonly mats: Record<'fill' | 'hull' | 'edge' | 'decal' | 'glass' | 'depth' | 'halo', THREE.ShaderMaterial>;
 
-  constructor(private readonly renderer: THREE.WebGLRenderer, private readonly high: boolean) {
+  constructor(readonly renderer: THREE.WebGLRenderer, private readonly high: boolean) {
     const aniso = Math.min(high ? 8 : 2, renderer.capabilities.getMaxAnisotropy()); this.atlas = new Atlas(high ? 1 : .5, aniso);
     this.doors = DOORS.map(def => ({ def, open: false, angle: 0, velocity: 0, target: 0, side: 1, opened: false })); this.tv = new TvScreen(aniso);
     const v3 = (h: string) => new THREE.Vector3(...hex(h)), key = new THREE.Vector3(...KEY_LIGHT).normalize();
@@ -117,7 +117,7 @@ export class HouseBuilder {
     const raw = this.raw!, [f, h, , d] = this.whole.map(m => m.geometry), plain = new THREE.BufferGeometry(); for (const k in f.attributes) plain.setAttribute(k, f.attributes[k]); plain.setIndex(new THREE.BufferAttribute(new Uint32Array(raw.index), 1)); this.own.push(plain); this.split(raw.batch, plain, h, d); this.raw = null;
     const soft = new Map<THREE.Material, THREE.ShaderMaterial>(); for (const { name, mesh } of this.zones) if (name === 'garden') { const p = mesh.material as THREE.ShaderMaterial; let s = soft.get(p); if (!s) { s = new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: p.vertexShader, fragmentShader: p.fragmentShader, side: p.side, defines: { ...p.defines, VEIL: this.veil.k.length } }); soft.set(p, s); this.own.push(s); } this.veil.meshes.push({ x: mesh, plain: p, soft: s }); }
     { const g = new THREE.PlaneGeometry(.01, .01), s = new THREE.Scene(); for (const m of soft.values()) s.add(new THREE.Mesh(g, m)); this.renderer.compile(s, new THREE.Camera()); g.dispose(); }   // ready before the first tree gets in the way
-    this.furnitureBlocks(); this.syncBlocks();
+    this.furnitureBlocks(); this.blocks.push(...this.farBlocks); this.syncBlocks();
   }
   /** One small mesh per zone and material. They share the big buffers and only differ in the stretch they draw. */
   private split(b: MeshBatch, fill: THREE.BufferGeometry, hull: THREE.BufferGeometry, decal: THREE.BufferGeometry | null, each?: (m: THREE.Mesh) => void): void {
@@ -137,8 +137,12 @@ export class HouseBuilder {
       const shut = g.id === 'gate' ? this.gate.k === 0 : g.door && !g.door.open && Math.abs(g.door.angle) < .004, q = this.shows(shut ? g.shut! : g.box, vp, view); if (!q) continue;
       const old = seen.get(to); if (old && old[0] <= q[0] && old[1] <= q[1] && old[2] >= q[2] && old[3] >= q[3]) continue; seen.set(to, old ? [Math.min(old[0], q[0]), Math.min(old[1], q[1]), Math.max(old[2], q[2]), Math.max(old[3], q[3])] : q); todo.push(to); } }
     for (const z of this.zones) { const on = z.name === 'shell' || z.name === 'lid' || seen.has(z.name === 'roof' || z.name === 'garden' ? 'outside' : z.name); z.mesh.visible = on; z.mesh.renderOrder = z.name === here ? 0 : z.name === 'shell' ? .1 : z.name === 'lid' ? .15 : z.name === 'outside' ? .4 : z.name === 'garden' ? .35 : z.name === 'roof' ? .25 : .3; } for (const l of this.runs) { let head: typeof l[number] | null = null, end = -1; for (const r of l) { r.mesh.geometry.setDrawRange(r.from, r.to - r.from); if (!r.mesh.visible || r.name === here) { head = null; continue; } if (head && end === r.from) { r.mesh.visible = false; head.mesh.geometry.setDrawRange(head.from, r.to - head.from); } else head = r; end = r.to; } }
-    this.tv.mesh.visible = seen.has('living'); return seen.has('outside');
+    this.tv.mesh.visible = seen.has('living') && c.x < 40;
+    if (c.x > 34) for (const z of this.zones) if (z.name in ROOMS && z.mesh.material !== this.mats.fill) z.mesh.visible = false;   // ink inside the rooms is too fine to see through a window from the bridge
+    if (c.x > 54) { const near = this.pyramid.setFromProjectionMatrix(vp).intersectsSphere(this.whereItIs); for (const z of this.zones) if (z.mesh.material !== this.mats.fill || !near || z.name in ROOMS || z.name === 'lid') z.mesh.visible = false; }   // from the race track it is a small house on the horizon: shapes are enough
+    return seen.has('outside');
   }
+  private readonly pyramid = new THREE.Frustum(); private readonly whereItIs = new THREE.Sphere(new THREE.Vector3(2, 1, 1), 34);
   /** Can this spot be seen from the camera? Only says no for rooms that were left out. */
   sees(x: number, z: number): boolean { return !this.zoned || this.seen.has(roomAt(x, z)); }
   /** Something that casts a shadow has moved. */

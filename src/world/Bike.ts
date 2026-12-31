@@ -13,6 +13,7 @@ import type { Surface } from './layout';
 import { BEAM_FRAG, BEAM_VERT } from './shaders';
 import { SHADOW_LAYER } from '../avatar/GhibliAvatar';
 import type { Ride } from '../avatar/GhibliAvatar';
+import type { VehicleState } from '../race/vehicle';
 
 /** Everything below is in the bike's own frame: it faces +z, stands on y = 0, and is measured in metres. */
 const { front: FW, rear: RW } = WHEELS, BASE = FW.z - RW.z;
@@ -23,6 +24,8 @@ const HOME = { x: 9.75, z: 3.1, yaw: Math.PI / 2 };
 export const PACE = { room: 4.4, roomFast: 5.6, open: 10, fast: 15.5, back: 2.6 };
 /** The top speed of each gear. */
 const GEARS = [3.2, 5.4, 7.9, 10.6, 13.4, 17];
+/** On the race track it is let off the leash: how many times faster it goes there, by how far east it is. */
+export const FREE = 2.2;
 /** What the ground does to it: its share of the top speed, how hard the engine can push, how fast it slows down by itself, how far it can lean, and how much the back steps out. */
 const GRIP: Record<Surface, { top: number; push: number; drag: number; lean: number; loose: number }> = (() => {
   const road = { top: 1, push: 1, drag: 2.4, lean: .86, loose: 0 }; return { wood: road, rug: road, tile: road, stone: road, grass: { ...road, drag: 2.9, lean: .76, loose: .12 }, sand: { top: .48, push: .50, drag: 5.2, lean: .36, loose: 1 }, wet: { top: .66, push: .66, drag: 4.0, lean: .46, loose: .6 }, water: { top: .22, push: .36, drag: 9.5, lean: .22, loose: .4 } };
@@ -42,7 +45,7 @@ export class Bike {
   x = HOME.x; z = HOME.z; yaw = HOME.yaw; v = 0; phase: 'parked' | 'mount' | 'ride' | 'dismount' = 'parked';
   readonly item: Interactable; readonly rider: Ride = { x: 0, y: 0, z: 0, yaw: 0, roll: 0, steer: 0, k: 0, speed: 0, pitch: 0 };
   /** Engine speed and how hard it is pulling, 0 to 1. The engine drops back at every change of gear. */ rpm = 0; load = 0; private gear = 0; private shift = 0; /** it has just run into something this hard, 0 to 1 */ onBump: ((hard: number) => void) | null = null;
-  /** what the tyres are on, and the back wheel throwing up sand or water (0 to 1) */ on: Surface = 'stone'; digging = 0; private readonly grip = { ...GRIP.stone }; /** how fast it is turning, the lean it is held at, the flick of the bars that tips it over, and how far the back has stepped out */ turning = 0; private flick = 0; private slide = 0; private y = 0; private pitch = 0; private clock = 0;
+  /** what the tyres are on, and the back wheel throwing up sand or water (0 to 1) */ on: Surface = 'stone'; digging = 0; private readonly grip = { ...GRIP.stone }; /** how fast it is turning, the lean it is held at, the flick of the bars that tips it over, and how far the back has stepped out */ turning = 0; private flick = 0; private slide = 0; y = 0; private pitch = 0; private clock = 0;
   onParked: (() => void) | null = null; /** a gear has gone in */ onShift: ((hard: number) => void) | null = null;
   private steer = 0; private lean = 0; private spin = 0; /** the bars turn no further than the fairing allows */ private bars = 0; private easy = 0; private gain = 0; private dive = 0; private stand = 1; private k = 0; private leaving = false; private blocked = 0; private pace = 0; private pull = 0; private readonly drift = { x: 0, z: 0 }; private reach = 5.6; private backing = 0; private backGas = -1; private rear = false; private backTurn = 0; /** which way out of the last thing it hit, and how long to keep heading that way */ private away = 0; private dodge = 0; private route: number[] = []; private map: Pathfinder | null = null; private lost = 0; private tries = 0; private best = 1e9;
   private readonly from = { x: 0, z: 0, yaw: 0 }; private readonly boxes: Collider[] = []; private readonly meshes: THREE.Mesh[] = []; private readonly caster: THREE.Mesh; private readonly own: { dispose(): void }[] = [];
@@ -54,7 +57,7 @@ export class Bike {
     // the same paint as the house, but lit by the lamps of whichever room it is in
     const lit = { ...U, uLamp: { value: this.lit } }, paint = (s: THREE.ShaderMaterial) => { const q = new THREE.ShaderMaterial({ uniforms: lit, vertexShader: s.vertexShader, fragmentShader: s.fragmentShader, defines: { ...s.defines }, side: s.side }); this.own.push(q); return q; };
     const add = (g: THREE.BufferGeometry, m: THREE.Material, order = .3) => { const q = new THREE.Mesh(g, m); q.frustumCulled = false; q.matrixAutoUpdate = false; q.renderOrder = order; this.own.push(g); return q; };
-    const fill = MeshBatch.geometry(b.fill), twin = add(fill, M.depth); twin.layers.set(SHADOW_LAYER);
+    const fill = this.shape = MeshBatch.geometry(b.fill), twin = add(fill, M.depth); twin.layers.set(SHADOW_LAYER);
     this.meshes.push(add(fill, paint(M.fill)), add(MeshBatch.geometry(b.hull), M.hull), add(b.edgeGeometry(), M.edge), add(MeshBatch.geometry(b.decals), paint(M.decal)));
     const bm = new THREE.ShaderMaterial({ uniforms: this.beamU, vertexShader: BEAM_VERT, fragmentShader: BEAM_FRAG, transparent: true, depthWrite: false }); this.own.push(bm);
     this.beam = add(new THREE.PlaneGeometry(4.4, 8).rotateX(-Math.PI / 2).translate(0, 0, 2.6), bm, 2); this.meshes.push(this.beam, twin);
@@ -63,13 +66,18 @@ export class Bike {
     this.item = { id: 'bike', kind: 'bike', room: 'garage', label: 'Ride the bike', spot: [0, 0], r: 1.15, anchor: [0, 1.32, 0], box: [0, 0, 0, 0, 0, 0] }; house.interactables.push(this.item); this.park(); this.pose();
   }
 
+  /** its geometry, for the ghost of an earlier lap */ readonly shape: THREE.BufferGeometry;
   private build(b: MeshBatch): void { buildSuperbike((part, fn) => b.withBone(BONE.BIKE + part, () => fn(b)), this.house.bikeDecals); }
 
   /* ================= getting on and off ================= */
   get ridden(): boolean { return this.phase !== 'parked'; }
   get steady(): boolean { return this.phase === 'ride'; }
   /** Speed as a share of flat out. */
-  get rush(): number { return Math.min(1, Math.abs(this.v) / PACE.fast); }
+  get rush(): number { return Math.min(1, Math.abs(this.v) / (PACE.fast * this.free)); }
+  /** 1 at home, more on the race track */ private free = 1; get cog(): number { return this.gear + 1; }
+  /** Lets go of the ground and stands somewhere else, for the starting grid. */
+  put(x: number, z: number, yaw: number): void { Object.assign(this, { x, z, yaw, v: 0, steer: 0, lean: 0, turning: 0, slide: 0, flick: 0 }); this.route.length = 0; this.settleOn(0); this.fillRider(); this.pose(); }
+  state(out: VehicleState): VehicleState { out.kind = 'bike'; out.x = this.x; out.z = this.z; out.yaw = this.yaw; out.v = this.v; out.steer = this.bars; out.roll = this.lean; return out; }
 
   mount(from: { x: number; z: number }, yaw: number): void {
     if (this.phase !== 'parked') return; Object.assign(this.from, { x: from.x, z: from.z, yaw }); this.phase = 'mount'; this.k = 0; this.leaving = false; this.route.length = 0; this.house.collisions.setEnabled('bike', false); this.cast(false);
@@ -120,7 +128,7 @@ export class Bike {
   }
   /** Works through six gears: the engine winds up, drops back and winds up again. Once it holds a steady speed it goes for a tall gear and settles down. */
   private engine(dt: number): void {
-    const e = (k: number) => 1 - Math.exp(-k * dt), v = Math.abs(this.v), on = this.phase === 'ride', pull = on && !this.leaving ? this.pull : 0, n = GEARS.length - 1, was = this.gear; this.shift = Math.max(0, this.shift - dt);
+    const e = (k: number) => 1 - Math.exp(-k * dt), v = Math.abs(this.v) / this.free, on = this.phase === 'ride', pull = on && !this.leaving ? this.pull : 0, n = GEARS.length - 1, was = this.gear; this.shift = Math.max(0, this.shift - dt);
     const hard = pull > .3 && this.gain > 1.2; this.easy = pull > .1 && !hard && v > 2 ? this.easy + dt : 0;
     if (this.gear < n && (v > GEARS[this.gear] * .94 || (this.easy > .55 && v > GEARS[this.gear + 1] * .50))) { this.gear++; this.easy = 0; this.shift = .10; } else if (this.gear && (v < GEARS[this.gear - 1] * .56 || (hard && v < GEARS[this.gear - 1] * .80))) { this.gear--; this.shift = .07; }
     if (this.gear > was && hard) this.onShift?.(Math.min(1, .35 + v / 14));
@@ -132,9 +140,9 @@ export class Bike {
     let gas = r.gas, turn = r.turn, limit = Infinity; const inside = roomAt(this.x, this.z) !== 'outside'; if (r.gas || r.turn || r.to) this.route.length = 0; let to = r.to;
     let near = 9; if (this.route.length) { const q = this.navigate(dt); if (q) { to = q.to; limit = q.limit; near = q.near; } }
     if (to) [gas, turn] = this.aim(to, dt, [-1.5, 0, 1.5].some(o => roomAt(this.x + Math.sin(this.yaw) * o, this.z + Math.cos(this.yaw) * o) !== 'outside'), near); else { this.backing = this.blocked = this.dodge = 0; this.rear = false; }
-    this.on = surfaceAt(this.x, this.z); const G = this.grip, ground = GRIP[this.on], blend = 1 - Math.exp(-7 * dt); for (const k of ['top', 'push', 'drag', 'lean', 'loose'] as const) G[k] += (ground[k] - G[k]) * blend;
-    const slow = inside || this.entering(), corner = 1 - .36 * Math.abs(turn) * smooth(3.5, 8, Math.abs(this.v)), top = Math.min(limit, slow ? r.fast ? PACE.roomFast : PACE.room : (r.fast ? PACE.fast : PACE.open) * G.top * corner), want = gas > 0 ? top * gas : PACE.back * gas; let rate = slow && this.v > top ? 15 : G.drag;
-    if (r.brake || this.leaving) { gas = 0; rate = 19; } else if (gas > 0) rate = this.v < 0 ? 14 : this.v > want ? (slow || limit < Infinity ? 15 : Math.max(4.5, G.drag * 1.5)) : (r.fast ? 11 : 8.5) * G.push * (1 - .55 * this.v / PACE.fast); else if (gas < 0) rate = this.v > .05 ? 16 : 4.5;
+    this.free = 1 + (FREE - 1) * smooth(26, 54, this.x); this.on = surfaceAt(this.x, this.z); const G = this.grip, ground = GRIP[this.on], blend = 1 - Math.exp(-7 * dt); for (const k of ['top', 'push', 'drag', 'lean', 'loose'] as const) G[k] += (ground[k] - G[k]) * blend;
+    const F = this.free, slow = inside || this.entering(), corner = 1 - .36 * Math.abs(turn) * smooth(3.5, 8, Math.abs(this.v)), top = Math.min(limit, slow ? r.fast ? PACE.roomFast : PACE.room : (r.fast ? PACE.fast : PACE.open) * F * G.top * (this.on === 'grass' && F > 1.5 ? .55 : 1) * corner), want = gas > 0 ? top * gas : PACE.back * gas; let rate = slow && this.v > top ? 15 : G.drag;
+    if (r.brake || this.leaving) { gas = 0; rate = 19; } else if (gas > 0) rate = this.v < 0 ? 14 : this.v > want ? (slow || limit < Infinity ? 15 : Math.max(4.5, G.drag * 1.5)) : (r.fast ? 11 + 3 * (F - 1) : 8.5) * G.push * (1 - .55 * this.v / PACE.fast / F); else if (gas < 0) rate = this.v > .05 ? 16 : 4.5;
     const goal = r.brake || this.leaving || !gas ? 0 : want; this.pull = Math.min(1, Math.abs(gas)) * (this.v > want + .3 ? .25 : 1); this.v += clamp(goal - this.v, -rate * dt, rate * dt);
     // Walking pace: it goes where the bars point. Faster: he tips it over, and only the lean brings it round, so a turn builds up and fades instead of snapping in.
     const pace = Math.abs(this.v), wall = (roomAt(this.x, this.z) !== 'outside' || slow) ? LOCK.room : LOCK.open, lean = G.lean * (this.v < 0 ? .5 : 1), lock = Math.min(wall, Math.atan(BASE * PULL * Math.tan(lean) / Math.max(.25, pace * pace))); this.steer += (turn * lock - this.steer) * (1 - Math.exp(-(turn ? 7 : 9) * dt));
@@ -190,6 +198,11 @@ export class Bike {
     body.multiply(m.makeRotationZ(-this.lean)).multiply(m.makeRotationX(this.dive)); B[i + 1].copy(body).multiply(m.makeTranslation(STEM.x, STEM.y, STEM.z)).multiply(n.makeRotationAxis(RAKE, this.bars)).multiply(m.makeTranslation(-STEM.x, -STEM.y, -STEM.z));
     B[i + 2].copy(B[i + 1]).multiply(m.makeTranslation(0, FW.r, FW.z)).multiply(n.makeRotationX(this.spin)).multiply(m.makeTranslation(0, -FW.r, -FW.z)); B[i + 3].copy(body).multiply(m.makeTranslation(0, RW.r, RW.z)).multiply(n.makeRotationX(this.spin)).multiply(m.makeTranslation(0, -RW.r, -RW.z));
     B[i + 4].copy(body).multiply(m.makeTranslation(STAND.x, STAND.y, STAND.z)).multiply(n.makeRotationX(1.35 * (1 - this.stand))).multiply(m.makeTranslation(-STAND.x, -STAND.y, -STAND.z));
+  }
+  /** The same parts for a bike in that state, somewhere else. */
+  ghostly(B: THREE.Matrix4[], s: VehicleState, y: number, spin: number): void {
+    const i = BONE.BIKE, { m, n } = this; B[i].makeRotationY(s.yaw).setPosition(s.x, y, s.z).multiply(m.makeRotationZ(-s.roll)); B[i + 1].copy(B[i]).multiply(m.makeTranslation(STEM.x, STEM.y, STEM.z)).multiply(n.makeRotationAxis(RAKE, s.steer)).multiply(m.makeTranslation(-STEM.x, -STEM.y, -STEM.z));
+    B[i + 2].copy(B[i + 1]).multiply(m.makeTranslation(0, FW.r, FW.z)).multiply(n.makeRotationX(spin)).multiply(m.makeTranslation(0, -FW.r, -FW.z)); B[i + 3].copy(B[i]).multiply(m.makeTranslation(0, RW.r, RW.z)).multiply(n.makeRotationX(spin)).multiply(m.makeTranslation(0, -RW.r, -RW.z)); B[i + 4].copy(B[i]).multiply(m.makeTranslation(STAND.x, STAND.y, STAND.z)).multiply(n.makeRotationX(1.35)).multiply(m.makeTranslation(-STAND.x, -STAND.y, -STAND.z));
   }
   /** Room light, headlight and whether it can be seen at all. */
   light(night: number, seen: boolean): void { for (const q of this.meshes) q.visible = seen; this.house.sampleLamp(this.x, this.z, this.lamp).multiplyScalar(1.9).toArray(this.lit); this.beamU.uNight.value = night; const on = this.phase === 'ride' ? 1 : 0; this.beamU.uOn.value += (on - this.beamU.uOn.value) * .12;

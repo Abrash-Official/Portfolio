@@ -1,3 +1,5 @@
+import { BRIDGE, deckAt, onDeck, paved, RIM, SPEEDWAY } from './circuit';
+
 /** The floor plan. x runs east, z runs south (towards the camera), 1 unit is about a metre. */
 export type RoomId = 'living' | 'projects' | 'achievements' | 'gaming' | 'garage' | 'outside';
 export interface Rect { x0: number; z0: number; x1: number; z1: number }
@@ -12,7 +14,7 @@ export const ROOMS: Record<Exclude<RoomId, 'outside'>, Rect & { name: string; sp
 /** Where he appears in the third-person view: x, z and the way he faces, with room behind him for the camera. */
 export const ARRIVE: Record<Exclude<RoomId, 'outside'>, [number, number, number]> = { living: [-.7, 4.7, 3.05], projects: [-5.2, -5.7, 3.5], achievements: [1.9, -5.5, 2.35], gaming: [-8.0, 3.0, 3.85], garage: [7.5, 1.7, 2.8] };
 export const ROOM_IDS = Object.keys(ROOMS) as Exclude<RoomId, 'outside'>[];
-export const OUTSIDE_NAME = 'Garden', BEACH_NAME = 'Beach';
+export const OUTSIDE_NAME = 'Garden', BEACH_NAME = 'Beach', TRACK_NAME = 'Race Track';
 
 export function roomAt(x: number, z: number): RoomId {
   for (const id of ROOM_IDS) { const r = ROOMS[id]; if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) return id; }
@@ -79,9 +81,17 @@ export const ringAt = (r: Ring, a: number, k = 1): [number, number] => { const s
 /** < 1 inside a ring. */
 const within = (r: Ring, x: number, z: number): number => { const a = (x - r.cx) / r.rx, b = (z - r.cz) / r.rz; return Math.pow(Math.pow(Math.abs(a), ISLAND.pow) + Math.pow(Math.abs(b), ISLAND.pow), 1 / ISLAND.pow) / wander(Math.atan2(a, b)); };
 export const coastAt = (x: number, z: number): number => within(COAST, x, z);
+/** Metres to the waterline of one island. */
+function shore(r: Ring, x: number, z: number, out?: { x: number; z: number }): number {
+  const u = within(r, x, z), p = ISLAND.pow, a = (x - r.cx) / r.rx, b = (z - r.cz) / r.rz, q = Math.pow(Math.max(u, .05), 1 - p), gx = Math.sign(a) * q * Math.pow(Math.abs(a), p - 1) / r.rx, gz = Math.sign(b) * q * Math.pow(Math.abs(b), p - 1) / r.rz, l = Math.max(.004, Math.hypot(gx, gz)); if (out) { out.x = gx / l; out.z = gz / l; } return (1 - u) / l;
+}
+/** The same for the island of the race track. */
+export const farShore = (x: number, z: number, out?: { x: number; z: number }): number => shore(SPEEDWAY, x, z, out);
+/** Over there rather than at home? */
+export const atTrack = (x: number, z: number): boolean => x > 41 && (x > 60 || farShore(x, z) > -8);
 /** Metres to the waterline: more than 0 on land, less than 0 in the sea. `out` receives the way to the water. */
 export function shoreAt(x: number, z: number, out?: { x: number; z: number }): number {
-  const u = coastAt(x, z), p = ISLAND.pow, a = (x - COAST.cx) / COAST.rx, b = (z - COAST.cz) / COAST.rz, q = Math.pow(Math.max(u, .05), 1 - p), gx = Math.sign(a) * q * Math.pow(Math.abs(a), p - 1) / COAST.rx, gz = Math.sign(b) * q * Math.pow(Math.abs(b), p - 1) / COAST.rz, l = Math.max(.004, Math.hypot(gx, gz)); if (out) { out.x = gx / l; out.z = gz / l; } return (1 - u) / l;
+  if (onDeck(x, z) && x > 30) { if (out) out.x = out.z = 0; return Math.max(4, shore(COAST, x, z)); } if (x < 24) return shore(COAST, x, z, out); const far = farShore(x, z), near = shore(COAST, x, z, out); if (far <= near) return near; if (out) farShore(x, z, out); return far;
 }
 /** He can wade this far in, in metres past the waterline. */
 export const WADE = 1.2;
@@ -91,19 +101,24 @@ export const SWIM = 30, DANGER = 13, SAFE = 9;
 export const seaSpot = (x: number, z: number, d: number): [number, number] => { const a = Math.atan2((x - COAST.cx) / COAST.rx, (z - COAST.cz) / COAST.rz); let k = 1 + d / 29; for (let i = 0; i < 3; i++) { const [u, v] = ringAt(COAST, a, k); k += (d + shoreAt(u, v)) / 29; } return ringAt(COAST, a, k); };
 /** How high the sand lies this far from the water: level, then a gentle slope, on into the sea. */
 const dune = (d: number): number => d < 0 ? WATER_Y + .163 * d - .07 * Math.max(0, -d - 1.4) ** 2 : -.04 - .76 * Math.pow(Math.max(0, 1 - d / 7), 1.5);
-export const sandAt = (x: number, z: number): number => dune(shoreAt(x, z));
+export const sandAt = (x: number, z: number): number => dune(x < 24 ? shore(COAST, x, z) : Math.max(shore(COAST, x, z), farShore(x, z)));
 /** Height of the ground out of doors and in: 0 in the house and on the grass, which ends in a small step down to the sand. */
-export function groundAt(x: number, z: number): number { const e = islandAt(x, z); if (e < .95) return 0; const g = e / wander(Math.atan2((x - ISLAND.cx) / ISLAND.rx, (z - ISLAND.cz) / ISLAND.rz)); if (g < 1) return 0; const s = sandAt(x, z), k = Math.min(1, (g - 1) / .022); return s * k * k * (3 - 2 * k); }
+export function groundAt(x: number, z: number): number {
+  if (x > BRIDGE.start && x < BRIDGE.end) { const off = Math.abs(z - BRIDGE.z) - BRIDGE.half; if (off <= 0) return deckAt(x); if (off < 3 && (x < BRIDGE.w0 + 1 || x > BRIDGE.w1 - 1)) return Math.max(land(x, z), deckAt(x) - off * .55); }   // sand banked up against the road
+  return land(x, z);
+}
+function land(x: number, z: number): number {
+  if (x > 38) { const d = farShore(x, z); if (d >= RIM + .6) return 0; const k = Math.min(1, Math.max(0, (RIM + .6 - d) / .6)); return dune(d) * k * k * (3 - 2 * k); } const e = islandAt(x, z); if (e < .95) return 0; const g = e / wander(Math.atan2((x - ISLAND.cx) / ISLAND.rx, (z - ISLAND.cz) / ISLAND.rz)); if (g < 1) return 0; const s = sandAt(x, z), k = Math.min(1, (g - 1) / .022); return s * k * k * (3 - 2 * k); }
 /** Out on the beach rather than on the grass? */
-export const onSand = (x: number, z: number): boolean => { const e = islandAt(x, z); return e > .95 && e / wander(Math.atan2((x - ISLAND.cx) / ISLAND.rx, (z - ISLAND.cz) / ISLAND.rz)) > 1.008; };
+export const onSand = (x: number, z: number): boolean => { if (x > 38) return !onDeck(x, z) && farShore(x, z) < RIM + .2; if (onDeck(x, z)) return false; const e = islandAt(x, z); return e > .95 && e / wander(Math.atan2((x - ISLAND.cx) / ISLAND.rx, (z - ISLAND.cz) / ISLAND.rz)) > 1.008; };
 
 /** What is underfoot: it decides how steps and tyres sound, and how fast one gets along. */
 export type Surface = 'wood' | 'rug' | 'tile' | 'stone' | 'grass' | 'sand' | 'wet' | 'water';
 const RUGS: [number, number, number, number][] = [[-2.55, -1.25, 2.55, 2.95]];
 export function surfaceAt(x: number, z: number): Surface {
   const room = roomAt(x, z); if (room !== 'outside') { if (RUGS.some(r => x > r[0] && x < r[2] && z > r[1] && z < r[3])) return 'rug'; return room === 'achievements' ? 'tile' : room === 'garage' ? 'stone' : 'wood'; }
-  if (onSand(x, z)) { const d = shoreAt(x, z); return d < -.15 ? 'water' : d < 1.5 ? 'wet' : 'sand'; }
-  if (x > 13 && x < 19.1 && z > GATE.z0 - .25 && z < GATE.z1 + .25) return 'stone'; if (z > 8 && z < 14.2 && Math.abs(x - 2.6 - Math.sin((z - 9.15) * .98) * .35) < .44) return 'stone'; return 'grass';
+  if (onDeck(x, z)) return 'stone'; if (onSand(x, z)) { const d = shoreAt(x, z); return d < -.15 ? 'water' : d < 1.5 ? 'wet' : 'sand'; }
+  if (x > 38) return paved(x, z) ? 'stone' : 'grass'; if (x > 13 && x < 19.1 && z > GATE.z0 - .25 && z < GATE.z1 + .25) return 'stone'; if (z > 8 && z < 14.2 && Math.abs(x - 2.6 - Math.sin((z - 9.15) * .98) * .35) < .44) return 'stone'; return 'grass';
 }
 
 /** Towards the key light. Shared by the house, its shadow map and the avatar. */

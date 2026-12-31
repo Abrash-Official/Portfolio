@@ -20,7 +20,7 @@ export class Sharks {
 
   constructor(U: Uniforms, private readonly sea: number) {
     this.pod = new SharkPod(COUNT, { uKey: U.uKey, uKeyCol: U.uKeyCol, uShadeCol: U.uShadeCol, uHaze: U.uHaze, uNight: U.uNight, uInk: U.uInk, uUnitPx: U.uUnitPx, uInkPx: U.uInkPx, uSea: { value: sea } }, -.5); this.group.add(this.pod.group);
-    this.all = Array.from({ length: COUNT }, (_, i) => { const a = [.55, 1.7, 2.9, 4.2, 5.4][i], out = [1.49, 1.53, 1.62, 1.57, 1.72][i], [x, z] = this.on(a, out), way = i % 2 ? 1 : -1; this.slope(x, z); this.pod.poses[i].size = [1.12, .92, 1.25, 1.0, 1.3][i]; return { x, z, yaw: Math.atan2(-this.g.z * way, this.g.x * way), v: 1.5, way, out, deep: .40, dive: 0, next: between(5, 16) + i * 4, leap: -1, wake: 1, ring: 9 }; });
+    this.all = Array.from({ length: COUNT }, (_, i) => { const a = [.55, 3.5, 2.9, 4.2, 5.4][i], out = [1.49, 1.53, 1.62, 1.57, 1.72][i], [x, z] = this.on(a, out), way = i % 2 ? 1 : -1; this.slope(x, z); this.pod.poses[i].size = [1.12, .92, 1.25, 1.0, 1.3][i]; return { x, z, yaw: Math.atan2(-this.g.z * way, this.g.x * way), v: 1.5, way, out, deep: .40, dive: 0, next: between(5, 16) + i * 4, leap: -1, wake: 1, ring: 9 }; });
     const list = () => new THREE.InstancedBufferAttribute(new Float32Array((COUNT + 1) * 4), 4).setUsage(THREE.DynamicDrawUsage), wake = new THREE.InstancedBufferGeometry(); wake.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, 0, -1, 1, 0, -1, -1, 0, 1, 1, 0, 1]), 3)); wake.setIndex([0, 2, 1, 1, 2, 3]); wake.setAttribute('iAt', this.wakeAt = list()); wake.setAttribute('iK', this.wakeK = list()); wake.instanceCount = COUNT + 1;   // the last one is the swimmer's own
     const seeds = new Float32Array(DROPS * 4), zero = new Float32Array(DROPS * 3); for (let i = 0; i < seeds.length; i++) seeds[i] = Math.random(); const drop = new THREE.BufferGeometry(); drop.setAttribute('position', new THREE.BufferAttribute(zero, 3)); drop.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 4)); this.dropU.uNight = U.uNight;
     const mw = new THREE.ShaderMaterial({ uniforms: { uTime: U.uTime, uNight: U.uNight }, vertexShader: WAKE_VERT, fragmentShader: WAKE_FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide }), md = new THREE.ShaderMaterial({ uniforms: this.dropU, vertexShader: DROP_VERT, fragmentShader: DROP_FRAG, transparent: true, depthWrite: false }), m = new THREE.Mesh(wake, mw); this.drops = new THREE.Points(drop, md); this.own.push(wake, drop, mw, md); m.renderOrder = -.4; this.drops.renderOrder = -.3; this.drops.visible = false; for (const o of [m, this.drops]) { o.frustumCulled = false; this.group.add(o); }
@@ -31,19 +31,21 @@ export class Sharks {
   /** Straight away from the island at this spot. */
   private slope(x: number, z: number): void { const e = coastAt(x, z), a = coastAt(x + .05, z) - e, b = coastAt(x, z + .05) - e, l = Math.hypot(a, b) || 1; this.g.x = a / l; this.g.z = b / l; }
 
+  private slopeAt(x: number, z: number): number { this.slope(x, z); return this.g.z; }
   /** Rings on the water where a swimmer pulls. */
   ripple(x: number, z: number, hard: number): void { const w = this.wash; w.x = x; w.z = z; w.ring = .55 - .3 * hard; w.k = hard; }
   /** Is he being hunted, 0 to 1, by how close the nearest one is? */
   get threat(): number { return this.near; } private near = 0;
   /** They let go and swim off. */
-  calmDown(): void { if (this.gripping) { const s = this.hunt[0], p = this.pod.poses[this.all.indexOf(s)], [x, z] = this.on(Math.atan2(s.z - COAST.cz, s.x - COAST.cx), 1.6); s.x = x; s.z = z; s.deep = 1.4; p.gape = p.bend = p.roll = p.pitch = 0; } for (const s of this.hunt) { s.dive = 1; s.next = 4; } this.hunt = []; this.circling = this.gripping = this.near = 0; }
+  calmDown(): void { if (this.gripping) { const s = this.hunt[0], p = this.pod.poses[this.all.indexOf(s)], [x, z] = this.on(Math.atan2(s.z - COAST.cz, s.x - COAST.cx), 1.6); s.x = x; s.z = z; s.deep = 1.4; p.gape = p.bend = p.roll = p.pitch = 0; } for (const s of this.hunt) { s.dive = 1; s.next = 4; if (s.x > 38) { [s.x, s.z] = this.on(s.z < COAST.cz ? 2.3 : .85, s.out); s.deep = 1.4; } } this.hunt = []; this.circling = this.gripping = this.near = 0; }
 
   /** Where the visitor is, and whether he is out in the garden. `swims`: he is afloat, and can be caught. */
   update(dt: number, hx: number, hz: number, outside: boolean, swims = false): void {
     const far = -shoreAt(hx, hz), H = this.hunt; this.wash.ring += dt; if (this.gripping) this.gripping += dt; else if (swims && far > DANGER - 2.5 && !H.length) { this.hunt = [...this.all].sort((a, b) => Math.hypot(a.x - hx, a.z - hz) - Math.hypot(b.x - hx, b.z - hz)).slice(0, 2); this.circling = 0; this.onAlarm?.(true); } else if (H.length && (!swims || far < SAFE)) { this.calmDown(); this.onAlarm?.(false); }
     if (this.hunt.length) { const s = this.hunt[0]; this.near = Math.max(.05, 1 - Math.hypot(s.x - hx, s.z - hz) / 22); if (far > SAFE + 1) this.circling += dt; }
-    const near = outside && coastAt(hx, hz) > .72; this.dropU.uAge.value += dt; this.drops.visible = this.dropU.uAge.value < 1.5;
+    const near = outside && hx < 27 && coastAt(hx, hz) > .72; this.dropU.uAge.value += dt; this.drops.visible = this.dropU.uAge.value < 1.5;
     this.all.forEach((s, i) => {
+      if (s.x > 34 && -this.slopeAt(s.x, s.z) * s.way > 0 && !this.hunt.includes(s)) s.way = -s.way;   // the bridge is in the way: back again
       const p = this.pod.poses[i], e = coastAt(s.x, s.z); this.slope(s.x, s.z); const gx = this.g.x, gz = this.g.z; let dx = -gz * s.way + gx * clamp((s.out - e) * 7, -1.2, 1.2), dz = gx * s.way + gz * clamp((s.out - e) * 7, -1.2, 1.2), want = 1.45 + .25 * Math.sin(p.stroke * .05 + i);
       if (i === 0 && near) {   // round and round in front of him, as close as the rocks allow
         this.slope(hx, hz); const k = Math.max(0, 1.52 / coastAt(hx, hz) - 1), cx = hx + (hx - COAST.cx) * k, cz = hz + (hz - COAST.cz) * k, rx = s.x - cx, rz = s.z - cz, d = Math.hypot(rx, rz) || 1;

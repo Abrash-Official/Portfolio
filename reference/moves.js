@@ -1746,6 +1746,38 @@ var MeshBatch = class {
       else b.idx.push(a, c, d, c, e, d);
     }
   }
+  /** A curved skin given as a grid of points and normals. `pick` says for each cell: a colour, 'glass', or null to leave it out. */
+  skin(P2, N2, k, pick) {
+    this.fill.marks.push(this.fill.idx.length);
+    const G = this.glass, seen = /* @__PURE__ */ new Map(), at = (kind, i, j, make) => {
+      const key = kind + i + "," + j;
+      let v2 = seen.get(key);
+      if (v2 === void 0) seen.set(key, v2 = make());
+      return v2;
+    };
+    for (let j = 0; j < P2.length - 1; j++) for (let i = 0; i < P2[j].length - 1; i++) {
+      const c = pick(i, j);
+      if (!c) continue;
+      const q = [[i, j], [i + 1, j], [i, j + 1], [i + 1, j + 1]], [a, d, e, f] = q.map(([u, v2]) => P2[v2][u]), U = [d[0] - e[0], d[1] - e[1], d[2] - e[2]], V2 = [f[0] - a[0], f[1] - a[1], f[2] - a[2]], n = N2[j][i], m = N2[j + 1][i + 1], out = (U[1] * V2[2] - U[2] * V2[1]) * (n[0] + m[0]) + (U[2] * V2[0] - U[0] * V2[2]) * (n[1] + m[1]) + (U[0] * V2[1] - U[1] * V2[0]) * (n[2] + m[2]) > 0;
+      const put = (I2, w) => {
+        if (out) I2.push(w[0], w[1], w[2], w[1], w[3], w[2]);
+        else I2.push(w[0], w[2], w[1], w[1], w[2], w[3]);
+      };
+      if (c === "glass") {
+        put(G.idx, q.map(([u, v2]) => at("g", u, v2, () => {
+          const p = this.v.set(P2[v2][u][0], P2[v2][u][1], P2[v2][u][2]).applyMatrix4(this.m), s = this.n.set(N2[v2][u][0], N2[v2][u][1], N2[v2][u][2]).transformDirection(this.m), id = G.count;
+          G.pos.push(p.x, p.y, p.z);
+          G.nor.push(s.x, s.y, s.z);
+          G.meta.push(this.bone, 0, 0, 0);
+          return id;
+        })));
+        continue;
+      }
+      const C = hex(c);
+      put(this.fill.idx, q.map(([u, v2]) => at(c, u, v2, () => this.vert(this.fill, P2[v2][u][0], P2[v2][u][1], P2[v2][u][2], N2[v2][u][0], N2[v2][u][1], N2[v2][u][2], C, k))));
+      if (k.ink !== "none") put(this.hull.idx, q.map(([u, v2]) => at("h", u, v2, () => this.hullVert(P2[v2][u][0], P2[v2][u][1], P2[v2][u][2], N2[v2][u][0], N2[v2][u][1], N2[v2][u][2]))));
+    }
+  }
   /** A picture: centre at (x,y,z), facing +z before the current transform. uv: [u0,v0,u1,v1]. */
   decal(w, h, x, y, z, uv, glow = 0, tint = "#ffffff", lamp = 0) {
     const b = this.decals, k = { c: tint, glow, lamp }, C = hex(tint), i = this.vert(b, x - w / 2, y - h / 2, z, 0, 0, 1, C, k, uv[0], uv[1]);
@@ -2069,6 +2101,9 @@ function shadowTarget(size) {
 var SHADOW_GLSL = (
   /* glsl */
   `
+  #ifdef NO_SHADOW
+  float shadowRaw(vec3 wp){ return 0.; }   // a model on its own has no shadow map
+  #else
   uniform highp sampler2DShadow uShadow; uniform mat4 uShMat; uniform vec3 uShCfg;   // texel size, bias, on/off
   float shadowRaw(vec3 wp){
     if(uShCfg.z<.5)return 0.;
@@ -2078,7 +2113,9 @@ var SHADOW_GLSL = (
     if(r<.001)return 1.; if(r>1.999)return 0.;   // clearly in shadow or clearly lit; only edges need the other two
     r+=textureLod(uShadow,vec3(s.xy+vec2(.5,-1.3)*t,z),0.)+textureLod(uShadow,vec3(s.xy+vec2(-.5,1.3)*t,z),0.);
     return smoothstep(.22,.78,1.-r*.25);
-  }`
+  }
+  #endif
+`
 );
 var AVATAR_FRAG = (
   /* glsl */
@@ -2393,6 +2430,7 @@ var GhibliAvatar = class _GhibliAvatar {
     whole(head, body.ears, toon(body.earMats, { EAR: "" }), false);
     whole(head, body.hair, toon({ base: PAL.hair, lit: PAL.hairLit, shade: "#120c07", rim: 0.66, thick: 0.024 }, { HAIR: "" }, { uProxyC: { value: body.hairC }, uProxyR: { value: body.hairR } }));
     whole(chest, body.neck, toon({ base: PAL.skin, lit: PAL.skinLit, shade: PAL.skinTint, rim: 0.62 }, { NECK: `${HIP.x.toFixed(2)},${HIP.y.toFixed(2)},${HIP.z.toFixed(2)}` }), false);
+    this.neck = chest.children.filter((o) => o.geometry === body.neck && !this.shadowTwins.includes(o));
     whole(chest, body.chest, toon(body.bodyMats, { CLOTH: "", LIMB: "", CREASE: "" }));
     mesh(chest, body.chestInk, ink({ CLOTH: "", LIMB: "", ONSKIN: ".03" }));
     whole(legs, body.pants, toon({ base: PAL.pants, lit: PAL.pantsLit, shade: PAL.pantsShade, rim: 0.74, fold: 0.1 }, { LEG: "", PANTS: "", LIMB: "", CREASE: "" }));
@@ -2724,6 +2762,21 @@ var GhibliAvatar = class _GhibliAvatar {
     }
     this.ride = r;
   }
+  /** Seen through his own eyes: his head is left out of the picture, but keeps its shadow. */
+  set faceless(on) {
+    if (this.blind === on) return;
+    this.blind = on;
+    this.head.traverse((o) => {
+      if (o !== this.head && !this.shadowTwins.includes(o)) o.visible = !on;
+    });
+    for (const o of this.neck) o.visible = !on;
+  }
+  blind = false;
+  neck = [];
+  /** Where his eyes are, in the world. */
+  eyes(out) {
+    return out.set(0, 1.75, 0.9).applyMatrix4(this.head.matrixWorld);
+  }
   resizeShadow(half) {
     const c = this.shadowCam;
     c.left = c.bottom = -half * SCALE;
@@ -2947,7 +3000,7 @@ var GhibliAvatar = class _GhibliAvatar {
     G.uDusk.value = n;
     G.uSea.value = this.sea ?? -1e4;
     G.uWet.value.set(S.wetTop, S.wet);
-    this.shade.visible = S.swim < 0.4;
+    this.shade.visible = S.swim < 0.4 && !R?.car;
     this.root.updateMatrixWorld();
   }
   /** Draws him into his own shadow map, every other frame: the map travels with him, so only the pose is ever a frame old. Call before the main pass. */
@@ -3316,6 +3369,10 @@ var GhibliAvatar = class _GhibliAvatar {
   }
   /** Astride the motorbike: hips over the saddle, feet on the pegs. On the way there the feet, hips and hands follow mountPose. */
   ridePose(dt, r) {
+    if (r.car) {
+      this.drivePose(dt, r.car);
+      return;
+    }
     const { pose, pelvis, pelvisInv, hipQ, legs } = this, S = this.state, M = r.mount ?? (RIDING.lean = 0.72, RIDING), k = r.mount ? r.k : 1, buzz = this.calm ? 0 : Math.sin(S.t * 41) * 0.018 * k, drop = SADDLE.y / SCALE + FLOOR + 1.35 + 9.55, c = Math.cos(M.yaw), q = Math.sin(M.yaw);
     pose.shift.set(0, drop * M.hip + buzz, 0);
     pose.bob = 0;
@@ -3337,6 +3394,36 @@ var GhibliAvatar = class _GhibliAvatar {
     this.arm(1, 6 * free, 14 * free, 3 * free, 0, 0, 10 * free);
     this.groundU.uBody.value.set(0, 0, mix(5.2, 8.5, k), 0);
   }
+  /** At the wheel of a car: leaning back in the seat, legs towards the pedals. The right foot works them. */
+  drivePose(dt, C) {
+    const { pose, pelvis, pelvisInv, hipQ, legs } = this, back = C.back, drop = C.y / SCALE + FLOOR + 1.35 + 9.55, buzz = this.calm ? 0 : Math.sin(this.state.t * 37) * 0.01;
+    pose.shift.set(0, drop + buzz, 0);
+    pose.bob = 0;
+    pose.lean = -back;
+    pose.nod = back * 0.55;
+    pose.twist = -C.turn * 0.05;
+    pose.roll = 0;
+    pose.sink = 0.75;
+    pelvis.makeTranslation(HUB.x, HUB.y + pose.shift.y, HUB.z).multiply(tm().makeRotationX(-back * 0.8)).multiply(tm().makeTranslation(-HUB.x, -HUB.y, -HUB.z));
+    legs.matrix.copy(pelvis);
+    pelvisInv.copy(pelvis).invert();
+    hipQ.setFromRotationMatrix(pelvis);
+    for (let n = 0; n < 2; n++) {
+      const s = n ? 1 : -1, R = this.legRest[n], y = Math.max(0.12, C.y - 0.2) / SCALE + FLOOR + (R.A.y - FLOOR), z = (0.8 + (n ? 0 : -0.05)) / SCALE;
+      this.leg(n, tv(s * 1.75, y, z), tq().setFromAxisAngle(this.body.TIP[n + 2], -rad(38)), 1, 0, 0, dt);
+      this.foot(n, s * 1.75, z, FEET.turn * s, 40);
+    }
+    this.arm(0, 0, 0, 0, 0, 0, 0);
+    this.arm(1, 0, 0, 0, 0, 0, 0);
+    this.groundU.uBody.value.set(0, 0, 5.2, 0);
+  }
+  /** Both hands on the steering wheel, at a quarter to three. In a tight turn they stop at the top and let it slide through. */
+  holdWheel(C) {
+    for (let n = 0; n < 2; n++) {
+      const s = n ? 1 : -1, a = clamp(C.turn, -1.15, 1.15), x = Math.cos(a) * s * 0.168, up = Math.sin(a) * s * 0.16 + 0.012;
+      this.grab(n, tv(x / SCALE, (C.y + C.hy + up * 0.93 - 0.012) / SCALE + FLOOR, (C.hz + up * 0.37 - 0.058) / SCALE), 1, tv(s * 0.6, -0.78, -0.2), -14, GRIP_HOLD.fist);
+    }
+  }
   /** Bends an arm until its wrist is at `D` (in the figure's space), `k` of the way from where it was; the elbow points along `pole`. Runs once the chest has settled, because the arms hang from it. */
   grab(n, D, k, pole, wrist, fist) {
     const Q = this.G.uQ.value, R = this.armRest[n];
@@ -3353,6 +3440,10 @@ var GhibliAvatar = class _GhibliAvatar {
   }
   /** Both hands reach for the grips, wherever the bars are turned and wherever he stands. */
   holdBars(r) {
+    if (r.car) {
+      this.holdWheel(r.car);
+      return;
+    }
     const M = r.mount ?? RIDING;
     if (M.hands <= 0) return;
     const c = Math.cos(M.yaw), q = Math.sin(M.yaw);

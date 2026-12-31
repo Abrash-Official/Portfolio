@@ -13,7 +13,7 @@ const SHOTS: Record<string, { eye: [number, number, number]; look: [number, numb
 
 /** The dollhouse camera: follows on soft springs, leans gently with the pointer, zooms, and moves in for close-ups. */
 export class CameraRig {
-  readonly camera = new THREE.PerspectiveCamera(30, 1, .5, 150);
+  readonly camera = new THREE.PerspectiveCamera(30, 1, .5, 420);
   azimuth = CAMERA_AZIMUTH; elevation = CAMERA_PITCH;
   /** The third-person camera, and whether it is in charge. */ readonly follow = new FollowCamera(); third = false;
   /** 0 to 1: the dollhouse camera draws back, to see where the motorbike is heading. */ wide = 0; private wideK = 0; private readonly ahead = { x: 0, z: 0, tx: 0, tz: 0 };
@@ -21,7 +21,7 @@ export class CameraRig {
   private zoom = 1; private zoomT = 1; private base = 16.5; private px = 0; private py = 0; private pxT = 0; private pyT = 0; private orbit = 0; private orbitT = 0; private shot: string | null = null; private intro = 0; private introLen = 0; private readonly from = new THREE.Vector3(); private readonly fromLook = new THREE.Vector3();
   private readonly calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  resize(w: number, h: number): void { const a = w / h; this.camera.aspect = a; this.camera.fov = this.third ? this.follow.fov(a) : 30; this.camera.near = this.third ? .07 : .5; this.base = 16.5 * Math.min(1.75, Math.max(1, Math.pow(1.45 / a, .62))); this.camera.updateProjectionMatrix(); }
+  resize(w: number, h: number): void { const a = w / h; this.camera.aspect = a; this.camera.fov = this.third ? this.follow.fov(a) : 30; this.camera.near = this.third ? this.follow.first ? .035 : .07 : .5; this.base = 16.5 * Math.min(1.75, Math.max(1, Math.pow(1.45 / a, .62))); this.camera.updateProjectionMatrix(); }
   zoomBy(f: number): void { if (this.third) { this.follow.zoomBy(f); return; } this.zoomT = Math.max(.52, Math.min(4.4, this.zoomT * f)); }
   /** Drag: turns the view a little, never enough to look behind the walls. */
   orbitBy(d: number): void { this.orbitT = Math.max(-.42, Math.min(.30, this.orbitT + d)); }
