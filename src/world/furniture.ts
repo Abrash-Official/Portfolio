@@ -2,7 +2,8 @@ import { MeshBatch, FX } from './MeshBatch';
 import type { Look } from './MeshBatch';
 import type { CollisionSystem } from './CollisionSystem';
 import type { UV } from './Atlas';
-import { BONE, BOWLS, CAT_BED, GATE, islandAt, trophyAt } from './layout';
+import { BONE, BOWLS, CAT_BED, GATE, groundAt, islandAt, trophyAt } from './layout';
+import { beach } from './beach';
 import { bulb, LIGHTS, SWITCHES } from './lights';
 import { achievements } from '../data/portfolioData';
 import type { RoomId } from './layout';
@@ -36,8 +37,8 @@ function mug(o: Build, x: number, y: number, z: number, c: string): void { o.b.c
 function frame(o: Build, w: number, h: number, x: number, y: number, z: number, uv: UV, c = DARK, glow = 0): void { o.b.box(w + .12, h + .12, .05, x, y - h / 2 - .06, z + .025, grain(c)); o.b.decal(w, h, x, y, z + .056, uv, glow); }
 function lampPost(o: Build, id: string, x: number, z: number, h = 1.7): void { const { b } = o; b.veiled(() => { b.cyl(.09, .07, .10, x, 0, z, hull(BLACK), 8); b.bar([[x, .1, z], [x, h, z]], .028, hull(BLACK), 6); b.box(.20, .26, .20, x, h, z, { c: '#ffe2a0', glow: .9, lamp: bulb(id) }); b.box(.27, .05, .27, x, h + .26, z, { c: BLACK }); b.cyl(.10, 0, .10, x, h + .31, z, hull(BLACK), 6); }); o.col.add(x, z, .18, .18); }
 /** A place to sit. He walks to a spot in front of it first; what stands there lets him through while he gets on and off. */
-function seat(o: Build, id: string, room: RoomId, label: string, x: number, z: number, height: number, yaw: number, r: number, box: Interactable['box'], recline = .06): void {
-  const fx = Math.sin(yaw), fz = Math.cos(yaw); o.seats[id] = { x, z, height, yaw, recline, entry: [x + fx * .58, z + fz * .58], chair: 'seat-' + id }; o.add({ id, kind: 'seat', room, label, spot: [x + fx * .62, z + fz * .62], r, anchor: [x, height + .72, z], box, ref: id });
+export function seat(o: Build, id: string, room: RoomId, label: string, x: number, z: number, height: number, yaw: number, r: number, box: Interactable['box'], recline = .06): void {
+  const fx = Math.sin(yaw), fz = Math.cos(yaw); o.seats[id] = { x, z, height, yaw, recline, entry: [x + fx * .58, z + fz * .58], chair: 'seat-' + id }; o.add({ id, kind: 'seat', room, label, spot: [x + fx * .62, z + fz * .62], r, anchor: [x, groundAt(x, z) + height + .72, z], box, ref: id });
 }
 /** Everything that switches a light: the lamps themselves and the plates on the walls. */
 export function switches(o: Build): void {
@@ -242,6 +243,7 @@ export function garden(o: Build, rnd: () => number): void {
   b.veiled(() => { b.box(.09, .86, .09, 4.35, 0, 10.3, grain(WOOD)); b.rbox(.30, .26, .46, 4.35, .86, 10.3, .09, hull('#c93f36')); b.box(.02, .16, .05, 4.52, 1.00, 10.2, { c: GOLD, ink: 'thin' }); }); col.add(4.35, 10.3, .3, .3);
   b.veiled(() => { for (const x of [-15.2, -11.2]) { b.bar([[x, 0, 11.4], [x, 1.7, 11.4]], .035, hull(WOOD), 6); col.add(x, 11.4, .16, .16); } b.bar([[-15.2, 1.66, 11.4], [-13.2, 1.52, 11.4], [-11.2, 1.66, 11.4]], .010, { c: CREAM, ink: 'none' }, 4, 10);
   [[-14.5, .62, .78, CREAM], [-13.6, .52, .62, '#5f97b0'], [-12.85, .60, .74, '#e88a9a'], [-12.05, .46, .56, '#f0c95a']].forEach(([x, w, h, c]) => b.box(w as number, h as number, .015, x as number, 1.55 - (h as number), 11.4, { c: c as string, fx: FX.LEAF, ink: 'edge' })); });
+  beach(o);
   b.begin('outside');
   for (let i = 0; i < 16; i++) { let x = 0, z = 0; do { x = (rnd() - .5) * 38; z = (rnd() - .5) * 30; } while (islandAt(x, z) > .93 || islandAt(x, z) < .72 || (z > 8 && Math.abs(x - 2.6) < 1.6) || (x > 12 && z > 0 && z < 6.6)); const s = .12 + rnd() * .22; b.ball(s * 1.3, s * .8, s, x, s * .2, z, { c: '#a59a8c', top: '#bfb5a4', ink: 'hull' }, .12, 6); if (s > .17) Object.assign(col.add(x, z, s * 1.9, s * 1.5), { top: s * .95, flat: true }); }
   // stepping stones from the front door, and a lane from the garage

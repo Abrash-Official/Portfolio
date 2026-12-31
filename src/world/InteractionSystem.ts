@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Interactable } from './furniture';
 import type { HouseBuilder } from './HouseBuilder';
-import { islandAt, roomAt } from './layout';
+import { groundAt, roomAt, shoreAt, WADE } from './layout';
 import { sight } from '../systems/FollowCamera';
 import type { RoomId } from './layout';
 
@@ -26,7 +26,7 @@ export class InteractionSystem {
   pick(x: number, y: number, w: number, h: number, camera: THREE.Camera): Pick {
     this.ndc.set(x / w * 2 - 1, 1 - y / h * 2); this.ray.setFromCamera(this.ndc, camera); const r = this.ray.ray, wall = this.close ? sight(this.house.blocks, r.origin, r.direction, 40, 0, true) : Infinity; let best: Interactable | null = null, bd = this.close ? Math.min(9, wall + .4) : Infinity;
     for (const i of this.house.interactables) { if (i.lid && !this.close) continue; const b = i.box; this.box.min.set(b[0], b[1], b[2]); this.box.max.set(b[3], b[4], b[5]); if (r.intersectBox(this.box, this.hit)) { const d = this.hit.distanceTo(r.origin) + (i.kind === 'door' && i.room !== this.room ? .3 : 0) - (i.kind === 'light' || i.kind === 'switch' ? .9 : 0); if (d < bd) { bd = d; best = i; } } }
-    const t = -r.origin.y / r.direction.y, fx = r.origin.x + r.direction.x * t, fz = r.origin.z + r.direction.z * t; return { item: best, x: fx, z: fz, floor: t > 0 && t < wall + .05 && islandAt(fx, fz, .4) < 1 };
+    let t = -r.origin.y / r.direction.y, fx = 0, fz = 0; for (let i = 0; i < 4; i++) { fx = r.origin.x + r.direction.x * t; fz = r.origin.z + r.direction.z * t; if (t > 0) t = (groundAt(fx, fz) - r.origin.y) / r.direction.y; } return { item: best, x: fx, z: fz, floor: t > 0 && t < wall + .05 && shoreAt(fx, fz) > -WADE - 1 };
   }
 
   update(p: THREE.Vector3, facing: number, camera: THREE.PerspectiveCamera, w: number, h: number, active: boolean, still = 0): void {
@@ -43,7 +43,7 @@ export class InteractionSystem {
   }
   private ahead(a: [number, number, number], camera: THREE.Camera): boolean { const v = this.v.set(a[0], a[1], a[2]).applyMatrix4(camera.matrixWorldInverse); return v.z < -.4 && v.z > -8.5; }
   /** The stretch of the screen he covers, seen from behind: left edge, right edge and the top of his head. */
-  private beside(p: THREE.Vector3, camera: THREE.PerspectiveCamera, w: number, h: number): [number, number, number] | null { const v = this.v.set(p.x, 1.75, p.z).applyMatrix4(camera.matrixWorldInverse), d = -v.z; if (d < .4) return null; const k = h * .5 / Math.tan(camera.fov * Math.PI / 360) / d, x = w / 2 + v.x * k, r = .30 * k; return [x - r, x + r, h / 2 - v.y * k]; }
+  private beside(p: THREE.Vector3, camera: THREE.PerspectiveCamera, w: number, h: number): [number, number, number] | null { const v = this.v.set(p.x, p.y + 1.75, p.z).applyMatrix4(camera.matrixWorldInverse), d = -v.z; if (d < .4) return null; const k = h * .5 / Math.tan(camera.fov * Math.PI / 360) / d, x = w / 2 + v.x * k, r = .30 * k; return [x - r, x + r, h / 2 - v.y * k]; }
   private put(el: HTMLElement, a: [number, number, number], camera: THREE.Camera, w: number, h: number, margin: number, body: [number, number, number] | null = null): void { const v = this.v.set(a[0], a[1], a[2]).applyMatrix4(camera.matrixWorldInverse), back = v.z > -.1; v.applyMatrix4(camera.projectionMatrix); let x = (v.x * .5 + .5) * w, y = (.5 - v.y * .5) * h; if (back) { x = w - x; y = h; } if (body && y > body[2] && x + this.half > body[0] && x - this.half < body[1]) x = body[1] + this.half + 6; if (margin) { x = Math.max(margin, Math.min(w - margin, x)); y = Math.max(96, Math.min(h - (this.close ? 150 : 120), y)); } el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%)`; }
   /** Little hearts rising from a spot in the house. */
   hearts(at: [number, number, number], camera: THREE.Camera, w: number, h: number, svg: string): void { for (let i = 0; i < 4; i++) { const e = document.createElement('i'); e.className = 'heart'; e.innerHTML = svg; e.style.setProperty('--dx', `${(i - 1.5) * 15}px`); e.style.animationDelay = `${i * .26}s`; const box = document.createElement('div'); box.className = 'heart-at'; box.append(e); this.prompt.parentElement!.append(box); this.put(box, at, camera, w, h, 0); setTimeout(() => box.remove(), 2600); } }

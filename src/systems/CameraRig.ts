@@ -22,7 +22,7 @@ export class CameraRig {
   private readonly calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   resize(w: number, h: number): void { const a = w / h; this.camera.aspect = a; this.camera.fov = this.third ? this.follow.fov(a) : 30; this.camera.near = this.third ? .07 : .5; this.base = 16.5 * Math.min(1.75, Math.max(1, Math.pow(1.45 / a, .62))); this.camera.updateProjectionMatrix(); }
-  zoomBy(f: number): void { if (this.third) { this.follow.zoomBy(f); return; } this.zoomT = Math.max(.52, Math.min(3.1, this.zoomT * f)); }
+  zoomBy(f: number): void { if (this.third) { this.follow.zoomBy(f); return; } this.zoomT = Math.max(.52, Math.min(4.4, this.zoomT * f)); }
   /** Drag: turns the view a little, never enough to look behind the walls. */
   orbitBy(d: number): void { this.orbitT = Math.max(-.42, Math.min(.30, this.orbitT + d)); }
   setPointer(x: number, y: number): void { if (!this.calm) { this.pxT = x; this.pyT = y; } }
@@ -35,15 +35,15 @@ export class CameraRig {
     const s = this.shot ? SHOTS[this.shot] : null;
     if (s) { const far = Math.min(1.7, Math.max(1, 1.25 / this.camera.aspect)); this.lookT.fromArray(s.look); this.eyeT.fromArray(s.eye).sub(this.lookT).multiplyScalar(far).add(this.lookT); this.eyeT.x += this.px * .22; this.eyeT.y -= this.py * .12; return; }
     const r = room === 'outside' ? null : ROOMS[room], k = r ? Math.min(.42, .30 * this.zoom) : 0, g = 2 / 5.2 + (r ? 0 : .22), x = (r ? at.x + ((r.x0 + r.x1) / 2 - at.x) * k : at.x) + this.ahead.x * g, z = (r ? at.z + ((r.z0 + r.z1) / 2 - at.z) * k : at.z) + this.ahead.z * g;   // the first part cancels the lag of the springs
-    const whole = Math.max(0, Math.min(1, (this.zoom - 1.9) / 1.0)), d = this.base * this.zoom * (1 + .30 * this.wideK), az = CAMERA_AZIMUTH + this.orbit + this.px * .055, el = CAMERA_PITCH + this.py * .030 + (this.zoom < 1 ? (this.zoom - 1) * .32 : 0);   // zoomed right out: the whole island
-    this.lookT.set(x + (.3 - x) * whole, .95, z + (-1.0 - z) * whole); this.eyeT.set(this.lookT.x + Math.sin(az) * Math.cos(el) * d, this.lookT.y + Math.sin(el) * d, this.lookT.z + Math.cos(az) * Math.cos(el) * d);
+    const whole = Math.max(0, Math.min(1, (this.zoom - 1.9) / 1.0)), wider = Math.max(0, Math.min(1, (this.zoom - 2.7) / 1.2)), d = this.base * this.zoom * (1 + .30 * this.wideK), az = CAMERA_AZIMUTH + this.orbit + this.px * .055, el = CAMERA_PITCH + this.py * .030 + (this.zoom < 1 ? (this.zoom - 1) * .32 : 0);   // zoomed right out: the whole garden, then the whole island
+    this.lookT.set(x + (.3 + 2.5 * wider - x) * whole, .95, z + (-1.0 + 6.0 * wider - z) * whole); this.eyeT.set(this.lookT.x + Math.sin(az) * Math.cos(el) * d, this.lookT.y + Math.sin(el) * d, this.lookT.z + Math.cos(az) * Math.cos(el) * d);
   }
   private static spring(x: THREE.Vector3, v: THREE.Vector3, t: THREE.Vector3, w: number, dt: number): void { const e = Math.exp(-w * dt); for (const k of ['x', 'y', 'z'] as const) { const d = x[k] - t[k], q = (v[k] + w * d) * dt; x[k] = t[k] + (d + q) * e; v[k] = (v[k] - w * q) * e; } }
 
   /** Jump straight to the follow position (after a teleport). */
   snap(at: THREE.Vector3, room: RoomId): void { this.shot = null; this.zoom = this.zoomT; this.aim(at, room); this.eye.copy(this.eyeT); this.look.copy(this.lookT); this.eyeV.set(0, 0, 0); this.lookV.set(0, 0, 0); this.apply(); }
   /** The opening move: from a view of the whole island down to the visitor. */
-  playIntro(at: THREE.Vector3, room: RoomId): void { this.snap(at, room); if (this.calm) return; this.intro = this.introLen = 3.1; const far = 46 * Math.min(1.9, Math.max(1, 1.5 / this.camera.aspect)); this.fromLook.set(.3, .4, -1.4); this.from.set(.3 + Math.sin(.95) * .72 * far, Math.sin(.66) * far, -1.4 + Math.cos(.95) * .72 * far); this.eye.copy(this.from); this.look.copy(this.fromLook); this.apply(); }
+  playIntro(at: THREE.Vector3, room: RoomId): void { this.snap(at, room); if (this.calm) return; this.intro = this.introLen = 3.1; const far = 56 * Math.min(1.9, Math.max(1, 1.5 / this.camera.aspect)); this.fromLook.set(.3, .4, -1.4); this.from.set(.3 + Math.sin(.95) * .72 * far, Math.sin(.66) * far, -1.4 + Math.cos(.95) * .72 * far); this.eye.copy(this.from); this.look.copy(this.fromLook); this.apply(); }
   get introPlaying(): boolean { return this.intro > 0; }
   skipIntro(): void { if (this.intro > .7) this.intro = .7; }
 

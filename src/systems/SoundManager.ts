@@ -1,5 +1,7 @@
 import { store } from './Storage';
 import { SuperbikeEngine } from './SuperbikeEngine';
+import type { Ground } from './SuperbikeEngine';
+import type { Surface } from '../world/layout';
 
 /** Every sound is synthesised on the spot, so there is nothing to download. Silent until the visitor's first click, tap or key. */
 export class SoundManager {
@@ -26,10 +28,40 @@ export class SoundManager {
     const c = this.ctx!, t = c.currentTime + at, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; s.loop = true; f.type = kind; f.Q.value = q; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(Math.max(30, f1), t + len); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(.0008, t + len); s.connect(f).connect(g).connect(this.out); s.start(t, Math.random() * .6); s.stop(t + len + .03);
   }
 
-  step(running: boolean, outside: boolean): void {
-    if (!this.ready) return; const now = this.ctx!.currentTime; if (now - this.lastStep < .11) return; this.lastStep = now; this.foot ^= 1; const v = running ? 1.35 : 1, k = 1 + this.foot * .12 + Math.random() * .08;
-    if (outside) this.hiss('bandpass', 1500 * k, 700, .8, 0, .11, .085 * v, .012); else { this.hiss('lowpass', 520 * k, 160, .7, 0, .09, .22 * v); this.tone('sine', 128 * k, 62, 0, .08, .13 * v); }
+  /** One footstep on whatever is underfoot. */
+  step(running: boolean, on: Surface): void {
+    if (!this.ready) return; const now = this.ctx!.currentTime; if (now - this.lastStep < .11) return; this.lastStep = now; this.foot ^= 1; this.tread(on, running ? 1.35 : 1, 1 + this.foot * .12 + Math.random() * .08);
   }
+  /** `v` is how hard, `k` how high it sounds. */
+  private tread(on: Surface, v: number, k: number): void {
+    const { hiss, tone } = this.tools, r = Math.random;
+    switch (on) {
+      case 'wood': hiss('lowpass', 520 * k, 160, .7, 0, .09, .22 * v); tone('sine', 128 * k, 62, 0, .08, .13 * v); hiss('bandpass', 1500 * k, 900, 2.2, .004, .025, .045 * v, .002); break;                              // a knock on hollow boards
+      case 'rug': hiss('lowpass', 300 * k, 110, .6, 0, .11, .19 * v, .014); tone('sine', 88 * k, 52, 0, .07, .07 * v, .012); break;                                                                                  // muffled
+      case 'tile': hiss('highpass', 2900 * k, 2100, .9, 0, .018, .075 * v, .001); tone('triangle', 980 * k, 640, 0, .035, .038 * v, .001); hiss('bandpass', 760 * k, 420, 1.2, .004, .06, .10 * v, .002); hiss('bandpass', 2300 * k, 1500, 1.5, .055, .02, .028 * v, .001); break;   // heel, then toe, on polished stone
+      case 'stone': hiss('bandpass', 1250 * k, 520, 1.1, 0, .05, .16 * v, .002); tone('sine', 176 * k, 88, 0, .045, .07 * v, .002); hiss('highpass', 3400, 2600, .7, .018, .05, .018 * v, .006); break;                    // a dry scuff
+      case 'grass': hiss('bandpass', 2700 * k, 1500, .7, 0, .10, .055 * v, .022); hiss('bandpass', 3900 * k, 2300, .9, .055, .09, .034 * v, .02); hiss('lowpass', 240 * k, 90, .7, 0, .08, .11 * v, .010); break;           // blades brushing his shoes
+      case 'sand': hiss('lowpass', 780 * k, 330, .5, 0, .15, .15 * v, .022); for (let i = 0; i < 9; i++) hiss('bandpass', (1500 + r() * 2300) * k, 1000, 1.6, .008 + i * .014 + r() * .012, .022, (.030 + r() * .045) * v * (1 - i * .06), .002); hiss('bandpass', 1150 * k, 620, .8, .09, .13, .055 * v, .035); break;   // it crunches, gives way and slides
+      case 'wet': hiss('lowpass', 620 * k, 170, 1.1, 0, .10, .24 * v, .005); hiss('bandpass', 420 * k, 1350, 2.6, .055, .07, .10 * v, .018); tone('sine', 210 * k, 330, .06, .05, .022 * v, .01); break;                  // a slap, then it lets go of his foot
+      case 'water': hiss('lowpass', 1700 * k, 420, .6, 0, .24, .20 * v, .012); hiss('highpass', 2600, 4200, .5, .03, .22, .040 * v, .04); for (let i = 0; i < 3; i++) tone('sine', 480 + r() * 520, 760 + r() * 500, .06 + r() * .16, .045, .022 * v, .008); break;
+    }
+  }
+  private readonly tools = { hiss: this.hiss.bind(this), tone: this.tone.bind(this) };
+  private surf: { vol: GainNode; src: AudioScheduledSourceNode[] } | null = null;
+  /** The sea: slow waves rolling up and drawing back, `v` loud. */
+  sea(v: number): void {
+    const c = this.ctx; if (!c || c.state !== 'running') return; if (!this.surf) {
+      if (v < .01) return; const len = c.sampleRate * 5, buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0); let lp = 0; for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; lp += (w - lp) * .05; d[i] = w * .35 + lp * 2.2; } const fade = 4000; for (let i = 0; i < fade; i++) d[i] = d[i] * i / fade + d[len - fade + i] * (1 - i / fade);
+      const vol = c.createGain(), src: AudioScheduledSourceNode[] = []; vol.gain.value = 0; vol.connect(this.out);
+      for (const [f0, sweep, hz, g, at] of [[420, 300, .105, .50, 0], [1500, 900, .083, .16, 1.7]]) { const s = c.createBufferSource(), f = c.createBiquadFilter(), a = c.createGain(), o = c.createOscillator(), og = c.createGain(), of = c.createGain(); s.buffer = buf; s.loop = true; s.loopEnd = (len - fade) / c.sampleRate; f.type = f0 < 1000 ? 'lowpass' : 'bandpass'; f.frequency.value = f0; f.Q.value = .5; a.gain.value = g * .55; o.frequency.value = hz; og.gain.value = g * .42; of.gain.value = sweep; o.connect(og).connect(a.gain); o.connect(of).connect(f.frequency); s.connect(f).connect(a).connect(vol); s.start(c.currentTime, at); o.start(); src.push(s, o); }
+      this.surf = { vol, src }; }
+    this.surf.vol.gain.setTargetAtTime(v, c.currentTime, .5);
+  }
+  /** Slurping through a straw, and a contented gulp. */
+  drink(): void { if (!this.ready) return; for (let i = 0; i < 2; i++) { this.hiss('bandpass', 900, 2300, 3, i * .62, .42, .11, .08); for (let j = 0; j < 6; j++) this.tone('sine', 300 + Math.random() * 260, 520 + Math.random() * 300, i * .62 + .06 + j * .055, .045, .030, .01); } this.tone('sine', 260, 110, 1.24, .12, .16, .02); }
+  /** Air and thin rubber. */
+  ball(hard: number, v = 1): void { if (!this.ready || v < .04) return; this.tone('sine', 210 + 60 * hard, 118, 0, .13, (.10 + .22 * hard) * v, .002); this.tone('triangle', 640, 380, 0, .05, .035 * v * (.4 + hard), .002); this.hiss('bandpass', 1100, 500, .9, 0, .06, .09 * v * (.3 + hard), .002); }
+  fire(on: boolean): void { if (!this.ready) return; if (on) { this.hiss('bandpass', 500, 1900, .6, 0, .55, .16, .10); for (let i = 0; i < 9; i++) this.hiss('bandpass', 1500 + Math.random() * 2600, 1200, 3, .15 + Math.random() * .9, .025, .12, .001); } else { this.hiss('highpass', 1900, 4200, .5, 0, .9, .12, .02); this.hiss('lowpass', 700, 200, .6, 0, .3, .14); } }
   click(): void { if (!this.ready) return; this.tone('triangle', 720, 980, 0, .06, .10); this.hiss('highpass', 3200, 5200, .5, 0, .025, .035); }
   close(): void { if (this.ready) this.tone('triangle', 720, 420, 0, .08, .09); }
   hover(): void { if (this.ready) this.tone('sine', 880, 940, 0, .035, .022); }
@@ -74,9 +106,9 @@ export class SoundManager {
   /** Dry food rattling into a bowl, then water. */
   pour(): void { if (!this.ready) return; for (let i = 0; i < 22; i++) this.hiss('bandpass', 1900 + Math.random() * 2300, 1200, 2.5, i * .030 + Math.random() * .02, .035, .10, .002); for (let i = 0; i < 9; i++) this.tone('sine', 420 + i * 45 + Math.random() * 90, 640 + i * 50, .82 + i * .075, .08, .035, .012); this.hiss('bandpass', 1300, 2300, .9, .80, .70, .055, .06); }
   jump(): void { if (!this.ready) return; this.hiss('bandpass', 700, 1500, .8, 0, .13, .07, .03); this.tone('sine', 150, 240, 0, .10, .06, .01); }
-  land(hard: number, outside: boolean): void { if (!this.ready) return; this.hiss('lowpass', outside ? 900 : 620, 130, .7, 0, .13, .16 + .22 * hard); if (!outside) this.tone('sine', 120, 48, 0, .13, .12 + .14 * hard); }
-  /** The motorbike engine: runs until motorOff. Engine speed, pull and road speed are 0 to 1; `near` is how close it sounds. */
-  motor(rpm: number, load: number, rush: number, near = 1): void { if (!this.ctx || this.ctx.state !== 'running') return; (this.bike ??= new SuperbikeEngine(this.ctx, this.out)).update(rpm, load, rush, near); }
+  land(hard: number, on: Surface): void { if (!this.ready) return; this.tread(on, 1.2 + 1.1 * hard, .82); const soft = on === 'sand' || on === 'grass' || on === 'rug' || on === 'water' || on === 'wet'; this.hiss('lowpass', soft ? 420 : 620, soft ? 100 : 130, .7, 0, .13, .10 + .18 * hard); if (!soft) this.tone('sine', 120, 48, 0, .13, .10 + .14 * hard); }
+  /** The motorbike engine: runs until motorOff. Engine speed, pull and road speed are 0 to 1; `near` is how close it sounds, `ground` what the tyres are on. */
+  motor(rpm: number, load: number, rush: number, near = 1, ground: Ground = 'road'): void { if (!this.ctx || this.ctx.state !== 'running') return; (this.bike ??= new SuperbikeEngine(this.ctx, this.out)).update(rpm, load, rush, near, ground); }
   gear(hard: number): void { this.bike?.shift(hard); }
   motorOff(): void { this.bike?.stop(); this.bike = null; }
   /** The bike runs into something. */

@@ -18,7 +18,7 @@ const HOP = 3.95, GRAVITY = 11;
 
 export interface AvatarView { camera: THREE.PerspectiveCamera; azimuth: number; elevation: number; width: number; height: number; dpr: number }
 /** Astride the motorbike. k runs from standing beside it (0) to in the saddle (1); angles in radians, speed in world units per second. */
-export interface Ride { x: number; y: number; z: number; yaw: number; roll: number; steer: number; k: number; speed: number }
+export interface Ride { x: number; y: number; z: number; yaw: number; roll: number; steer: number; k: number; speed: number; /** nose down on a slope */ pitch?: number }
 export interface Seat { x: number; z: number; height: number; yaw: number; recline?: number }
 type SeatState = 'none' | 'approach' | 'turn' | 'lower' | 'seated' | 'rise';
 interface Follower { k: number; a: number; v: number; b: number; w: number }
@@ -71,6 +71,7 @@ export class GhibliAvatar {
   onStep: ((running: boolean) => void) | null = null;
   /** The height of whatever he would stand on at a spot, and how high he may rise there before his head meets a door frame. */
   ground: ((x: number, z: number, y: number) => number) | null = null; headroom: ((x: number, z: number) => number) | null = null;
+  /** The lie of the land without anything on it; flat at 0 if there is none. */ terrain: ((x: number, z: number) => number) | null = null; /** how fast he gets along here, 1 on firm ground */ pace = 1;
   onHop: ((landed: number) => void) | null = null;
   /** World units per avatar unit. */ readonly scale = SCALE;
   /** Distance walked so far, in world units. */
@@ -137,7 +138,7 @@ export class GhibliAvatar {
     const G = this.G, { man, chest, head, legs } = this;
     chest.position.copy(HIP); head.rotation.order = 'YXZ'; head.position.copy(PIVOT).sub(HIP); head.position.y += LIFT;
     legs.matrixAutoUpdate = false; man.add(chest, legs); chest.add(head); this.root.add(man);
-    man.position.y = -FLOOR; this.root.scale.setScalar(SCALE);
+    man.rotation.order = 'YXZ'; man.position.y = -FLOOR; this.root.scale.setScalar(SCALE);
 
     /* ---- materials ---- */
     const mk = (uniforms: Uniforms, defines: Record<string, string>, side: THREE.Side, vert = AVATAR_VERT, frag = AVATAR_FRAG) => { const m = new THREE.ShaderMaterial({ uniforms, vertexShader: vert, fragmentShader: frag, defines, side }); this.materials.push(m); return m; };
@@ -219,7 +220,7 @@ export class GhibliAvatar {
 
   place(x: number, z: number, yaw = this.state.turn): void {
     this.cancelPath(); this.seat = null; this.seatState = 'none'; this.state.sit = this.state.sitT = 0;
-    if (this.ride) this.setRide(null); this.grounded(); this.root.position.set(x, 0, z); this.state.turn = this.state.turnT = yaw; this.state.v = 0; this.was.hy = this.was.hx = this.was.by = NaN;
+    if (this.ride) this.setRide(null); this.root.position.set(x, 0, z); this.grounded(); this.root.position.y = this.state.y; this.state.turn = this.state.turnT = yaw; this.state.v = 0; this.was.hy = this.was.hx = this.was.by = NaN;
   }
 
   /** Walk (or run) straight to a spot. */
@@ -250,9 +251,11 @@ export class GhibliAvatar {
 
   /** Up he goes. Pressed a moment too early, it is remembered until he lands. */
   jump(): void { const S = this.state; if (this.busySitting || this.ride) return; if (this.airborne) S.again = .14; else S.crouch = .055; }
-  private grounded(): void { const S = this.state; S.y = S.vy = S.ground = S.air = S.bend = S.bendT = S.crouch = S.again = 0; }
+  private grounded(): void { const S = this.state, p = this.root.position; S.vy = S.air = S.bend = S.bendT = S.crouch = S.again = 0; S.y = S.ground = this.terrain?.(p.x, p.z) ?? 0; }
+  /** His shadow lies on the floor, `y` above his feet, tipped with the slope. */
+  private lay(y: number): void { const p = this.root.position, f = this.terrain, d = .3, r = this.shade.rotation; this.shade.position.y = y / SCALE; if (!f) return; r.set(Math.atan((f(p.x, p.z + d) - f(p.x, p.z - d)) / (2 * d)) * -1, 0, Math.atan((f(p.x + d, p.z) - f(p.x - d, p.z)) / (2 * d))); }
   /** Put him on the motorbike, or take him off with null. While he rides, the bike decides where he is. */
-  setRide(r: Ride | null): void { if (r && !this.ride) { this.cancelPath(); this.grounded(); this.resizeShadow(19.5); } else if (!r && this.ride) { this.root.position.y = 0; this.resizeShadow(13.5); } this.ride = r; }
+  setRide(r: Ride | null): void { if (r && !this.ride) { this.cancelPath(); this.grounded(); this.resizeShadow(19.5); } else if (!r && this.ride) { this.grounded(); this.root.position.y = this.state.y; this.resizeShadow(13.5); } this.ride = r; }
   private resizeShadow(half: number): void { const c = this.shadowCam; c.left = c.bottom = -half * SCALE; c.right = c.top = half * SCALE; c.updateProjectionMatrix(); }
 
   laugh(): void { if (!this.state.laugh) this.state.laugh = .001; }
@@ -301,7 +304,7 @@ export class GhibliAvatar {
     const br = calm ? 0 : Math.sin(t * 1.5); G.uBrow.value = clamp(-S.pitch * .16, -.03, .07) + S.wide * .05 + la * .05;
 
     // pose
-    man.rotation.y = -.06 * (1 - S.go) * (1 - Math.max(S.sit, rk)) + S.turn; man.rotation.z = R ? R.roll : 0; man.position.set(0, -FLOOR, 0); if (R) man.position.applyEuler(man.rotation); this.stride(dt, pulse); const lean = pose.lean;
+    man.rotation.y = -.06 * (1 - S.go) * (1 - Math.max(S.sit, rk)) + S.turn; man.rotation.z = R ? R.roll : 0; man.rotation.x = R?.pitch ?? 0; man.position.set(0, -FLOOR, 0); if (R) man.position.applyEuler(man.rotation); this.stride(dt, pulse); const lean = pose.lean;
     chest.rotation.set(S.pitch * .03 + lean, S.body + pose.twist, -.026 + pose.roll + (calm ? 0 : Math.sin(t * .6) * .004)); chest.position.copy(HIP).add(pose.shift); chest.scale.set(1 + br * .0015, 1 + br * .0022, 1 + br * .006);
     head.rotation.set(S.pitch - lean * .82 + pose.nod - la * .10 + (la ? Math.sin(t * 22) * .012 * la : 0) + br * .006 + pulse * .13, S.yaw + .06 * away - pose.twist * .9, .080 - S.yaw * .10 - pose.roll * .8 + Math.sin(t * .45) * .012 * (calm ? 0 : 1));
     const A = S.angle = wrapAngle(man.rotation.y + S.body + head.rotation.y - view.azimuth) / rad(1);
@@ -320,7 +323,7 @@ export class GhibliAvatar {
     const hy1 = man.rotation.y + chest.rotation.y + head.rotation.y, hx1 = chest.rotation.x + head.rotation.x, by1 = man.rotation.y, look1 = S.look;
     S.look += (clamp(yaw, -1.25, 1.25) - S.look) * ease(5.5);
     const moved = (now: number, before: number) => Number.isNaN(before) ? 0 : clamp(wrapAngle(now - before), -14 * dt, 14 * dt);
-    const lift = pose.bob + S.y / SCALE * .30, fall = dt > 0 ? clamp((lift - was.bob) * .16, -5 * dt, 5 * dt) : 0, tw = pose.twist - was.tw; was.bob = lift; was.tw = pose.twist;
+    const lift = pose.bob + (S.y - S.ground) / SCALE * .30, fall = dt > 0 ? clamp((lift - was.bob) * .16, -5 * dt, 5 * dt) : 0, tw = pose.twist - was.tw; was.bob = lift; was.tw = pose.twist;
     const dy = moved(hy1, was.hy), dx = moved(hx1, was.hx) + fall, db = moved(by1, was.by) + (S.look - look1) * .72 * away + tw * .8; was.hy = hy1; was.hx = hx1; was.by = by1;
     if (dt > 0) { for (const q of this.hairY) trail(q, dy, dt); for (const q of this.hairX) trail(q, dx, dt); for (const q of this.cloth3) trail(q, db, dt); for (const q of this.legs3) trail(q, db, dt); }
     const lim = (x: number, m: number) => m * Math.tanh(x / m) * (calm ? .6 : 1), { hairY: hY, hairX: hX, cloth3: C3, legs3: L3 } = this;
@@ -369,19 +372,19 @@ export class GhibliAvatar {
 
   /** Gravity, landing and the springiness in his knees. */
   private rise(dt: number): void {
-    const S = this.state, p = this.root.position, e = (k: number) => 1 - Math.exp(-k * dt); S.ground = this.busySitting ? 0 : this.ground?.(p.x, p.z, S.y) ?? 0;
+    const S = this.state, p = this.root.position, e = (k: number) => 1 - Math.exp(-k * dt); S.ground = this.busySitting ? this.terrain?.(p.x, p.z) ?? 0 : this.ground?.(p.x, p.z, S.y) ?? 0;
     if (S.crouch > 0 && (S.crouch -= dt) <= 0) { S.crouch = 0; S.vy = HOP; this.onHop?.(0); }
-    if (S.vy || S.y > S.ground + .001) {
+    if (S.vy || S.y > S.ground + .10) {
       const n = Math.max(1, Math.ceil(dt / .01)), h = dt / n, top = this.headroom?.(p.x, p.z) ?? 9; for (let i = 0; i < n; i++) { S.y += S.vy * h - GRAVITY * h * h / 2; S.vy -= GRAVITY * h; if (S.y > top && S.vy > 0) { S.y = top; S.vy = 0; } }
       if (S.y <= S.ground && S.vy <= 0) { const hit = Math.min(1, -S.vy / HOP); S.y = S.ground; S.vy = 0; S.bendT = hit; if (hit > .25) this.onHop?.(hit); if (S.again > 0) S.crouch = .03; }
     } else S.y = S.ground;
     S.again = Math.max(0, S.again - dt); const up = S.y > S.ground + .03 || S.vy > 0; S.air += ((up ? 1 : 0) - S.air) * e(up ? 17 : 20); if (S.air < .004 && !up) S.air = 0;
-    S.patT = S.v > 2 || S.y > .05 ? 0 : Math.max(0, S.patT - dt); S.pat += ((S.patT > 0 ? 1 : 0) - S.pat) * e(S.patT > 0 ? 6 : 8); if (S.pat < .004 && !S.patT) S.pat = 0;
+    S.patT = S.v > 2 || S.y > S.ground + .05 ? 0 : Math.max(0, S.patT - dt); S.pat += ((S.patT > 0 ? 1 : 0) - S.pat) * e(S.patT > 0 ? 6 : 8); if (S.pat < .004 && !S.patT) S.pat = 0;
     S.bendT = S.crouch > 0 ? .55 : S.bendT * Math.exp(-9 * dt); if (S.bendT < .004) S.bendT = 0; S.bend += (S.bendT - S.bend) * e(26); if (S.bend < .003 && !S.bendT) S.bend = 0; p.y = S.y;
-    this.shade.position.y = (S.ground - S.y) / SCALE;                                  // his shadow stays on the floor
+    this.lay(S.ground - S.y);                                  // his shadow stays on the floor
   }
   /** On the bike: it says where he is and which way he faces. */
-  private carried(dt: number, r: Ride): void { const S = this.state; this.root.position.set(r.x, r.y, r.z); this.shade.position.y = -r.y / SCALE; S.turn = S.turnT = r.yaw; S.tv = 0; S.v = 0; S.idle = 0; S.go *= Math.exp(-14 * dt); if (S.go < .002) { S.go = 0; S.ph = .25; } S.run = 0; S.step = 0; }
+  private carried(dt: number, r: Ride): void { const S = this.state; this.root.position.set(r.x, r.y, r.z); this.lay((this.terrain?.(r.x, r.z) ?? 0) - r.y); S.turn = S.turnT = r.yaw; S.tv = 0; S.v = 0; S.idle = 0; S.go *= Math.exp(-14 * dt); if (S.go < .002) { S.go = 0; S.ph = .25; } S.run = 0; S.step = 0; }
 
   private travel(dt: number): void {
     const S = this.state, p = this.root.position, scripted = this.seatState === 'approach', free = this.seatState === 'none' || scripted;
@@ -396,7 +399,7 @@ export class GhibliAvatar {
       }
       if (this.path.length) { let left = d; for (let i = 2; i < this.path.length && left < 3; i += 2) left += Math.hypot(this.path[i] - this.path[i - 2], this.path[i + 1] - this.path[i - 1]); running = this.pathRun && left > 1.4; want = Math.min(running ? RUN_SPEED : WALK_SPEED, Math.sqrt(2 * (running ? 3.4 : 2.2) * left) + .10); }
     }
-    if (want > 0) { const q = wrapAngle(Math.atan2(dx, dz) - S.turn); S.turnT = S.turn + q; want *= Math.max(0, Math.cos(q)) ** (this.path.length ? 2 : 1); S.idle = 0; } else S.idle += dt;
+    want *= this.pace; if (want > 0) { const q = wrapAngle(Math.atan2(dx, dz) - S.turn); S.turnT = S.turn + q; want *= Math.max(0, Math.cos(q)) ** (this.path.length ? 2 : 1); S.idle = 0; } else S.idle += dt;
     const wantN = want / SCALE, rate = wantN > S.v ? (running ? 90 : 60) : 120; S.v += clamp(wantN - S.v, -rate * dt, rate * dt);
     if (S.v > .01) {
       const step = S.v * SCALE * dt, x0 = p.x, z0 = p.z, sx = Math.sin(S.turn), cz = Math.cos(S.turn); p.x += sx * step; p.z += cz * step; if (!scripted) this.resolve?.(p);

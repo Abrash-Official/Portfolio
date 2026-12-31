@@ -7,7 +7,7 @@ import { Pathfinder } from './Pathfinder';
 import type { Interactable } from './furniture';
 import { CAT_BONES, CatRig, buildCat } from './catBody';
 import type { PoseName } from './catBody';
-import { BONE, BOWLS, CAT_BED, DOORS, GATE, ROOMS, ROOM_IDS, roomAt } from './layout';
+import { BONE, BOWLS, CAT_BED, DOORS, GATE, ROOMS, ROOM_IDS, groundAt, roomAt } from './layout';
 import type { RoomId } from './layout';
 import { BEAM_VERT, BLOB_FRAG } from './shaders';
 
@@ -41,7 +41,7 @@ export class Cat {
     const add = (g: THREE.BufferGeometry, m: THREE.ShaderMaterial, order: number) => { const q = new THREE.Mesh(g, m); q.frustumCulled = false; q.matrixAutoUpdate = false; q.renderOrder = order; this.own.push(g, m); this.meshes.push(q); house.group.add(q); return q; };
     for (const [g, s] of [[MeshBatch.geometry(b.fill), M.fill], [MeshBatch.geometry(b.hull), M.hull]] as const) add(g, new THREE.ShaderMaterial({ uniforms: own, vertexShader: soft(s.vertexShader), fragmentShader: s.fragmentShader, side: s.side }), .3);
     this.blob = add(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ uniforms: this.blobU, vertexShader: BEAM_VERT, fragmentShader: BLOB_FRAG, transparent: true, depthWrite: false }), 2);
-    this.map = new Pathfinder(house.collisions, this.ignore, () => .17);
+    this.map = new Pathfinder(house.collisions, this.ignore, () => .17, .5);
     this.item = { id: 'cat', kind: 'cat', room: 'living', label: 'Cat', spot: [this.x, this.z], r: .85, anchor: [this.x, .7, this.z], box: [0, 0, 0, 0, 0, 0] }; house.interactables.push(this.item);
     this.rig.snap('sit'); this.plan = [{ pose: 'sit', time: 3.6 }, { pose: 'stretch', time: 2.0 }, ...this.meal()]; this.place(); this.rig.update(.016);
   }
@@ -62,7 +62,7 @@ export class Cat {
   /** Set down beside him, e.g. after he has used a room button. */
   bring(x: number, z: number, yaw: number): void {
     this.hop = null; this.aboard = false; this.perch = null; this.spotAt = null; this.plan.length = 0; this.route.length = 0; this.v = this.fond = this.still = 0; this.chasing = false;
-    for (const [a, d] of [[2.5, .95], [-2.5, .95], [Math.PI, 1], [1.6, .9], [-1.6, .9], [.9, 1], [-.9, 1]]) { const qx = x + Math.sin(yaw + a) * d, qz = z + Math.cos(yaw + a) * d; if (roomAt(qx, qz) === roomAt(x, z) && this.house.collisions.free(qx, qz, .17)) { this.x = qx; this.z = qz; break; } this.x = x + Math.sin(yaw) * .7; this.z = z + Math.cos(yaw) * .7; } this.y = 0; this.yaw = yaw; this.rig.snap('stand'); this.place();
+    for (const [a, d] of [[2.5, .95], [-2.5, .95], [Math.PI, 1], [1.6, .9], [-1.6, .9], [.9, 1], [-.9, 1]]) { const qx = x + Math.sin(yaw + a) * d, qz = z + Math.cos(yaw + a) * d; if (roomAt(qx, qz) === roomAt(x, z) && this.house.collisions.free(qx, qz, .17)) { this.x = qx; this.z = qz; break; } this.x = x + Math.sin(yaw) * .7; this.z = z + Math.cos(yaw) * .7; } this.y = groundAt(this.x, this.z); this.yaw = yaw; this.rig.snap('stand'); this.place();
   }
 
   /* ================= every frame ================= */
@@ -74,12 +74,12 @@ export class Cat {
     if (!this.aboard && !this.hop) { this.flaps(); this.yield(dt, him); }
     this.chat -= dt; if (this.chat < 0) { this.chat = between(24, 60); if (d < 5 && !this.asleep && !this.aboard) this.say('meow'); }
     // the legs go by how it really moves, pushed aside or not
-    const moved = Math.hypot(this.x - x0, this.z - z0) / Math.max(dt, .001); rig.speed += ((this.aboard || this.hop ? 0 : Math.min(moved, 7)) / SIZE - rig.speed) * (1 - Math.exp(-18 * dt)); rig.turning = this.aboard || this.hop ? 0 : wrap(this.yaw - yaw0) / Math.max(dt, .001); this.place(); rig.update(dt, this.hop ? 16 : this.duck ? 15 : rig.speed > .3 ? 9 : rig.pose === 'sleep' ? 2.6 : 5.5);
+    const moved = Math.hypot(this.x - x0, this.z - z0) / Math.max(dt, .001); rig.speed += ((this.aboard || this.hop ? 0 : Math.min(moved, 7)) / SIZE - rig.speed) * (1 - Math.exp(-18 * dt)); rig.turning = this.aboard || this.hop ? 0 : wrap(this.yaw - yaw0) / Math.max(dt, .001); if (!this.aboard && !this.hop && !this.perch) this.y = groundAt(this.x, this.z); this.place(); rig.update(dt, this.hop ? 16 : this.duck ? 15 : rig.speed > .3 ? 9 : rig.pose === 'sleep' ? 2.6 : 5.5);
     house.pet.x = this.x; house.pet.z = this.z; const i = this.item, k = d > .01 ? Math.min(.55, d) / d : 0; i.room = roomAt(this.x, this.z); i.spot[0] = this.x + (him.x - this.x) * k; i.spot[1] = this.z + (him.z - this.z) * k; i.anchor[0] = this.x; i.anchor[1] = this.y + .70; i.anchor[2] = this.z; i.shy = this.following; i.r = this.aboard || this.hop || this.fond > 0 ? 0 : .85; const h = .30; i.box = this.aboard ? [0, -9, 0, 0, -9, 0] : [this.x - h, this.y, this.z - h, this.x + h, this.y + .55, this.z + h];
   }
   private place(): void {
     const { rig, blob } = this; if (this.aboard) rig.root.copy((this.house.uniforms.uBones.value as THREE.Matrix4[])[BONE.BIKE]).multiply(this.m.makeTranslation(PILLION.x, PILLION.y, PILLION.z)).multiply(this.m.makeScale(SIZE, SIZE, SIZE)); else rig.root.makeRotationY(this.yaw).multiply(this.m.makeRotationX(-this.tilt)).scale(this.s.set(SIZE, SIZE, SIZE)).setPosition(this.x, this.y, this.z);
-    const low = rig.pose === 'sleep' ? 1 : 0, up = this.hop ? clamp((this.y - Math.min(this.hop.y0, this.hop.y1)) * 1.6, 0, .7) : 0, floor = this.hop ? Math.min(this.hop.y0, this.hop.y1) : this.perch ? this.y - (this.perch === BED ? 0 : .002) : 0; blob.matrix.makeRotationY(this.yaw).scale(this.s.set(.19 + .10 * low, 1, .36 - .06 * low)).setPosition(this.x, floor + .022, this.z); blob.matrixWorldNeedsUpdate = true; this.blobU.uA.value = this.aboard ? 0 : .40 * (1 - up);
+    const low = rig.pose === 'sleep' ? 1 : 0, up = this.hop ? clamp((this.y - Math.min(this.hop.y0, this.hop.y1)) * 1.6, 0, .7) : 0, floor = this.hop ? Math.min(this.hop.y0, this.hop.y1) : this.perch ? this.y - (this.perch === BED ? 0 : .002) : this.y; blob.matrix.makeRotationY(this.yaw).scale(this.s.set(.19 + .10 * low, 1, .36 - .06 * low)).setPosition(this.x, floor + .022, this.z); blob.matrixWorldNeedsUpdate = true; this.blobU.uA.value = this.aboard ? 0 : .40 * (1 - up);
   }
   private say(what: CatSound): void { this.onSay?.(what, this.x, this.z); }
 
@@ -107,7 +107,7 @@ export class Cat {
     const r = this.route; while (r.length > 2 && Math.hypot(r[0] - this.x, r[1] - this.z) < .13 + .05 * this.v) r.splice(0, 2); if (!r.length) { this.v = 0; return true; } const left = this.left; if (r.length === 2 && left < .05 + .02 * this.v) { r.length = 0; this.v *= .3; return true; }
     this.steer(r[0], r[1], Math.min(this.duck ? 1.7 : 9, this.pace, Math.sqrt(9 * left) + .12), dt); const p = this.p; p.x = this.x; p.z = this.z; this.house.collisions.resolve(p, .115, this.ignore); this.x = p.x; this.z = p.z; return false;
   }
-  private leap(to: Perch | [number, number], bike = false): void { const p = Array.isArray(to) ? null : to, [x1, z1, y1] = p ? [p.x, p.z, p.y] : [...(to as [number, number]), 0], d = Math.hypot(x1 - this.x, z1 - this.z), up = y1 - this.y; this.hop = { x0: this.x, z0: this.z, y0: this.y, x1, z1, y1, T: .28 + .11 * d + .16 * Math.max(0, up), t: 0, h: .05 + .06 * d + Math.max(0, up) * .22, bike, to: p }; this.v = 0; this.route.length = 0; this.say('hop'); }
+  private leap(to: Perch | [number, number], bike = false): void { const p = Array.isArray(to) ? null : to, [x1, z1, y1] = p ? [p.x, p.z, p.y] : [...(to as [number, number]), groundAt((to as [number, number])[0], (to as [number, number])[1])], d = Math.hypot(x1 - this.x, z1 - this.z), up = y1 - this.y; this.hop = { x0: this.x, z0: this.z, y0: this.y, x1, z1, y1, T: .28 + .11 * d + .16 * Math.max(0, up), t: 0, h: .05 + .06 * d + Math.max(0, up) * .22, bike, to: p }; this.v = 0; this.route.length = 0; this.say('hop'); }
   private fly(dt: number, him: Him): void {
     const h = this.hop!; if (h.bike) { if (!him.riding) h.bike = false; else { this.saddle(this.s); h.x1 = this.s.x; h.y1 = this.s.y; h.z1 = this.s.z; } } h.t = Math.min(1, h.t + dt / h.T); const u = h.t, rise = h.y0 + (h.y1 - h.y0) * u + 4 * h.h * u * (1 - u), slope = (h.y1 - h.y0 + 4 * h.h * (1 - 2 * u)) / Math.max(.5, Math.hypot(h.x1 - h.x0, h.z1 - h.z0) + .3);
     this.x = h.x0 + (h.x1 - h.x0) * u; this.z = h.z0 + (h.z1 - h.z0) * u; this.y = rise; this.tilt += (clamp(Math.atan(slope) * .8, -.75, .75) - this.tilt) * (1 - Math.exp(-22 * dt)); this.rig.pose = 'leap'; const aim = h.bike && u > .4 ? him.bike.yaw : Math.atan2(h.x1 - h.x0, h.z1 - h.z0); this.yaw = wrap(this.yaw + wrap(aim - this.yaw) * (1 - Math.exp(-12 * dt)));

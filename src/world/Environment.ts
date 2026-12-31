@@ -3,20 +3,18 @@ import { MeshBatch, FX, hex } from './MeshBatch';
 import type { CollisionSystem } from './CollisionSystem';
 import { DOME_FRAG, GRASS_FRAG, GRASS_VERT, MOTE_FRAG, MOTE_VERT, SKY_FRAG, SKY_VERT, WATER_FRAG, WATER_VERT } from './shaders';
 import { Sharks } from './Sharks';
-import { GATE, ISLAND, ROOM_IDS, ROOMS, islandAt } from './layout';
-
-/** Sea level: just under the grassy lip, so the rock shelves down into the water. */
-const WATER_Y = -.8;
+import { COAST, GATE, ISLAND, ROOM_IDS, ROOMS, WATER_Y, islandAt, ringAt, sandAt } from './layout';
 
 export type Uniforms = Record<string, THREE.IUniform>;
 export const seeded = (s: number) => () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
 
-/** The floating island itself: a grassy top, a soft lip and layered rock that fades into the haze below. */
+/** The floating island itself: a grassy top with a soft lip, and a beach all round it that slopes away under the sea. */
 export function buildIsland(b: MeshBatch): void {
-  const edge = (a: number, k: number): [number, number] => { const s = Math.sin(a), c = Math.cos(a), r = Math.pow(Math.pow(Math.abs(s), ISLAND.pow) + Math.pow(Math.abs(c), ISLAND.pow), -1 / ISLAND.pow), w = 1 + .022 * Math.sin(a * 5 + 1) + .014 * Math.sin(a * 11); return [ISLAND.cx + s * r * w * ISLAND.rx * k, ISLAND.cz + c * r * w * ISLAND.rz * k]; };
-  const ring = (n: number, rows: [number, number, string][], fx: number, ny: number) => b.surface(n, rows.length - 1, (u, v) => { const [k, y, c] = rows[Math.round(v * (rows.length - 1))], a = u * Math.PI * 2, [x, z] = edge(a, k), j = fx === FX.ROCK ? .45 * Math.sin(a * 17 + y) + .30 * Math.sin(a * 31 + y * 2) : 0, l = Math.hypot(x, z) || 1; return { p: [x + x / l * j, y, z + z / l * j], n: [x / l * (1 - ny), ny, z / l * (1 - ny)], c }; }, { fx }, false);
-  ring(96, [[1.035, -.55, '#5f8a3c'], [1.03, -.25, '#7ba046'], [1.0, -.03, '#8fae4e'], [.90, -.012, '#93b252'], [.72, -.012, '#93b252'], [.52, -.012, '#93b252'], [.30, -.012, '#93b252'], [0, -.012, '#93b252']], FX.GRASS, 1);
-  ring(96, [[.08, -13, '#8a6a5c'], [.34, -10.5, '#8a6a5c'], [.62, -7.2, '#94705a'], [.82, -4.2, '#a57c5e'], [.93, -2.2, '#b58a66'], [.99, -1.0, '#a8764e'], [1.035, -.52, '#8a5f3e']], FX.ROCK, .12);
+  const ring = (n: number, rows: [number, number, string][], fx: number) => b.surface(n, rows.length - 1, (u, v) => { const [k, y, c] = rows[Math.round(v * (rows.length - 1))], [x, z] = ringAt(ISLAND, u * Math.PI * 2, k); return { p: [x, y, z], n: [0, 1, 0], c }; }, { fx }, false);
+  ring(96, [[1.035, -.55, '#5f8a3c'], [1.03, -.25, '#7ba046'], [1.0, -.03, '#8fae4e'], [.90, -.012, '#93b252'], [.72, -.012, '#93b252'], [.52, -.012, '#93b252'], [.30, -.012, '#93b252'], [0, -.012, '#93b252']], FX.GRASS);
+  // the sand: from just under the lip of the grass to well below the waves
+  const rows = 17, tilt = (x: number, z: number) => { const d = .1, gx = (sandAt(x + d, z) - sandAt(x - d, z)) / (2 * d), gz = (sandAt(x, z + d) - sandAt(x, z - d)) / (2 * d), l = Math.hypot(gx, 1, gz); return [-gx / l, 1 / l, -gz / l]; };
+  b.surface(168, rows, (u, v) => { const a = u * Math.PI * 2, [x0, z0] = ringAt(ISLAND, a, .985), [x1, z1] = ringAt(COAST, a, 1.26), t = 1 - v, x = x1 + (x0 - x1) * t, z = z1 + (z0 - z1) * t; return { p: [x, t > .999 ? -.10 : sandAt(x, z), z], n: tilt(x, z), c: '#ecd09a' }; }, { fx: FX.SAND }, false);
 }
 
 /** A repeating cloud map, painted once on the CPU (a one-off shader for this took far longer to compile). Red: density, green: which side faces the sun, blue: stars. */
@@ -62,8 +60,8 @@ export class Environment {
     this.grass = new THREE.Mesh(g, this.keep(new THREE.ShaderMaterial({ uniforms: U, vertexShader: GRASS_VERT, fragmentShader: GRASS_FRAG, side: THREE.DoubleSide }))); this.add(this.grass, 1);
 
     const sea = this.keep(new THREE.CircleGeometry(150, 96)); sea.rotateX(-Math.PI / 2);
-    this.water = new THREE.Mesh(sea, this.keep(new THREE.ShaderMaterial({ uniforms: { uTime: U.uTime, uNight: U.uNight, uPx: U.uPx, uKey: U.uKey, uKeyCol: U.uKeyCol, uHaze: U.uHaze, uIsland: { value: new THREE.Vector4(ISLAND.cx, ISLAND.cz, ISLAND.rx, ISLAND.rz) } }, vertexShader: WATER_VERT, fragmentShader: WATER_FRAG, transparent: true, depthWrite: false })));
-    this.water.position.set(ISLAND.cx, WATER_Y, ISLAND.cz); this.add(this.water, -1); this.sharks = new Sharks(U, WATER_Y); this.group.add(this.sharks.group);   // first of the see-through things, so glass and halos still draw over it
+    this.water = new THREE.Mesh(sea, this.keep(new THREE.ShaderMaterial({ uniforms: { uTime: U.uTime, uNight: U.uNight, uPx: U.uPx, uKey: U.uKey, uKeyCol: U.uKeyCol, uHaze: U.uHaze, uIsland: { value: new THREE.Vector4(COAST.cx, COAST.cz, COAST.rx, COAST.rz) } }, vertexShader: WATER_VERT, fragmentShader: WATER_FRAG, transparent: true, depthWrite: false })));
+    this.water.position.set(COAST.cx, WATER_Y, COAST.cz); this.add(this.water, -1); this.sharks = new Sharks(U, WATER_Y); this.group.add(this.sharks.group);   // first of the see-through things, so glass and halos still draw over it
 
     const n = 150, mp = new Float32Array(n * 3), ms = new Float32Array(n * 4); for (let i = 0; i < n; i++) { const a = rnd() * 6.283, k = Math.sqrt(rnd()); mp[i * 3] = ISLAND.cx + Math.sin(a) * k * 20; mp[i * 3 + 1] = .5 + rnd() * 3.2; mp[i * 3 + 2] = ISLAND.cz + Math.cos(a) * k * 16; for (let j = 0; j < 4; j++) ms[i * 4 + j] = rnd(); }
     const mg = this.keep(new THREE.BufferGeometry()); mg.setAttribute('position', new THREE.BufferAttribute(mp, 3)); mg.setAttribute('aSeed', new THREE.BufferAttribute(ms, 4));
@@ -80,7 +78,8 @@ export class Environment {
     if (this.dome) this.dome.visible = on; this.skyMesh.visible = !on;
   }
   /** Nothing in the garden needs drawing while it is out of sight. */
-  setOutdoors(on: boolean): void { this.grass.visible = on; this.water.visible = this.sharks.group.visible = on; }
+  outdoors = true;
+  setOutdoors(on: boolean): void { this.outdoors = on; this.grass.visible = on; this.water.visible = this.sharks.group.visible = on; }
   update(camera: THREE.PerspectiveCamera): void {
     if (this.dome?.visible) { const e = camera.matrixWorld.elements, t = Math.tan(camera.fov * Math.PI / 360), a = t * camera.aspect; this.ray.set(e[0] * a, e[4] * t, -e[8], e[1] * a, e[5] * t, -e[9], e[2] * a, e[6] * t, -e[10]); return; }
     (this.sky.uniforms.uShift.value as THREE.Vector2).set(camera.position.x * .006, -camera.position.z * .004); }

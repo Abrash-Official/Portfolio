@@ -1,0 +1,22 @@
+import * as THREE from 'three';
+import { BEACH_PIECES, BEACH_SCENE, BeachModel } from './beachModel';
+import type { PieceName } from './beachModel';
+
+/* The page round the beach things: turntable, one piece at a time or all together. */
+const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T, params = new URLSearchParams(location.search), embed = params.has('embed'), calm = matchMedia('(prefers-reduced-motion: reduce)').matches, WHOLE = 'whole beach';
+if (embed) document.body.classList.add('embed');
+try {
+  const box = $('stage'), renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }), scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(30, 1, .05, 300); box.append(renderer.domElement); renderer.setClearColor(0, 0);
+  const sand = new THREE.Mesh(new THREE.CircleGeometry(1, 72).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: 'varying vec3 p,q; void main(){ q=position; vec4 w=modelMatrix*vec4(position,1.); p=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }', fragmentShader: 'varying vec3 p,q; void main(){ float w=sin((p.z*.8+p.x*.35)*7.5+sin(p.x*.9)*2.); vec3 c=vec3(.925,.815,.604)*(1.+.045*smoothstep(.2,.9,w)-.05*smoothstep(.3,.95,-w)); gl_FragColor=vec4(c,1.-smoothstep(.80,1.,length(q))); }' })); sand.position.y = -.004; sand.renderOrder = -1; scene.add(sand);
+  const LIST = [WHOLE, ...BEACH_PIECES]; let at = Math.max(0, LIST.indexOf(params.get('piece') ?? WHOLE)), model!: BeachModel, mid = 1, size = 5, az = .55, el = .24, far = 1, spin = !calm && !embed, ground = !embed, drag: number[] | null = null, last = performance.now();
+  const pickOne = (i: number) => { at = (i + LIST.length) % LIST.length; model?.dispose(); const n = LIST[at]; model = new BeachModel(n === WHOLE ? BEACH_SCENE : n as PieceName); scene.add(model.group); const b = new THREE.Box3(); model.group.traverse(o => { const p = (o as THREE.Mesh).geometry?.attributes.aCol && (o as THREE.Mesh).geometry.attributes.position; if (p) b.expandByObject(o); }); const s = b.getSize(new THREE.Vector3()); mid = (b.max.y + b.min.y) / 2; size = Math.max(s.y * 1.25, Math.hypot(s.x, s.z)); sand.scale.setScalar(size * .85 + .1); show(); };
+  const show = () => { $('b-name').textContent = LIST[at][0].toUpperCase() + LIST[at].slice(1); $('b-spin').setAttribute('aria-pressed', String(spin)); $('b-sand').setAttribute('aria-pressed', String(ground)); sand.visible = ground; };
+  $('b-prev').onclick = () => pickOne(at - 1); $('b-next').onclick = $('b-name').onclick = () => pickOne(at + 1); $('b-spin').onclick = () => { spin = !spin; show(); }; $('b-sand').onclick = () => { ground = !ground; show(); }; addEventListener('keydown', e => { if (e.key === 'ArrowRight') pickOne(at + 1); else if (e.key === 'ArrowLeft') pickOne(at - 1); });
+  box.onpointerdown = e => { drag = [e.clientX, e.clientY]; box.setPointerCapture(e.pointerId); }; box.onpointermove = e => { if (!drag) return; az -= (e.clientX - drag[0]) * .008; el = Math.max(.02, Math.min(1.4, el + (e.clientY - drag[1]) * .006)); drag = [e.clientX, e.clientY]; }; box.onpointerup = box.onpointercancel = () => { drag = null; };
+  box.addEventListener('wheel', e => { e.preventDefault(); far = Math.max(.35, Math.min(1.8, far * Math.exp(e.deltaY * .001))); }, { passive: false });
+  const frame = (now: number) => {
+    const dt = Math.min(.05, (now - last) / 1000); last = now; if (spin && !drag) az += dt * .25; model.update(dt); const w = box.clientWidth, h = box.clientHeight, dpr = Math.min(2, devicePixelRatio), s = renderer.getSize(new THREE.Vector2()); if (s.x !== w || s.y !== h || renderer.getPixelRatio() !== dpr) { renderer.setPixelRatio(dpr); renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+    const d = far * size * Math.max(1.75, 2.1 / Math.max(.35, w / h)); cam.position.set(Math.sin(az) * Math.cos(el) * d, mid + Math.sin(el) * d, Math.cos(az) * Math.cos(el) * d); cam.lookAt(0, mid * .95, 0); renderer.render(scene, cam); requestAnimationFrame(frame);
+  };
+  pickOne(at); requestAnimationFrame(frame); $('msg').classList.add('done'); Object.assign(window, { beachDemo: { pick: (n: string) => pickOne(LIST.indexOf(n)), names: LIST, set: (a: number, b: number, f = 1) => { spin = false; az = a; el = b; far = f; show(); } } });
+} catch (e) { console.error(e); $('msg').textContent = /WebGL/i.test(String(e)) ? 'This browser has WebGL turned off, so the 3D beach cannot be drawn.' : String(e); }

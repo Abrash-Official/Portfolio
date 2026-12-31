@@ -3,7 +3,7 @@ import { BONE, CEIL, GATE, roomAt } from './layout';
 import type { RoomId } from './layout';
 
 /** warm: ordinary bulbs. floor: the shaded floor lamp. neon and screen: coloured light that also counts by day. */
-type Kind = 'warm' | 'floor' | 'neon' | 'screen';
+type Kind = 'warm' | 'floor' | 'neon' | 'screen' | 'fire';
 /** One light he can switch. `use`: where he stands to reach it, where the prompt floats, and the box a click has to hit. */
 export interface Light { id: string; room: RoomId; kind: Kind; name: string; /** screens have no switch */ fixed?: boolean; use?: { spot: [number, number]; anchor: [number, number, number]; size: [number, number, number]; r?: number; /** hangs from the ceiling: only there when the roof is on */ lid?: boolean } }
 /** A point light belonging to a light above; several may belong to one. `halo` is the size of its glow. */
@@ -27,6 +27,8 @@ export const LIGHTS: Light[] = [
   sconce('gam-w1', 'gaming', -5.72, 1.6, -1, 0), hanging('gam-ceil', 'gaming', -9.3, 1.2, 'neon'), { id: 'gam-snake', room: 'gaming', kind: 'screen', name: 'screens', fixed: true }, { id: 'gam-breaker', room: 'gaming', kind: 'neon', name: 'screens', fixed: true },
   { id: 'gar-tubes', room: 'garage', kind: 'warm', name: 'workbench lights', use: { spot: [9.0, -1.75], anchor: [9.0, 2.42, -2.8], size: [4.6, .22, .3], r: .55 } }, sconce('gar-w1', 'garage', 5.72, 1.7, 1, 0), hanging('gar-ceil', 'garage', 9.2, 2.0),
   post('out-gate1', 13.75, GATE.z0 - .75, 1.83, 1, 0), post('out-gate2', 13.75, GATE.z1 + .75, 1.83, 1, 0), post('out-path', 1.35, 9.3, 1.63, 0, 1), post('out-west', -12.4, 7.4, 1.63, 0, 1),
+  { id: 'out-beach', room: 'outside', kind: 'warm', name: 'torch', use: { spot: [.35, 17.2], anchor: [.35, 2.05, 16.6], size: [.4, .7, .4], r: .9 } }, { id: 'out-hut', room: 'outside', kind: 'warm', name: 'party lights', use: { spot: [24.5, 6.3], anchor: [25.1, 1.95, 6.7], size: [.4, .5, .6], r: .7 } },
+  { id: 'out-fire', room: 'outside', kind: 'fire', name: 'campfire', use: { spot: [-13.6, 19.95], anchor: [-13.6, 1.05, 18.9], size: [1.2, 1.05, 1.2], r: 1.05 } },
 ];
 /** Wall switches: one press for every light in the room. y is the middle of the plate; `yaw` is the way it faces. */
 export const SWITCHES: { room: Exclude<RoomId, 'outside'>; x: number; z: number; yaw: number; bone: number }[] = [
@@ -43,6 +45,7 @@ const LAMPS: Lamp[] = [
   { of: 'gam-neon', x: -12.7, y: 1.7, z: .95, r: 5.4, k: 1.0, halo: 2.9 }, { of: 'gam-strips', x: -12.7, y: 1.0, z: 3.6, r: 4.0, k: .55 }, { of: 'gam-snake', x: -11.35, y: 1.35, z: -1.8, r: 3.4, k: .70, halo: 1.7 }, { of: 'gam-breaker', x: -9.35, y: 1.35, z: -1.8, r: 3.4, k: .70, halo: 1.7 }, { of: 'gam-w1', x: -5.72, y: 1.72, z: 1.6, r: 4.0, k: .50, halo: .8 }, { of: 'gam-ceil', x: -9.3, y: 2.4, z: 1.2, r: 4.4, k: .30 },
   ...[6.9, 9.0, 11.0].map(x => ({ of: 'gar-tubes', x, y: 2.2, z: -2.6, r: 6.4, k: .55, halo: 1.1 })), { of: 'gar-ceil', x: 12.6, y: 1.9, z: 3.3, r: 6.4, k: .70 }, { of: 'gar-w1', x: 5.72, y: 1.72, z: 1.7, r: 5.4, k: .62, halo: .8 },
   { of: 'out-gate1', x: 13.75, y: 1.83, z: GATE.z0 - .75, r: 4.4, k: .85, halo: 1.7 }, { of: 'out-gate2', x: 13.75, y: 1.83, z: GATE.z1 + .75, r: 4.4, k: .85, halo: 1.7 }, { of: 'out-path', x: 1.35, y: 1.63, z: 9.3, r: 4.4, k: .85, halo: 1.7 }, { of: 'out-west', x: -12.4, y: 1.63, z: 7.4, r: 4.4, k: .85, halo: 1.7 },
+  { of: 'out-beach', x: .35, y: 1.70, z: 16.6, r: 5.0, k: .85, halo: 1.7 }, { of: 'out-hut', x: 25.1, y: 1.6, z: 6.7, r: 4.6, k: .60, halo: 1.1 }, { of: 'out-hut', x: 25.1, y: 1.6, z: 9.7, r: 4.6, k: .60, halo: 1.1 }, { of: 'out-fire', x: -13.6, y: .62, z: 18.9, r: 6.0, k: 1.1, halo: 2.4 },
 ];
 
 const INDEX = new Map(LIGHTS.map((l, i) => [l.id, i])), START = new Map<RoomId, number>(); LIGHTS.forEach((l, i) => { if (!START.has(l.room)) START.set(l.room, i); });
@@ -62,7 +65,7 @@ export const lampSampler: LampSampler = (x, y, z, nx, ny, nz) => {
   for (let i = 0; i < 8; i++) out[i] = Math.min(1, out[i]); return out;
 };
 
-const COLOUR: Record<Kind, [number, number, number]> = { warm: [1.22, .78, .38], floor: [1.05, .70, .36], neon: [.86, .32, .92], screen: [.30, .62, .82] };
+const COLOUR: Record<Kind, [number, number, number]> = { warm: [1.22, .78, .38], floor: [1.05, .70, .36], neon: [.86, .32, .92], screen: [.30, .62, .82], fire: [1.30, .66, .24] };
 /** Which lights are on, fading softly between the two. `values` is what the shaders read: colour times brightness, and in w how far on. */
 export class LightBoard {
   readonly on = LIGHTS.map(() => true); readonly values = new Float32Array(LIGHT_SLOTS * 4); private readonly k = LIGHTS.map(() => 1);
@@ -77,7 +80,7 @@ export class LightBoard {
   /** Every lamp indoors is off. */
   get allOff(): boolean { return LIGHTS.every((l, i) => l.fixed || l.room === 'outside' || !this.on[i]); }
   update(dt: number, night: number, roof: number): void {
-    const day = .16 + .30 * roof, power: Record<Kind, number> = { warm: day + (1 - day) * night, floor: .30 + .70 * night, neon: .42 + .58 * night, screen: .14 + .86 * night }, e = 1 - Math.exp(-11 * dt), V = this.values;
+    const day = .16 + .30 * roof, power: Record<Kind, number> = { warm: day + (1 - day) * night, floor: .30 + .70 * night, neon: .42 + .58 * night, screen: .14 + .86 * night, fire: .30 + .70 * night }, e = 1 - Math.exp(-11 * dt), V = this.values;
     LIGHTS.forEach((l, i) => { const to = this.on[i] ? 1 : 0; let k = this.k[i] += (to - this.k[i]) * e; if (Math.abs(k - to) < .004) k = this.k[i] = to; const c = COLOUR[l.kind], p = power[l.kind] * k; V[i * 4] = c[0] * p; V[i * 4 + 1] = c[1] * p; V[i * 4 + 2] = c[2] * p; V[i * 4 + 3] = k; });
   }
   /** Lamplight at a point on the floor, for tinting people, the cat and the motorbike. */

@@ -1,10 +1,11 @@
-import { islandAt } from './layout';
+import { groundAt, shoreAt, WADE } from './layout';
 
 export interface Collider { x0: number; z0: number; x1: number; z1: number; id?: string; enabled: boolean; /** its height, if he can jump over it */ top?: number; /** flat enough to stand on */ flat?: boolean }
 
 /** Circle against axis-aligned boxes on the floor plane. Door colliders are switched on and off by id. */
 export class CollisionSystem {
   readonly colliders: Collider[] = [];
+  private readonly out = { x: 0, z: 0 };
   private readonly byId = new Map<string, Collider[]>();
   constructor(readonly radius = .25) {}
 
@@ -18,7 +19,7 @@ export class CollisionSystem {
 
   /** Pushes a circle out of everything it touches; it slides along walls and round corners. */
   resolve(p: { x: number; y?: number; z: number }, r = this.radius, ignore?: Set<string>): void {
-    const y = p.y ?? 0;
+    const y = p.y ?? -9;
     for (let pass = 0; pass < 3; pass++) {
       let hit = false;
       for (const c of this.colliders) {
@@ -30,15 +31,15 @@ export class CollisionSystem {
       }
       if (!hit) break;
     }
-    const e = islandAt(p.x, p.z, 1.5); if (e > 1) { p.x = .6 + (p.x - .6) / e; p.z = -.6 + (p.z + .6) / e; }
+    for (let i = 0; i < 2; i++) { const o = this.out, far = -WADE - shoreAt(p.x, p.z, o); if (far <= 0) break; p.x -= o.x * far; p.z -= o.z * far; }   // knee-deep in the sea is far enough
   }
 
   /** The height of the highest thing he can stand on here, no higher than his feet. */
-  ground(x: number, z: number, y: number): number { let h = 0; for (const c of this.colliders) if (c.flat && c.enabled && c.top! <= y + .03 && c.top! > h && x > c.x0 - .16 && x < c.x1 + .16 && z > c.z0 - .16 && z < c.z1 + .16) h = c.top!; return h; }
+  ground(x: number, z: number, y: number): number { let h = groundAt(x, z); for (const c of this.colliders) if (c.flat && c.enabled && c.top! <= y + .03 && c.top! > h && x > c.x0 - .16 && x < c.x1 + .16 && z > c.z0 - .16 && z < c.z1 + .16) h = c.top!; return h; }
 
   /** Is a circle free here? Colliders whose id is in `ignore` (doors on the way) do not count. */
   free(x: number, z: number, r = this.radius, ignore?: Set<string>): boolean {
-    if (islandAt(x, z, 1.5) > 1) return false;
+    if (shoreAt(x, z) < -WADE) return false;
     for (const c of this.colliders) { if (!c.enabled || (c.id && ignore?.has(c.id))) continue; const dx = x - Math.max(c.x0, Math.min(c.x1, x)), dz = z - Math.max(c.z0, Math.min(c.z1, z)); if (dx * dx + dz * dz < r * r) return false; }
     return true;
   }

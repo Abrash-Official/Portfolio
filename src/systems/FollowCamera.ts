@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Block } from '../world/roof';
+import { groundAt } from '../world/layout';
 
 /** Distance along a ray to the first solid block, each grown by r. Blocks the ray starts inside are ignored. */
 export function sight(blocks: Block[], o: THREE.Vector3, d: THREE.Vector3, max: number, r = 0, wallsOnly = false): number {
@@ -43,8 +44,8 @@ export class FollowCamera {
     this.fast += ((running && speed > 2 ? 1 : 0) - this.fast) * e(3.5); const lag = this.calm ? 40 : 16 + 8 * this.rush * this.ride; this.at.x += (p.x - this.at.x) * e(lag); this.at.z += (p.z - this.at.z) * e(lag); this.at.y += (p.y - this.at.y) * e(this.calm ? 40 : 9); this.back += (this.ride - this.back) * e(4); this.eyeY += ((EYE + (EYE_SEATED - EYE) * seated) - this.eyeY) * e(8);
     const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw), sp = Math.sin(this.pitch), cp = Math.cos(this.pitch); this.dir.set(sy * cp, sp, cy * cp); this.right.set(cy, 0, -sy); this.pivot.set(this.at.x, this.eyeY + this.at.y * .8 + this.back * .06, this.at.z);
     const wantSide = (this.portrait ? .16 : SHOULDER) * (seated > .5 ? .45 : 1) * (1 - .75 * this.back), room = Math.max(0, sight(this.blocks, this.pivot, this.right, wantSide + .1, SKIN) - .02); this.side += (Math.min(wantSide, room) - this.side) * (room < this.side ? 1 : e(5)); this.pivot.addScaledVector(this.right, this.side);
-    let free = sight(this.blocks, this.pivot, this.dir, this.far + (this.portrait ? .95 : 0) + this.back * 1.0, SKIN); if (sp < 0) free = Math.min(free, (this.pivot.y - .24) / -sp); this.dist += (free - this.dist) * (free < this.dist ? e(26) : e(4.5)); if (this.dist > free) this.dist = Math.max(free, this.dist - 9 * dt);   // in quickly, out gently
-    const d = Math.min(this.dist, free + .10); this.tooClose = d < .62; camera.position.copy(this.pivot).addScaledVector(this.dir, d); camera.lookAt(this.right.copy(camera.position).sub(this.dir)); const fov = this.fov(camera.aspect); if (Math.abs(camera.fov - fov) > .02) { camera.fov = fov; camera.updateProjectionMatrix(); } camera.updateMatrixWorld();
+    let free = sight(this.blocks, this.pivot, this.dir, this.far + (this.portrait ? .95 : 0) + this.back * 1.0, SKIN); if (sp < 0) free = Math.min(free, (this.pivot.y - this.at.y - .24) / -sp); this.dist += (free - this.dist) * (free < this.dist ? e(26) : e(4.5)); if (this.dist > free) this.dist = Math.max(free, this.dist - 9 * dt);   // in quickly, out gently
+    const d = Math.min(this.dist, free + .10); this.tooClose = d < .62; camera.position.copy(this.pivot).addScaledVector(this.dir, d); camera.lookAt(this.right.copy(camera.position).sub(this.dir)); camera.position.y = Math.max(camera.position.y, groundAt(camera.position.x, camera.position.z) + .22); const fov = this.fov(camera.aspect); if (Math.abs(camera.fov - fov) > .02) { camera.fov = fov; camera.updateProjectionMatrix(); } camera.updateMatrixWorld();
   }
   get azimuth(): number { return this.yaw; }
 }

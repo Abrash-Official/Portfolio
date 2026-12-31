@@ -1,0 +1,1184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ghibli beach</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{background:linear-gradient(#5fb3c4,#cfe3cf 40%,#f5dfae);color:#2a1a0e;font:600 15px/1.4 "Nunito","Segoe UI",system-ui,sans-serif;overflow:hidden}
+  body.plain{background:#f3e6cf}
+  body.embed,html:has(body.embed){background:transparent}
+  #stage{position:fixed;inset:0;cursor:grab;touch-action:none}
+  #stage:active{cursor:grabbing}
+  #stage canvas{display:block;width:100%;height:100%}
+  #bar{position:fixed;left:16px;bottom:16px;display:flex;flex-wrap:wrap;gap:8px;max-width:calc(100vw - 32px)}
+  #bar button{min-height:44px;padding:0 16px;border:0;border-radius:22px;font:inherit;cursor:pointer;color:#fbe9c8;background:#2a1c11d9;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+  #bar button[aria-pressed=true],#b-rev:active{background:#fbe0a6;color:#2a1a0e}
+  #bar button:focus-visible{outline:3px solid #1f5a86;outline-offset:2px}
+  body.embed #bar,body.embed #msg{display:none}
+  #msg{position:fixed;inset:0;display:grid;place-items:center;text-align:center;padding:24px;font-size:18px;pointer-events:none;transition:opacity .5s}
+  #msg.done{opacity:0}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js"}}</script>
+</head>
+<body>
+<div id="stage" role="img" aria-label="Hand-painted 3D beach things: palms, sunshades, deck chairs, a juice bar and more. Drag to turn them."></div>
+<div id="bar" role="group" aria-label="Controls">
+  <button id="b-prev" aria-label="Previous piece">Back</button>
+  <button id="b-name" aria-live="polite">Whole beach</button>
+  <button id="b-next" aria-label="Next piece">Next</button>
+  <button id="b-spin" aria-pressed="true">Turn round</button>
+  <button id="b-sand" aria-pressed="true">Sand</button>
+</div>
+<div id="msg">Painting the beach…</div>
+<script type="module">
+/* =====================================================================
+   GHIBLI BEACH: palms, sunshades, deck chairs, a juice bar, a campfire,
+   a rowing boat and more. No model or image downloads: every shape is
+   built in code. The only outside file is three.js.
+
+   Made by scripts/reference.mjs from the portfolio's own source, so
+   change it there (src/world/beachProps.ts) and run: npm run reference
+
+   USE IT IN A THREE.JS PROJECT (copy beach.js next to your code):
+     import { createBeach, BEACH_PIECES, BEACH_SCENE } from './beach.js';
+     const palm = createBeach('palm');           one piece; BEACH_PIECES lists the names
+     scene.add(palm.group);                      a normal THREE.Group: move, turn, scale it
+     palm.update(dt);                            once a frame: leaves sway, the fire burns
+     palm.uniforms.uKey.value                    direction to the sun
+     palm.dispose();
+   MANY PIECES IN FOUR DRAW CALLS:
+     createBeach([{ name:'umbrella', x:2, z:0, yaw:.4 }, { name:'towel', x:3 }]);
+     createBeach(BEACH_SCENE);                   a ready-made corner of beach
+   Pieces stand on y = 0, face +z and are in metres.
+   AS A PICTURE ON A PAGE: <iframe src="beach.html?embed&piece=palm"> is transparent, with no buttons.
+   ===================================================================== */
+// src/reference/beachPage.ts
+import * as THREE3 from "three";
+
+// src/reference/beachModel.ts
+import * as THREE2 from "three";
+
+// src/world/MeshBatch.ts
+import * as THREE from "three";
+
+// src/world/shaders.ts
+var FX = { NONE: 0, LEAF: 1, PLANKS: 2, TILES: 3, CONCRETE: 4, CARPET: 5, GRASS: 6, GRAIN: 7, LED: 8, ROCK: 9, PAVING: 10, NEON: 11, GOLD: 12, SHINGLE: 13, BRICK: 14, GLOSS: 15, SAND: 16, FLAME: 17 };
+
+// src/world/MeshBatch.ts
+var cache = /* @__PURE__ */ new Map();
+function hex(c) {
+  let v = cache.get(c);
+  if (!v) {
+    const n = parseInt(c.slice(1), 16);
+    v = [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255];
+    cache.set(c, v);
+  }
+  return v;
+}
+var Buffers = class {
+  pos = [];
+  nor = [];
+  col = [];
+  lamp = [];
+  lamp2 = [];
+  /** first light of its room, and the light it belongs to */
+  sw = [];
+  meta = [];
+  uv = [];
+  idx = [];
+  /** Where each shape starts in the index list. */
+  marks = [];
+  get count() {
+    return this.pos.length / 3;
+  }
+};
+var MeshBatch = class {
+  constructor(lampAt) {
+    this.lampAt = lampAt;
+  }
+  lampAt;
+  fill = new Buffers();
+  hull = new Buffers();
+  decals = new Buffers();
+  glass = new Buffers();
+  edgeA = [];
+  edgeB = [];
+  edgeMeta = [];
+  bone = 0;
+  /** Things that may dissolve when they get between the camera and him: number 1 is veils[0], as boxes [x0,y0,z0,x1,y1,z1] round their parts. */
+  veils = [];
+  veil = 0;
+  /** Parts of the house that can be drawn on their own, in the order they were built. */
+  zones = [];
+  m = new THREE.Matrix4();
+  stack = [];
+  v = new THREE.Vector3();
+  n = new THREE.Vector3();
+  t = new THREE.Matrix4();
+  e = new THREE.Euler();
+  /** From here on, everything built belongs to the zone `name`. */
+  begin(name) {
+    this.zones.push({ name, fill: this.fill.idx.length, hull: this.hull.idx.length, decal: this.decals.idx.length, edge: this.edgeMeta.length / 4 });
+  }
+  /** Everything built inside `fn` is placed at (x,y,z) and turned by ry (then rx, rz). */
+  at(x, y, z, ry, fn, rx = 0, rz = 0) {
+    this.stack.push(this.m.clone());
+    this.m.multiply(this.t.makeTranslation(x, y, z));
+    if (ry || rx || rz) this.m.multiply(this.t.makeRotationFromEuler(this.e.set(rx, ry, rz, "YXZ")));
+    fn();
+    this.m.copy(this.stack.pop());
+  }
+  /** Everything built inside `fn` can dissolve together, as one thing. */
+  veiled(fn) {
+    this.veil = this.veils.length + 1;
+    const { idx, marks, pos } = this.fill, from = marks.length, start = idx.length;
+    fn();
+    this.veil = 0;
+    const cuts = [.../* @__PURE__ */ new Set([start, ...marks.slice(from), idx.length])], parts = [];
+    for (let i = 0; i < cuts.length - 1; i++) {
+      const q = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+      for (let j = cuts[i]; j < cuts[i + 1]; j++) for (let a = 0; a < 3; a++) {
+        const v = pos[idx[j] * 3 + a];
+        if (v < q[a]) q[a] = v;
+        if (v > q[a + 3]) q[a + 3] = v;
+      }
+      parts.push(q);
+    }
+    this.veils.push(parts);
+  }
+  withBone(bone, fn) {
+    const b = this.bone;
+    this.bone = bone;
+    fn();
+    this.bone = b;
+  }
+  world(x, y, z) {
+    return new THREE.Vector3(x, y, z).applyMatrix4(this.m);
+  }
+  vert(b, x, y, z, nx, ny, nz, c, k, u = 0, w = 0) {
+    const p = this.v.set(x, y, z).applyMatrix4(this.m), n = this.n.set(nx, ny, nz).transformDirection(this.m), i = b.count;
+    b.pos.push(p.x, p.y, p.z);
+    b.nor.push(n.x, n.y, n.z);
+    b.col.push(c[0], c[1], c[2], k.glow ?? 0);
+    b.meta.push(this.bone, k.fx ?? 0, k.ach ?? 0, this.veil);
+    const l = this.lampAt(p.x, p.y, p.z, n.x, n.y, n.z);
+    b.lamp.push(l[0], l[1], l[2], l[3]);
+    b.lamp2.push(l[4] ?? 0, l[5] ?? 0, l[6] ?? 0, l[7] ?? 0);
+    b.sw.push(l[8] ?? 0, k.lamp ?? 0, 0, 0);
+    if (b === this.decals) b.uv.push(u, w);
+    return i;
+  }
+  hullVert(x, y, z, nx, ny, nz) {
+    const b = this.hull, p = this.v.set(x, y, z).applyMatrix4(this.m), n = this.n.set(nx, ny, nz).transformDirection(this.m), i = b.count;
+    b.pos.push(p.x, p.y, p.z);
+    b.nor.push(n.x, n.y, n.z);
+    b.meta.push(this.bone, 0, 0, this.veil);
+    return i;
+  }
+  edge(x0, y0, z0, x1, y1, z1, thin = false) {
+    const a = this.v.set(x0, y0, z0).applyMatrix4(this.m);
+    this.edgeA.push(a.x, a.y, a.z);
+    const b = this.v.set(x1, y1, z1).applyMatrix4(this.m);
+    this.edgeB.push(b.x, b.y, b.z);
+    this.edgeMeta.push(this.bone, 0, thin ? 1 : 0, this.veil);
+  }
+  polyline(p, closed = false, thin = false) {
+    for (let i = 0; i < p.length - (closed ? 0 : 1); i++) {
+      const a = p[i], b = p[(i + 1) % p.length];
+      this.edge(a[0], a[1], a[2], b[0], b[1], b[2], thin);
+    }
+  }
+  /** A flat quad split into cells no larger than `seg`. o: corner, u and v: edge vectors, n: normal. */
+  quad(o, u, v, n, c, k) {
+    const lu = Math.hypot(u[0], u[1], u[2]), lv = Math.hypot(v[0], v[1], v[2]), s = k.seg ?? 1.1, nu = Math.max(1, Math.ceil(lu / s)), nv = Math.max(1, Math.ceil(lv / s)), base = this.fill.count, I = this.fill.idx;
+    for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
+      const a = i / nu, b = j / nv;
+      this.vert(this.fill, o[0] + u[0] * a + v[0] * b, o[1] + u[1] * a + v[1] * b, o[2] + u[2] * a + v[2] * b, n[0], n[1], n[2], c, k);
+    }
+    for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
+      const a = base + j * (nu + 1) + i, b = a + 1, d = a + nu + 1, e = d + 1;
+      I.push(a, b, d, b, e, d);
+    }
+  }
+  /** A sharp box standing on y (bottom centre at x,y,z). */
+  box(w, h, d, x, y, z, k) {
+    this.fill.marks.push(this.fill.idx.length);
+    const x0 = x - w / 2, x1 = x + w / 2, y1 = y + h, z0 = z - d / 2, z1 = z + d / 2, C = hex(k.c), side = (s) => s ? hex(s) : C;
+    this.quad([x0, y1, z1], [w, 0, 0], [0, 0, -d], [0, 1, 0], side(k.top), k);
+    this.quad([x0, y, z1], [w, 0, 0], [0, h, 0], [0, 0, 1], side(k.pz), k);
+    this.quad([x1, y, z0], [-w, 0, 0], [0, h, 0], [0, 0, -1], side(k.nz), k);
+    this.quad([x1, y, z1], [0, 0, -d], [0, h, 0], [1, 0, 0], side(k.px), k);
+    this.quad([x0, y, z0], [0, 0, d], [0, h, 0], [-1, 0, 0], side(k.nx), k);
+    if (k.bottom) this.quad([x0, y, z0], [w, 0, 0], [0, 0, d], [0, -1, 0], C, k);
+    const ink = k.ink ?? "edge";
+    if (ink === "none" || ink === "hull") return;
+    const t = ink === "thin";
+    this.polyline([[x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1]], true, t);
+    this.polyline([[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]], true, t);
+    for (const [a, b] of [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]) this.edge(a, y, b, a, y1, b, t);
+  }
+  /** A flat floor patch. Rug layers are given at an easy-to-read spacing and pressed flat here, below the avatar's shadow plane. */
+  slab(x0, z0, x1, z1, y, k, border = false) {
+    y *= 0.6;
+    this.fill.marks.push(this.fill.idx.length);
+    this.quad([x0, y, z1], [x1 - x0, 0, 0], [0, 0, z0 - z1], [0, 1, 0], hex(k.c), k);
+    if (border) this.polyline([[x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1]], true, true);
+  }
+  /** A single free-standing face: corner o, edge vectors u and v, normal n. */
+  plane(o, u, v, n, k) {
+    this.fill.marks.push(this.fill.idx.length);
+    this.quad(o, u, v, n, hex(k.c), k);
+  }
+  /** A soft box with rounded edges of radius r. */
+  rbox(w, h, d, x, y, z, r, k, puff = 0) {
+    this.fill.marks.push(this.fill.idx.length);
+    r = Math.min(r, w / 2 - 1e-3, h / 2 - 1e-3, d / 2 - 1e-3);
+    const s = 2, cy = y + h / 2, C = hex(k.c), T = k.top ? hex(k.top) : C;
+    const ax = (half) => {
+      const p = [];
+      for (let i = 0; i <= s; i++) p.push(-half + r * (1 - Math.cos(i / s * Math.PI / 2)) * 1);
+      const q = p.slice().reverse().map((a) => -a);
+      return p.concat(q);
+    };
+    const face = (a, b, c, sg) => {
+      const H = [w / 2, h / 2, d / 2], pa = ax(H[a]), pb = ax(H[b]), n = pa.length, fb = this.fill.count, hb = this.hull.count, flip = ((b - a + 3) % 3 === 1 ? 1 : -1) * sg < 0;
+      for (const vb of pb) for (const va of pa) {
+        const p = [0, 0, 0];
+        p[a] = va;
+        p[b] = vb;
+        p[c] = sg * H[c];
+        const q = p.map((e, i) => Math.max(-(H[i] - r), Math.min(H[i] - r, e))), dn = p.map((e, i) => e - q[i]), l = Math.hypot(dn[0], dn[1], dn[2]) || 1, nn = dn.map((e) => e / l);
+        const bulge = puff * (1 - (p[a] / H[a]) ** 2) * (1 - (p[b] / H[b]) ** 2), o = q.map((e, i) => e + nn[i] * r);
+        o[c] += sg * bulge;
+        this.vert(this.fill, x + o[0], cy + o[1], z + o[2], nn[0], nn[1], nn[2], nn[1] > 0.7 ? T : C, k);
+        if (k.ink !== "none") this.hullVert(x + o[0], cy + o[1], z + o[2], nn[0], nn[1], nn[2]);
+      }
+      const put = (I, base) => {
+        for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
+          const A = base + j * n + i, B = A + 1, D = A + n, E = D + 1;
+          if (flip) I.push(A, D, B, B, D, E);
+          else I.push(A, B, D, B, E, D);
+        }
+      };
+      put(this.fill.idx, fb);
+      if (k.ink !== "none") put(this.hull.idx, hb);
+    };
+    face(0, 1, 2, 1);
+    face(0, 1, 2, -1);
+    face(2, 0, 1, 1);
+    if (k.bottom) face(2, 0, 1, -1);
+    face(1, 2, 0, 1);
+    face(1, 2, 0, -1);
+  }
+  /** A surface of revolution about y: profile is [radius, height] from bottom to top. */
+  lathe(profile, x, y, z, k, seg = 14, smoothShade = true) {
+    this.fill.marks.push(this.fill.idx.length);
+    const C = hex(k.c), T = k.top ? hex(k.top) : C, ring = (b, r, h, nr, ny, c) => {
+      const first = b === "hull" ? this.hull.count : b.count;
+      for (let i = 0; i <= seg; i++) {
+        const a = i / seg * Math.PI * 2, s = Math.sin(a), q = Math.cos(a);
+        if (b === "hull") this.hullVert(x + s * r, y + h, z + q * r, s * nr, ny, q * nr);
+        else this.vert(b, x + s * r, y + h, z + q * r, s * nr, ny, q * nr, c, k);
+      }
+      return first;
+    };
+    const link = (I, a, b) => {
+      for (let i = 0; i < seg; i++) I.push(a + i, a + i + 1, b + i, a + i + 1, b + i + 1, b + i);
+    };
+    const N = profile.map((_, i) => {
+      const a = profile[Math.max(0, i - 1)], b = profile[Math.min(profile.length - 1, i + 1)], dr = b[0] - a[0], dh = b[1] - a[1], l = Math.hypot(dr, dh) || 1;
+      return [dh / l, -dr / l];
+    });
+    let prev = -1, ph = -1;
+    profile.forEach(([r, h], i) => {
+      if (smoothShade) {
+        const f = ring(this.fill, r, h, N[i][0], N[i][1], N[i][1] > 0.8 ? T : C);
+        if (prev >= 0) link(this.fill.idx, prev, f);
+        prev = f;
+      } else if (i) {
+        const [r0, h0] = profile[i - 1], dr = r - r0, dh = h - h0, l = Math.hypot(dr, dh) || 1, nr = dh / l, ny = -dr / l, c = ny > 0.7 ? T : C;
+        link(this.fill.idx, ring(this.fill, r0, h0, nr, ny, c), ring(this.fill, r, h, nr, ny, c));
+      }
+      if (k.ink !== "none") {
+        const g = ring("hull", r, h, N[i][0], N[i][1], C);
+        if (ph >= 0) link(this.hull.idx, ph, g);
+        ph = g;
+      }
+    });
+  }
+  /** A cylinder or cone with a flat top. */
+  cyl(r0, r1, h, x, y, z, k, seg = 14) {
+    this.lathe(r1 > 0 ? [[r0, 0], [r1, h], [0, h]] : [[r0, 0], [0, h]], x, y, z, { ...k, ink: "none" }, seg, false);
+    if (k.ink !== "none") {
+      const I = this.hull.idx, b = this.hull.count;
+      for (let i = 0; i <= seg; i++) {
+        const a = i / seg * Math.PI * 2, s = Math.sin(a), c = Math.cos(a);
+        this.hullVert(x + s * r0, y, z + c * r0, s * 0.8, -0.6, c * 0.8);
+        this.hullVert(x + s * r1, y + h, z + c * r1, s * 0.8, 0.6, c * 0.8);
+      }
+      for (let i = 0; i < seg; i++) {
+        const a = b + i * 2;
+        I.push(a, a + 2, a + 1, a + 2, a + 3, a + 1);
+      }
+      const t = this.hullVert(x, y + h, z, 0, 1, 0);
+      for (let i = 0; i < seg; i++) I.push(b + i * 2 + 1, b + i * 2 + 3, t);
+      if (r1 > 0.06) this.polyline(Array.from({ length: seg }, (_, i) => {
+        const a = i / seg * Math.PI * 2;
+        return [x + Math.sin(a) * r1, y + h, z + Math.cos(a) * r1];
+      }), true, true);
+    }
+  }
+  /** An ellipsoid; `lump` pushes its surface in and out for foliage and rocks. */
+  ball(rx, ry, rz, x, y, z, k, lump = 0, detail = 9) {
+    this.fill.marks.push(this.fill.idx.length);
+    const nu = detail + 3, nv = detail, C = hex(k.c), T = k.top ? hex(k.top) : C, fb = this.fill.count, hb = this.hull.count, seed = x * 3.1 + z * 1.7 + y;
+    for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
+      const th = j / nv * Math.PI, ph = i % nu / nu * Math.PI * 2, sx = Math.sin(th) * Math.sin(ph), sy = -Math.cos(th), sz = Math.sin(th) * Math.cos(ph), q = 1 + lump * (Math.sin(sx * 4.3 + seed) * Math.sin(sy * 5.1 + seed * 1.3) + Math.sin(sz * 4.7 + seed * 0.7) * 0.8);
+      const nx = sx / rx, ny = sy / ry, nz = sz / rz, l = Math.hypot(nx, ny, nz);
+      this.vert(this.fill, x + sx * rx * q, y + sy * ry * q, z + sz * rz * q, nx / l, ny / l, nz / l, sy > 0.35 ? T : C, k);
+      if (k.ink !== "none") this.hullVert(x + sx * rx * q, y + sy * ry * q, z + sz * rz * q, nx / l, ny / l, nz / l);
+    }
+    const put = (I, b) => {
+      for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
+        const a = b + j * (nu + 1) + i, c = a + nu + 1;
+        if (j) I.push(a, a + 1, c + 1);
+        if (j < nv - 1) I.push(a, c + 1, c);
+      }
+    };
+    put(this.fill.idx, fb);
+    if (k.ink !== "none") put(this.hull.idx, hb);
+  }
+  /** A round bar bent along points. */
+  bar(pts, r, k, seg = 7, steps = 0) {
+    this.fill.marks.push(this.fill.idx.length);
+    const c = pts.length === 2 ? new THREE.LineCurve3(new THREE.Vector3(...pts[0]), new THREE.Vector3(...pts[1])) : new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(p[0], p[1], p[2])), false, "centripetal");
+    const nv = steps || (pts.length === 2 ? 1 : (pts.length - 1) * 4), C = hex(k.c), n = new THREE.Vector3(0.31, 0.83, 0.46), fb = this.fill.count, hb = this.hull.count;
+    for (let j = 0; j <= nv; j++) {
+      const p = c.getPointAt(j / nv), t = c.getTangentAt(j / nv);
+      n.addScaledVector(t, -n.dot(t)).normalize();
+      const q = new THREE.Vector3().crossVectors(t, n);
+      for (let i = 0; i <= seg; i++) {
+        const a = i / seg * Math.PI * 2, x = n.x * Math.cos(a) + q.x * Math.sin(a), y = n.y * Math.cos(a) + q.y * Math.sin(a), z = n.z * Math.cos(a) + q.z * Math.sin(a);
+        this.vert(this.fill, p.x + x * r, p.y + y * r, p.z + z * r, x, y, z, C, k);
+        if (k.ink !== "none") this.hullVert(p.x + x * r, p.y + y * r, p.z + z * r, x, y, z);
+      }
+    }
+    const put = (I, b) => {
+      for (let j = 0; j < nv; j++) for (let i = 0; i < seg; i++) {
+        const a = b + j * (seg + 1) + i, d = a + seg + 1;
+        I.push(a, a + 1, d, a + 1, d + 1, d);
+      }
+    };
+    put(this.fill.idx, fb);
+    if (k.ink !== "none") put(this.hull.idx, hb);
+  }
+  /** A closed skin over cross-sections, each the same number of points, shaded smoothly except across a sharp crease. `cap` colours the far end. Which way is out is worked out here. */
+  loft(rings, k, cap) {
+    this.fill.marks.push(this.fill.idx.length);
+    const n = rings[0].length, C = hex(k.c), T = k.top ? hex(k.top) : C, mid = rings.map((r) => [0, 1, 2].map((a) => r.reduce((s, p) => s + p[a], 0) / n)), sum = rings.map((r) => r.map(() => [0, 0, 0]));
+    const sub = (a, b2) => [a[0] - b2[0], a[1] - b2[1], a[2] - b2[2]], cross = (a, b2) => [a[1] * b2[2] - a[2] * b2[1], a[2] * b2[0] - a[0] * b2[2], a[0] * b2[1] - a[1] * b2[0]], dot = (a, b2) => a[0] * b2[0] + a[1] * b2[1] + a[2] * b2[2], hullTri = [], faces = [];
+    const face = (ids, out, tint) => {
+      let q = ids.map(([j, i]) => rings[j][i]), f = cross(sub(q[2], q[0]), sub(q[3] ?? q[1], q[1] === q[3] ? q[0] : q[1]));
+      if (ids.length === 3) f = cross(sub(q[1], q[0]), sub(q[2], q[0]));
+      const l = Math.hypot(f[0], f[1], f[2]);
+      if (l < 1e-9) return;
+      f = f.map((e) => e / l);
+      const m = [0, 1, 2].map((a) => q.reduce((s, p) => s + p[a], 0) / q.length);
+      if (out(m, f) < 0) {
+        f = f.map((e) => -e);
+        ids = ids.slice().reverse();
+        q = q.slice().reverse();
+      }
+      faces.push({ ids, f, c: tint ?? (f[1] > 0.62 ? T : C) });
+      for (let i = 1; i < q.length - 1; i++) {
+        hullTri.push([...ids[0], ...ids[i], ...ids[i + 1]]);
+      }
+      for (const [j, i] of ids) for (let a = 0; a < 3; a++) sum[j][i][a] += f[a];
+    };
+    for (let j = 0; j < rings.length - 1; j++) for (let i = 0; i < n; i++) {
+      const e = (i + 1) % n, c = [0, 1, 2].map((a) => (mid[j][a] + mid[j + 1][a]) / 2);
+      face([[j, i], [j, e], [j + 1, e], [j + 1, i]], (m, f) => dot(sub(m, c), f));
+    }
+    for (const [j, o] of [[0, 1], [rings.length - 1, rings.length - 2]]) {
+      const w = sub(mid[j], mid[o]), tris = THREE.ShapeUtils.triangulateShape(rings[j].map((p) => new THREE.Vector2(p[0], p[1])), []);
+      for (const t of tris) face(t.map((i) => [j, i]), (_m, f) => dot(w, f), j && cap ? hex(cap) : void 0);
+    }
+    const round = /* @__PURE__ */ new Map();
+    for (const { ids, f } of faces) for (const [j, i] of ids) {
+      const a = round.get(j * n + i);
+      if (a) a.push(f);
+      else round.set(j * n + i, [f]);
+    }
+    for (const { ids, f, c } of faces) {
+      const b2 = this.fill.count;
+      for (const [j, i] of ids) {
+        const s = [0, 0, 0], p = rings[j][i];
+        for (const g of round.get(j * n + i)) if (dot(g, f) > 0.76) for (let a = 0; a < 3; a++) s[a] += g[a];
+        const l = Math.hypot(s[0], s[1], s[2]) || 1;
+        this.vert(this.fill, p[0], p[1], p[2], s[0] / l, s[1] / l, s[2] / l, c, k);
+      }
+      for (let i = 1; i < ids.length - 1; i++) this.fill.idx.push(b2, b2 + i, b2 + i + 1);
+    }
+    if (k.ink === "none") return;
+    const b = this.hull.count;
+    rings.forEach((r, j) => r.forEach((p, i) => {
+      const s = sum[j][i], l = Math.hypot(s[0], s[1], s[2]) || 1;
+      this.hullVert(p[0], p[1], p[2], s[0] / l, s[1] / l, s[2] / l);
+    }));
+    for (const t of hullTri) this.hull.idx.push(b + t[0] * n + t[1], b + t[2] * n + t[3], b + t[4] * n + t[5]);
+  }
+  /** A flat outline pushed out along z: for stars, cups' handles, signs. pts run anticlockwise seen from +z. */
+  extrude(pts, depth, x, y, z, k) {
+    this.fill.marks.push(this.fill.idx.length);
+    const C = hex(k.c), S = k.px ? hex(k.px) : C, shape = THREE.ShapeUtils.triangulateShape(pts.map((p) => new THREE.Vector2(p[0], p[1])), []), z1 = z + depth / 2, z0 = z - depth / 2, n = pts.length, I = this.fill.idx;
+    for (const s of [1, -1]) {
+      const b = this.fill.count;
+      for (const p of pts) this.vert(this.fill, x + p[0], y + p[1], s > 0 ? z1 : z0, 0, 0, s, C, k);
+      for (const t of shape) I.push(b + t[0], b + t[s > 0 ? 1 : 2], b + t[s > 0 ? 2 : 1]);
+    }
+    for (let i = 0; i < n; i++) {
+      const p = pts[i], q = pts[(i + 1) % n], l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, nx = (q[1] - p[1]) / l, ny = -(q[0] - p[0]) / l, b = this.fill.count;
+      for (const [e, zz] of [[p, z1], [q, z1], [p, z0], [q, z0]]) this.vert(this.fill, x + e[0], y + e[1], zz, nx, ny, 0, S, k);
+      I.push(b, b + 2, b + 1, b + 1, b + 2, b + 3);
+    }
+    if (k.ink !== "none") {
+      this.polyline(pts.map((p) => [x + p[0], y + p[1], z1]), true, k.ink === "thin");
+      this.polyline(pts.map((p) => [x + p[0], y + p[1], z0]), true, true);
+    }
+  }
+  /** Any grid surface: fn(u,v) gives position, normal and colour for u,v in 0..1. */
+  surface(nu, nv, fn, k, flip = false) {
+    this.fill.marks.push(this.fill.idx.length);
+    const b = this.fill, base = b.count;
+    for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
+      const s = fn(i / nu, j / nv);
+      this.vert(b, s.p[0], s.p[1], s.p[2], s.n[0], s.n[1], s.n[2], hex(s.c), k);
+    }
+    for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
+      const a = base + j * (nu + 1) + i, c = a + 1, d = a + nu + 1, e = d + 1;
+      if (flip) b.idx.push(a, d, c, c, d, e);
+      else b.idx.push(a, c, d, c, e, d);
+    }
+  }
+  /** A picture: centre at (x,y,z), facing +z before the current transform. uv: [u0,v0,u1,v1]. */
+  decal(w, h, x, y, z, uv, glow = 0, tint = "#ffffff", lamp = 0) {
+    const b = this.decals, k = { c: tint, glow, lamp }, C = hex(tint), i = this.vert(b, x - w / 2, y - h / 2, z, 0, 0, 1, C, k, uv[0], uv[1]);
+    this.vert(b, x + w / 2, y - h / 2, z, 0, 0, 1, C, k, uv[2], uv[1]);
+    this.vert(b, x - w / 2, y + h / 2, z, 0, 0, 1, C, k, uv[0], uv[3]);
+    this.vert(b, x + w / 2, y + h / 2, z, 0, 0, 1, C, k, uv[2], uv[3]);
+    b.idx.push(i, i + 1, i + 2, i + 1, i + 3, i + 2);
+  }
+  /** A glass box (sides and top). */
+  glassBox(w, h, d, x, y, z) {
+    const g = this.glass, q = (a, b, c, e, n) => {
+      const i = g.count;
+      for (const p of [a, b, c, e]) {
+        const v = this.v.set(p[0], p[1], p[2]).applyMatrix4(this.m);
+        g.pos.push(v.x, v.y, v.z);
+        const m = this.n.set(n[0], n[1], n[2]).transformDirection(this.m);
+        g.nor.push(m.x, m.y, m.z);
+        g.meta.push(this.bone, 0, 0, 0);
+      }
+      g.idx.push(i, i + 1, i + 2, i, i + 2, i + 3);
+    };
+    const x0 = x - w / 2, x1 = x + w / 2, y1 = y + h, z0 = z - d / 2, z1 = z + d / 2;
+    q([x0, y, z1], [x1, y, z1], [x1, y1, z1], [x0, y1, z1], [0, 0, 1]);
+    q([x1, y, z1], [x1, y, z0], [x1, y1, z0], [x1, y1, z1], [1, 0, 0]);
+    q([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], [0, 1, 0]);
+    this.polyline([[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]], true, true);
+    for (const [a, b] of [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]) this.edge(a, y, b, a, y1, b, true);
+  }
+  /** One upright pane of glass, centred on (x,y,z) and facing z. */
+  pane(w, h, x, y, z) {
+    const g = this.glass, i = g.count, m = this.n.set(0, 0, 1).transformDirection(this.m);
+    for (const [a, c] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      const v = this.v.set(x + a * w / 2, y + c * h / 2, z).applyMatrix4(this.m);
+      g.pos.push(v.x, v.y, v.z);
+      g.nor.push(m.x, m.y, m.z);
+      g.meta.push(this.bone, 0, 0, 0);
+    }
+    g.idx.push(i, i + 1, i + 2, i, i + 2, i + 3);
+  }
+  /** Reorders the shapes nearest-first for a camera looking along `dir`; floors and the island come last. */
+  sortFrontToBack(dir) {
+    const b = this.fill, m = [...b.marks, b.idx.length], parts = [];
+    for (let i = 0; i < m.length - 1; i++) {
+      if (m[i + 1] <= m[i]) continue;
+      let far = Infinity;
+      for (let j = m[i]; j < m[i + 1]; j++) {
+        const v = b.idx[j] * 3, d = b.pos[v] * dir[0] + b.pos[v + 1] * dir[1] + b.pos[v + 2] * dir[2];
+        if (d < far) far = d;
+      }
+      parts.push({ a: m[i], e: m[i + 1], key: far });
+    }
+    parts.sort((p, q) => q.key - p.key);
+    const out = [];
+    for (const p of parts) for (let j = p.a; j < p.e; j++) out.push(b.idx[j]);
+    b.idx = out;
+    b.marks.length = 0;
+  }
+  /* ---------- output ---------- */
+  static geometry(b) {
+    const g = new THREE.BufferGeometry(), n = b.count, u8 = (a, s) => {
+      const o = new Uint8Array(a.length);
+      for (let i = 0; i < a.length; i++) o[i] = Math.max(0, Math.min(255, Math.round(a[i] * s)));
+      return o;
+    };
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(b.pos), 3));
+    const N = new Int8Array(n * 4);
+    for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) N[i * 4 + k] = Math.round(b.nor[i * 3 + k] * 127);
+    g.setAttribute("normal", new THREE.BufferAttribute(N, 4, true));
+    if (b.col.length) g.setAttribute("aCol", new THREE.BufferAttribute(u8(b.col, 255), 4, true));
+    if (b.lamp.length) {
+      g.setAttribute("aLamp", new THREE.BufferAttribute(u8(b.lamp, 255), 4, true));
+      g.setAttribute("aLamp2", new THREE.BufferAttribute(u8(b.lamp2, 255), 4, true));
+      g.setAttribute("aSwitch", new THREE.BufferAttribute(u8(b.sw, 1), 4, false));
+    }
+    if (b.meta.length) g.setAttribute("aMeta", new THREE.BufferAttribute(u8(b.meta, 1), 4, false));
+    if (b.uv.length) g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(b.uv), 2));
+    g.setIndex(n > 65535 ? new THREE.BufferAttribute(new Uint32Array(b.idx), 1) : new THREE.BufferAttribute(new Uint16Array(b.idx), 1));
+    return g;
+  }
+  edgeGeometry(from = 0, to = this.edgeMeta.length / 4) {
+    const g = new THREE.InstancedBufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array([0, -1, 0, 1, -1, 0, 0, 1, 0, 1, 1, 0]), 3));
+    g.setIndex([0, 1, 2, 1, 3, 2]);
+    g.setAttribute("aA", new THREE.InstancedBufferAttribute(new Float32Array(this.edgeA.slice(from * 3, to * 3)), 3));
+    g.setAttribute("aB", new THREE.InstancedBufferAttribute(new Float32Array(this.edgeB.slice(from * 3, to * 3)), 3));
+    g.setAttribute("aMeta", new THREE.InstancedBufferAttribute(new Uint8Array(this.edgeMeta.slice(from * 4, to * 4)), 4));
+    g.instanceCount = to - from;
+    return g;
+  }
+};
+
+// src/world/beachProps.ts
+var WOOD = "#a87848";
+var DARK = "#6b452a";
+var PALE = "#dcb684";
+var CREAM = "#fbf1dc";
+var RED = "#e0523f";
+var TEAL = "#3f9c9a";
+var GOLD = "#f4bd4a";
+var BLUE = "#3f7fb5";
+var LEAF = "#6f9a45";
+var LEAF2 = "#96b856";
+var SAND = "#e2c088";
+var hull = (c, o = {}) => ({ c, ink: "hull", ...o });
+var grain = (c, o = {}) => ({ c, fx: FX.GRAIN, ...o });
+var TAU = Math.PI * 2;
+var star = (r, q = 0.42) => Array.from({ length: 10 }, (_, i) => {
+  const a = Math.PI / 2 + i * Math.PI / 5, k = i % 2 ? r * q : r;
+  return [Math.cos(a) * k, Math.sin(a) * k];
+});
+function palm(b, h = 4.4, lean = 0.9, seed = 0) {
+  const at = (t) => [Math.sin(seed * 3 + t * 2.2) * 0.1 * t, h * t, lean * t * t], pts = Array.from({ length: 6 }, (_, i) => at(i / 5));
+  pts[0][1] = -0.12;
+  b.bar(pts, 0.115, hull("#a07a50", { fx: FX.GRAIN }), 7, 12);
+  b.lathe([[0.24, -0.08], [0.19, 0.1], [0.12, 0.34]], 0, 0, 0, hull("#8f6a44", { fx: FX.GRAIN }), 8);
+  for (let i = 2; i < 11; i++) {
+    const p = at(i / 11.5), q = [];
+    for (let k = 0; k < 7; k++) {
+      const a = k / 6 * TAU;
+      q.push([p[0] + Math.sin(a) * 0.119, p[1] + 0.02, p[2] + Math.cos(a) * 0.119]);
+    }
+    b.polyline(q, false, true);
+  }
+  const [cx, cy, cz] = at(1);
+  b.ball(0.17, 0.15, 0.17, cx, cy, cz, hull("#7c8a3c", { fx: FX.LEAF }), 0, 6);
+  for (let i = 0; i < 4; i++) {
+    const a = i * 1.6 + seed;
+    b.ball(0.105, 0.115, 0.105, cx + Math.sin(a) * 0.19, cy - 0.13, cz + Math.cos(a) * 0.19, hull(i % 2 ? "#8a5a34" : "#7a8f3c"), 0, 6);
+  }
+  const n = 9;
+  for (let i = 0; i < n; i++) {
+    const a = i / n * TAU + seed * 0.7, up = i % 3 === 0 ? 0.62 : i % 3 === 1 ? 0.34 : 0.1, len = (1.75 + 0.3 * Math.sin(i * 2.3 + seed)) * h / 4.4, s = Math.sin(a), c = Math.cos(a), rib = (t) => [len * t * (1 - 0.12 * t), len * (up * t * 1.5 - (0.62 + up * 0.55) * t * t)], rows = 12;
+    const wide = (v) => 0.3 * Math.pow(Math.sin(Math.PI * Math.min(1, 0.06 + v * 0.94)), 0.7) * (Math.round(v * rows) % 2 ? 1 : 0.66), put = (u, v) => {
+      const [r, y] = rib(v), w = (u * 2 - 1) * wide(v), out = Math.abs(w);
+      return [cx + s * (r - out * 0.25) + c * w, cy + 0.06 + y - out * 0.62, cz + c * (r - out * 0.25) - s * w];
+    };
+    b.surface(2, rows, (u, v) => ({ p: put(u, v), n: [s * 0.25 + c * (u - 0.5) * 0.9, 0.85, c * 0.25 - s * (u - 0.5) * 0.9], c: i % 2 ? LEAF : LEAF2 }), { fx: FX.LEAF });
+    const L = [], R = [];
+    for (let j = 0; j <= rows; j++) {
+      L.push(put(0, j / rows));
+      R.push(put(1, j / rows));
+    }
+    b.polyline(L, false, true);
+    b.polyline(R, false, true);
+    b.polyline([put(0.5, 0), put(0.5, 0.3), put(0.5, 0.65), put(0.5, 1)], false, true);
+  }
+}
+function umbrella(b, c1 = RED, c2 = CREAM, tilt = 0.14) {
+  b.at(0, 0, 0, 0, () => {
+    b.bar([[0, -0.1, 0], [0, 2.3, 0]], 0.026, hull(PALE), 6);
+    const rim = (i, k = 1) => {
+      const a = i / 16 * TAU, r = 1.32 * k;
+      return [Math.sin(a) * r, 2.34 - 0.52 * k * k - (i % 2 ? 0 : 0.035 * k), Math.cos(a) * r];
+    };
+    for (let g = 0; g < 8; g++) b.surface(2, 4, (u, v) => {
+      const p = rim(g * 2 + u * 2, v), a = (g + u) / 8 * TAU;
+      return { p, n: [Math.sin(a) * (0.2 + 0.5 * v), 0.85, Math.cos(a) * (0.2 + 0.5 * v)], c: g % 2 ? c2 : c1 };
+    }, { seg: 0.5 });
+    for (let g = 0; g < 8; g++) b.polyline([0, 0.35, 0.7, 1].map((k) => rim(g * 2, k)), false, true);
+    b.polyline(Array.from({ length: 16 }, (_, i) => rim(i)), true);
+    b.ball(0.05, 0.06, 0.05, 0, 2.38, 0, hull(c1), 0, 5);
+    for (let g = 0; g < 8; g++) {
+      const p = rim(g * 2, 0.72);
+      b.edge(0, 1.7, 0, p[0], p[1] - 0.02, p[2], true);
+    }
+  }, tilt);
+}
+function deckChair(b, c1 = TEAL, c2 = CREAM) {
+  for (const s of [-1, 1]) {
+    b.bar([[0.31 * s, 0.03, 0.44], [0.31 * s, 0.98, -0.62]], 0.022, hull(WOOD), 5);
+    b.bar([[0.27 * s, 0.03, -0.52], [0.27 * s, 0.42, 0.28]], 0.022, hull(WOOD), 5);
+  }
+  b.bar([[-0.31, 0.96, -0.6], [0.31, 0.96, -0.6]], 0.02, hull(WOOD), 5);
+  b.bar([[-0.29, 0.42, 0.27], [0.29, 0.42, 0.27]], 0.02, hull(WOOD), 5);
+  b.bar([[-0.31, 0.1, 0.36], [0.31, 0.1, 0.36]], 0.016, hull(WOOD), 5);
+  const cloth = (v) => {
+    const t = v, sag = Math.sin(Math.PI * t);
+    return [0.42 + 0.54 * t * t - 0.19 * sag * (1 - t * 0.55), 0.28 - 0.88 * t - 0.02 * sag];
+  }, S = 7;
+  for (let i = 0; i < S; i++) {
+    const x0 = -0.25 + 0.5 * i / S, x1 = x0 + 0.5 / S;
+    b.surface(1, 8, (u, v) => {
+      const [y, z] = cloth(v);
+      return { p: [x0 + (x1 - x0) * u, y, z], n: [0, 0.85, 0.45], c: i % 2 ? c2 : c1 };
+    }, {});
+  }
+  for (const x of [-0.25, 0.25]) b.polyline(Array.from({ length: 9 }, (_, i) => {
+    const [y, z] = cloth(i / 8);
+    return [x, y, z];
+  }), false, true);
+}
+function towel(b, c1 = BLUE, c2 = CREAM) {
+  const n = 9;
+  for (let i = 0; i < n; i++) b.box(0.84, 0.014, 1.74 / n, 0, 0, -0.87 + 1.74 * (i + 0.5) / n, { c: i % 2 ? c2 : c1, ink: "none" });
+  b.polyline([[-0.42, 0.016, -0.87], [0.42, 0.016, -0.87], [0.42, 0.016, 0.87], [-0.42, 0.016, 0.87]], true);
+  b.rbox(0.52, 0.11, 0.26, 0, 0.012, -0.68, 0.05, hull(c2), 0.01);
+}
+function coolBox(b) {
+  b.rbox(0.56, 0.34, 0.36, 0, 0, 0, 0.04, hull(BLUE));
+  b.rbox(0.6, 0.1, 0.4, 0, 0.34, 0, 0.04, hull(CREAM));
+  b.bar([[-0.31, 0.3, 0], [-0.31, 0.5, 0], [0.31, 0.5, 0], [0.31, 0.3, 0]], 0.014, hull("#5b6270"), 5, 9);
+}
+function bucket(b, c = RED) {
+  b.lathe([[0, 0], [0.09, 0], [0.125, 0.2], [0.135, 0.2], [0.135, 0.22], [0.11, 0.22], [0.1, 0.17], [0, 0.17]], 0, 0, 0, hull(c, { top: SAND }), 11, false);
+  b.bar([[-0.125, 0.2, 0], [-0.08, 0.33, 0.05], [0.08, 0.33, 0.05], [0.125, 0.2, 0]], 8e-3, hull(CREAM), 4, 8);
+}
+function spade(b, c = GOLD) {
+  b.bar([[0, 0, 0], [0.05, 0.34, 0]], 0.014, hull(c), 5);
+  b.bar([[-0.01, 0.345, 0], [0.115, 0.325, 0]], 0.014, hull(c), 5);
+  b.at(0, -0.06, 0, 0, () => b.rbox(0.12, 0.13, 0.025, 0, 0, 0, 0.01, hull(c)));
+}
+function sandcastle(b) {
+  const s = hull(SAND, { top: "#edd3a0" });
+  b.lathe([[0.86, -0.02], [0.7, 0.05], [0.56, 0.07], [0, 0.08]], 0, 0, 0, { c: "#dcb87e" }, 14);
+  b.box(0.74, 0.24, 0.74, 0, 0.05, 0, { c: SAND, top: "#edd3a0" });
+  const tower = (x, z, r, h) => {
+    b.cyl(r * 1.12, r, h, x, 0.04, z, s, 10);
+    for (let i = 0; i < 5; i++) {
+      const a = i / 5 * TAU;
+      b.box(0.045, 0.05, 0.045, x + Math.sin(a) * r * 0.78, 0.04 + h, z + Math.cos(a) * r * 0.78, { c: "#edd3a0", ink: "thin" });
+    }
+  };
+  for (const x of [-0.38, 0.38]) for (const z of [-0.38, 0.38]) tower(x, z, 0.15, 0.4);
+  tower(0, 0, 0.19, 0.66);
+  b.box(0.17, 0.19, 0.03, 0, 0.05, 0.38, { c: DARK, ink: "thin" });
+  for (const x of [-0.18, 0.18]) b.box(0.05, 0.08, 0.03, x, 0.16, 0.38, { c: "#b98f58", ink: "none" });
+  b.bar([[0, 0.68, 0], [0, 1.02, 0]], 8e-3, hull(DARK), 4);
+  b.extrude([[0, 0], [0.2, 0.065], [0, 0.13]], 8e-3, 6e-3, 0.88, 0, { c: RED });
+}
+function surfboard(b, c1 = TEAL, c2 = GOLD, flat = false) {
+  b.at(0, flat ? 0.07 : 0.92, 0, 0, () => {
+    b.ball(0.265, 1.02, 0.036, 0, 0, 0, hull(c1), 0, 14);
+    b.ball(0.055, 0.985, 0.0385, 0, 0, 0, { c: c2 }, 0, 10);
+    for (const y of [-0.34, 0.46]) b.ball(0.262 * Math.sqrt(1 - (y / 1.02) ** 2), 0.06, 0.0385, 0, y, 0, { c: CREAM }, 0, 9);
+    b.extrude([[-0.012, 0], [0.012, 0], [0.012, 0.15], [-0.012, 0.11]], 0.13, 0, -0.86, -0.08, hull(c2));
+  }, flat ? -Math.PI / 2 : -0.13);
+}
+function rowboat(b, c1 = CREAM, c2 = TEAL) {
+  const L = 1.55, half = (u) => 0.64 * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(u), 2.7)), 0.62) + 0.012, rim = (u) => 0.46 + 0.2 * u * u, keel = (u) => 0.02 + 0.24 * Math.pow(Math.abs(u), 3), at = (u, v, t) => {
+    const w = half(u) - t, a = Math.abs(v), k = keel(u) + t;
+    return [Math.sign(v) * w * Math.pow(a, 0.62), k + (rim(u) - k) * Math.pow(a, 2.1), u * (L - t)];
+  };
+  const norm = (u, v, o) => {
+    const a = Math.abs(v), y = -(1 - a) * 1.1 + 0.1, x = Math.sign(v) * (0.3 + a), z = u * 0.7, l = Math.hypot(x, y, z);
+    return [x / l * o, y / l * o, z / l * o];
+  };
+  b.surface(10, 16, (p, q) => {
+    const u = q * 2 - 1, v = p * 2 - 1;
+    return { p: at(u, v, 0), n: norm(u, v, 1), c: Math.abs(v) > 0.84 ? c2 : c1 };
+  }, {});
+  b.surface(10, 16, (p, q) => {
+    const u = q * 2 - 1, v = p * 2 - 1;
+    return { p: at(u, v, 0.03), n: norm(u, v, -1), c: "#c08a54" };
+  }, { fx: FX.GRAIN });
+  for (const s of [-1, 1]) {
+    b.bar(Array.from({ length: 11 }, (_, i) => {
+      const u = i / 5 - 1, p = at(u, s, 0.012);
+      return [p[0], p[1] + 0.012, p[2]];
+    }), 0.028, hull(DARK), 5, 20);
+    b.polyline(Array.from({ length: 13 }, (_, i) => at(i / 6 - 1, s * 0.84, -4e-3)), false, true);
+  }
+  for (const z of [-0.72, 0.05, 0.78]) {
+    const w = half(z / L) * 1.8;
+    b.box(w, 0.035, 0.24, 0, 0.34, z, grain(PALE, { bottom: true }));
+  }
+  for (const s of [-1, 1]) b.at(0.18 * s, 0.47, 0.05, 0.1 * s, () => {
+    b.bar([[0, 0, -1.15], [0, 0.04, 1.05]], 0.02, hull(PALE), 5);
+    b.rbox(0.15, 0.025, 0.46, 0, 0.03, 1.18, 0.012, hull(RED));
+  });
+}
+function volleyNet(b) {
+  for (const s of [-1, 1]) {
+    b.bar([[2.6 * s, -0.1, 0], [2.6 * s, 2.32, 0]], 0.045, hull(WOOD), 7);
+    b.ball(0.06, 0.06, 0.06, 2.6 * s, 2.34, 0, hull(RED), 0, 5);
+    b.bar([[2.6 * s, 2.2, 0], [3.35 * s, 0, 0]], 0.01, { c: CREAM }, 4);
+  }
+  b.box(5.14, 0.07, 0.02, 0, 2.14, 0, { c: CREAM, bottom: true });
+  b.box(5.14, 0.045, 0.02, 0, 1.3, 0, { c: CREAM, bottom: true, ink: "thin" });
+  for (let i = 1; i < 21; i++) {
+    const x = -2.57 + 5.14 * i / 21;
+    b.edge(x, 1.34, 0, x, 2.14, 0, true);
+  }
+  for (let j = 1; j < 4; j++) b.edge(-2.57, 1.34 + j * 0.2, 0, 2.57, 1.34 + j * 0.2, 0, true);
+  for (const s of [-1, 1]) {
+    b.box(0.05, 0.012, 7, 2.6 * s, 0, 0, { c: CREAM, ink: "none" });
+    b.box(5.25, 0.012, 0.05, 0, 0, 3.5 * s, { c: CREAM, ink: "none" });
+  }
+}
+function campfire(b, lamp = 0) {
+  for (let i = 0; i < 10; i++) {
+    const a = i / 10 * TAU, s = 0.13 + 0.03 * Math.sin(i * 5);
+    b.ball(s, s * 0.72, s * 0.9, Math.sin(a) * 0.56, 0.05, Math.cos(a) * 0.56, hull(i % 3 ? "#a59a8c" : "#8d8580", { top: "#c1b7a8" }), 0.1, 6);
+  }
+  b.cyl(0.46, 0.44, 0.02, 0, 0, 0, { c: "#4a3d3a" }, 12);
+  for (let i = 0; i < 5; i++) {
+    const a = i / 5 * TAU + 0.3;
+    b.bar([[Math.sin(a) * 0.4, 0.05, Math.cos(a) * 0.4], [-Math.sin(a) * 0.06, 0.36, -Math.cos(a) * 0.06]], 0.052, hull(i % 2 ? "#7a4d2e" : "#5a3620", { fx: FX.GRAIN }), 6);
+  }
+  const flame = (r, h, y, c) => b.lathe([[r * 0.55, 0], [r, h * 0.22], [r * 0.82, h * 0.45], [r * 0.42, h * 0.74], [0, h]], 0, y, 0, { c, fx: FX.FLAME, glow: 1, lamp }, 10);
+  flame(0.27, 0.86, 0.1, "#ff8a2e");
+  flame(0.17, 0.56, 0.12, "#ffd65a");
+}
+function logSeat(b, len = 1.5) {
+  b.at(0, 0.18, 0, 0, () => {
+    b.bar([[-len / 2, 0, 0], [len / 2, 0.01, 0]], 0.185, hull("#8f6238", { fx: FX.GRAIN }), 9);
+    for (const s of [-1, 1]) b.at(s * (len / 2), 0, 0, 0, () => {
+      b.lathe([[0.184, 0], [0.12, 3e-3], [0, 4e-3]], 0, 0, 0, { c: "#dcb684" }, 9);
+    }, 0, -s * Math.PI / 2);
+    for (const s of [-1, 1]) for (const r of [0.13, 0.07]) b.polyline(Array.from({ length: 9 }, (_, i) => {
+      const a = i / 9 * TAU;
+      return [s * (len / 2 + 6e-3), Math.sin(a) * r, Math.cos(a) * r];
+    }), true, true);
+  });
+}
+function juiceBar(b, lamp = 0, sign) {
+  const cane = hull("#d0a860", { fx: FX.GRAIN });
+  for (const x of [-1.55, 1.55]) for (const z of [-1.05, 1.05]) {
+    b.bar([[x, -0.1, z], [x, 2.35, z]], 0.06, cane, 7);
+    for (const y of [0.55, 1.15, 1.75]) b.lathe([[0.062, 0], [0.072, 0.02], [0.062, 0.04]], x, y, z, { c: "#a87f42" }, 7);
+  }
+  b.box(3.1, 0.05, 2.1, 0, -0.02, 0, grain("#c79a62"));
+  for (let i = 0; i < 17; i++) b.bar([[-1.44 + i * 0.18, 0.02, 0.92], [-1.44 + i * 0.18, 0.92, 0.92]], 0.085, { c: i % 2 ? "#d9b36c" : "#c99f56", fx: FX.GRAIN, ink: "none" }, 6);
+  for (const y of [0.12, 0.82]) b.edge(-1.5, y, 1.01, 1.5, y, 1.01);
+  b.box(3.24, 0.07, 0.62, 0, 0.94, 0.98, grain(DARK, { top: "#a86f42" }));
+  b.box(2.9, 0.05, 0.3, 0, 1.25, -0.98, grain(WOOD, { bottom: true }));
+  b.box(2.9, 0.05, 0.3, 0, 0.75, -0.98, grain(WOOD, { bottom: true }));
+  b.box(2.9, 1.7, 0.03, 0, 0.1, -1.12, grain("#c99f56"));
+  const cols = [RED, GOLD, TEAL, "#7f5aa8", "#6f9a45", "#e88a9a", BLUE];
+  for (let i = 0; i < 9; i++) for (const y of [0.8, 1.3]) if ((i * 3 + (y > 1 ? 1 : 0)) % 4) b.lathe([[0, 0], [0.05, 0], [0.05, 0.17], [0.02, 0.23], [0.02, 0.3], [0, 0.3]], -1.28 + i * 0.32, y, -0.97, hull(cols[(i + (y > 1 ? 3 : 0)) % 7]), 7, false);
+  coconut(b, -0.95, 1.01, 1);
+  coconut(b, -0.62, 1.01, 1.08);
+  b.lathe([[0.05, 0], [0.12, 0.02], [0.2, 0.1], [0.21, 0.1], [0.12, 0]], 0.75, 1.01, 0.95, hull(CREAM), 11);
+  for (const [x, y, z, c] of [[0.7, 1.13, 0.92, "#f0953a"], [0.82, 1.13, 0.98, GOLD], [0.75, 1.2, 0.97, RED]]) b.ball(0.065, 0.062, 0.065, x, y, z, hull(c), 0, 6);
+  for (const [r0, r1, y, h] of [[2.55, 1.55, 2.05, 0.62], [1.95, 0.95, 2.45, 0.62], [1.35, 0.06, 2.85, 0.82]]) b.at(0, y, 0, 0, () => {
+    const N = 14, ring = (i, r) => {
+      const a = i / N * TAU, q = Math.pow(Math.pow(Math.abs(Math.sin(a)), 3) + Math.pow(Math.abs(Math.cos(a)), 3), -1 / 3);
+      return [Math.sin(a) * r * q * 0.9, 0, Math.cos(a) * r * q * 0.72];
+    };
+    b.surface(N * 2, 2, (u, v) => {
+      const k = u * N, p = ring(k, r0 + (r1 - r0) * v), tooth = v ? 0 : Math.round(k * 2) % 2 ? -0.1 : 0.02;
+      return { p: [p[0], h * v + tooth, p[2]], n: [p[0] / r0 * 0.6, 0.8, p[2] / r0 * 0.7], c: Math.round(k) % 2 ? "#dcb562" : "#cfa552" };
+    }, { fx: FX.GRAIN });
+    b.polyline(Array.from({ length: N * 2 }, (_, i) => {
+      const p = ring(i / 2, r0);
+      return [p[0], i % 2 ? -0.1 : 0.02, p[2]];
+    }), true);
+  });
+  if (sign) {
+    b.box(1.98, 0.42, 0.05, 0, 1.44, 1.36, grain(DARK, { bottom: true }));
+    b.decal(1.9, 0.36, 0, 1.65, 1.388, sign);
+    for (const s of [-1, 1]) b.edge(0.8 * s, 1.86, 1.36, 0.8 * s, 2.1, 1.3);
+  }
+  for (let i = 0; i < 9; i++) {
+    const t = i / 8, x = -1.5 + 3 * t, y = 1.8 - 0.28 * Math.sin(Math.PI * t) * 0.8;
+    if (Math.abs(x) > 0.9 || !sign) b.ball(0.05, 0.06, 0.05, x, y, 1.14, { c: i % 2 ? "#ffd98c" : "#ffb0a0", glow: 0.85, lamp, ink: "hull" }, 0, 5);
+  }
+}
+function coconut(b, x, y, z) {
+  b.lathe([[0, 0], [0.055, 0], [0.1, 0.06], [0.095, 0.14], [0.075, 0.165], [0, 0.15]], x, y, z, hull("#8a5a34", { top: CREAM }), 10);
+  b.bar([[x + 0.02, y + 0.1, z], [x + 0.07, y + 0.29, z + 0.02]], 8e-3, hull(RED), 4);
+  b.cyl(0.085, 0, 0.045, x - 0.05, y + 0.24, z, hull(GOLD), 8);
+  b.edge(x - 0.05, y + 0.24, z, x - 0.02, y + 0.12, z, true);
+}
+function barStool(b) {
+  b.cyl(0.19, 0.18, 0.07, 0, 0.53, 0, hull(DARK, { top: "#c98f58" }), 12);
+  for (let i = 0; i < 3; i++) {
+    const a = i / 3 * TAU;
+    b.bar([[Math.sin(a) * 0.11, 0.54, Math.cos(a) * 0.11], [Math.sin(a) * 0.21, 0, Math.cos(a) * 0.21]], 0.024, hull("#d0a860"), 5);
+  }
+}
+function lifeguard(b) {
+  for (const x of [-1, 1]) for (const z of [-1, 1]) b.bar([[0.62 * x, -0.05, 0.6 * z], [0.42 * x, 1.75, 0.36 * z]], 0.045, hull(CREAM), 6);
+  for (const [y, k] of [[0.55, 0.56], [1.15, 0.49]]) for (const s of [-1, 1]) {
+    b.box(k * 2, 0.05, 0.035, 0, y, s * k * 0.94, { c: CREAM, bottom: true });
+    b.box(0.035, 0.05, k * 1.88, s * k, y, 0, { c: CREAM, bottom: true });
+  }
+  b.box(1.02, 0.07, 0.9, 0, 1.72, 0, grain(PALE, { bottom: true }));
+  b.box(0.86, 0.32, 0.06, 0, 1.79, -0.34, { c: RED });
+  b.box(0.8, 0.08, 0.52, 0, 2.05, -0.08, { c: RED, bottom: true });
+  b.box(0.8, 0.62, 0.06, 0, 2.13, -0.34, { c: RED, bottom: true });
+  b.box(0.62, 0.13, 0.01, 0, 2.42, -0.3, { c: CREAM, ink: "none" });
+  for (const s of [-1, 1]) {
+    b.box(0.06, 0.05, 0.52, 0.4 * s, 2.34, -0.08, { c: CREAM, bottom: true });
+    b.box(0.05, 0.26, 0.05, 0.4 * s, 2.08, 0.14, { c: CREAM });
+  }
+  for (const s of [-1, 1]) b.bar([[0.22 * s, 0, 0.98], [0.22 * s, 1.76, 0.46]], 0.024, hull(CREAM), 5);
+  for (let i = 1; i < 5; i++) {
+    const t = i / 5;
+    b.bar([[-0.22, 1.76 * t, 0.98 - 0.52 * t], [0.22, 1.76 * t, 0.98 - 0.52 * t]], 0.02, hull(RED), 5);
+  }
+  b.at(0.6, 1.02, 0.38, 0.5, () => {
+    lifebuoy(b);
+  });
+  b.bar([[-0.46, 1.75, -0.4], [-0.46, 3.25, -0.4]], 0.022, hull(PALE), 5);
+  b.surface(5, 1, (u, v) => ({ p: [-0.44 + u * 0.72, 2.86 + v * 0.36, -0.4 + 0.06 * Math.sin(u * 6)], n: [0, 0, 1], c: v > 0.5 ? RED : GOLD }), { fx: FX.LEAF });
+  b.polyline([0, 0.2, 0.4, 0.6, 0.8, 1].map((u) => [-0.44 + u * 0.72, 3.22, -0.4 + 0.06 * Math.sin(u * 6)]), false, true);
+  b.polyline([0, 0.2, 0.4, 0.6, 0.8, 1].map((u) => [-0.44 + u * 0.72, 2.86, -0.4 + 0.06 * Math.sin(u * 6)]), false, true);
+}
+function lifebuoy(b, r = 0.27) {
+  for (let i = 0; i < 8; i++) {
+    const a = i / 8 * TAU, e = (i + 1) / 8 * TAU, m = (a + e) / 2;
+    b.bar([a, m, e].map((q) => [Math.sin(q) * r, Math.cos(q) * r, 0]), 0.065, hull(i % 2 ? RED : CREAM), 7, 4);
+  }
+}
+function hammock(b, d, h = 1.35) {
+  const e = d / 2, w = 1.15, y = (t) => h - 0.62 * (1 - (2 * t - 1) ** 2) - 0.12, S = 9;
+  for (let i = 0; i < S; i++) b.surface(1, 2, (u, v) => {
+    const t = (i + u) / S, x = -w + 2 * w * t, k = v * 2 - 1, half = 0.2 + 0.22 * Math.sin(Math.PI * t);
+    return { p: [x, y(t) + 0.16 * k * k, k * half], n: [0, 0.95, -k * 0.3], c: i % 2 ? CREAM : "#e8785a" };
+  }, {});
+  for (const s of [-1, 1]) {
+    const half = (t) => 0.2 + 0.22 * Math.sin(Math.PI * t);
+    b.polyline(Array.from({ length: 10 }, (_, i) => [-w + 2 * w * i / 9, y(i / 9) + 0.16, s * half(i / 9)]));
+    for (const q of [-1, 0, 1]) b.bar([[s * w, y(0) + 0.16 * q * q, q * 0.2], [s * (e - 0.1), h + 0.12, 0]], 8e-3, { c: CREAM, ink: "thin" }, 4);
+  }
+}
+function driftwood(b) {
+  b.bar([[-0.95, 0.07, 0.05], [-0.3, 0.13, -0.08], [0.4, 0.09, 0.06], [1, 0.2, 0]], 0.085, hull("#b7a48c", { fx: FX.GRAIN }), 7, 10);
+  b.bar([[0.25, 0.12, 0.03], [0.45, 0.34, 0.22], [0.52, 0.52, 0.24]], 0.038, hull("#b7a48c", { fx: FX.GRAIN }), 6, 6);
+  b.bar([[-0.4, 0.14, -0.05], [-0.62, 0.3, -0.26]], 0.032, hull("#a8957d"), 5);
+}
+function starfish(b, c = "#ee7a55", r = 0.12) {
+  b.at(0, 0.012, 0, 0, () => {
+    b.extrude(star(r, 0.4), 0.028, 0, 0, 0, { c, ink: "none" });
+    for (let i = 0; i < 5; i++) {
+      const a = Math.PI / 2 + i * TAU / 5;
+      b.ball(8e-3, 8e-3, 6e-3, Math.cos(a) * r * 0.5, Math.sin(a) * r * 0.5, 0.015, { c: CREAM }, 0, 3);
+    }
+  }, -Math.PI / 2);
+}
+function shell(b, kind = 0, c = "#f3c7b0") {
+  if (kind) {
+    for (let i = 0; i < 4; i++) b.ball(0.055 - i * 0.012, 0.05 - i * 0.011, 0.055 - i * 0.012, 0, 0.035, -0.03 + i * 0.045, { c }, 0, 5);
+    return;
+  }
+  b.at(0, 0.01, 0, 0, () => {
+    const n = 7, p = [[-0.022, 0], [0.022, 0]];
+    for (let i = 0; i <= n; i++) {
+      const a = 0.18 + (Math.PI - 0.36) * i / n;
+      p.push([Math.cos(a) * 0.085, 0.01 + Math.sin(a) * 0.085]);
+    }
+    b.extrude(p, 0.022, 0, 0, 0, { c, ink: "none" });
+    for (let i = 1; i < n; i++) {
+      const a = 0.18 + (Math.PI - 0.36) * i / n;
+      b.bar([[0, 0.01, 0.01], [Math.cos(a) * 0.078, 0.01 + Math.sin(a) * 0.078, 0.01]], 4e-3, { c: "#d79f86" }, 3);
+    }
+  }, -Math.PI / 2 + 0.15);
+}
+function crab(b, c = "#e2603f") {
+  b.ball(0.1, 0.055, 0.075, 0, 0.07, 0, hull(c, { top: "#f07f55" }), 0, 7);
+  for (const s of [-1, 1]) {
+    b.bar([[0.03 * s, 0.1, 0.05], [0.035 * s, 0.15, 0.06]], 6e-3, hull(c), 4);
+    b.ball(0.014, 0.014, 0.014, 0.035 * s, 0.155, 0.06, hull("#2a1a14"), 0, 4);
+    b.bar([[0.08 * s, 0.07, 0.04], [0.15 * s, 0.08, 0.1]], 0.014, hull(c), 4);
+    b.ball(0.038, 0.024, 0.045, 0.155 * s, 0.085, 0.135, hull(c), 0, 5);
+    for (const z of [-0.05, -0.01, 0.03]) b.bar([[0.08 * s, 0.06, z], [0.14 * s, 0.075, z * 1.6], [0.165 * s, 0, z * 2]], 9e-3, hull(c), 4, 3);
+  }
+}
+function beachSign(b, uv) {
+  b.bar([[0, -0.1, 0], [0, 1.55, 0]], 0.045, hull(WOOD, { fx: FX.GRAIN }), 7);
+  b.at(0, 1.18, 0.06, 0, () => {
+    b.extrude([[-0.55, -0.15], [0.5, -0.15], [0.68, 0], [0.5, 0.15], [-0.55, 0.15]], 0.05, 0, 0, 0, grain(PALE));
+    if (uv) {
+      b.decal(0.98, 0.22, -0.03, 0, 0.028, uv);
+      b.at(0, 0, 0, Math.PI, () => b.decal(0.98, 0.22, 0.03, 0, 0.028, uv));
+    }
+  });
+  b.at(0, 0.78, 0.06, 0, () => b.extrude([[0.4, -0.1], [-0.36, -0.1], [-0.5, 0], [-0.36, 0.1], [0.4, 0.1]], 0.045, 0, 0, 0, grain(TEAL)), 0, -0.05);
+}
+function torch(b, lamp = 0) {
+  b.bar([[0, -0.1, 0], [0, 1.42, 0]], 0.034, hull("#d0a860", { fx: FX.GRAIN }), 6);
+  b.lathe([[0.035, 0], [0.1, 0.22], [0.085, 0.24], [0, 0.22]], 0, 1.36, 0, hull(DARK, { fx: FX.GRAIN }), 9);
+  b.lathe([[0.045, 0], [0.075, 0.08], [0.05, 0.19], [0, 0.32]], 0, 1.58, 0, { c: "#ffb347", glow: 0.95, lamp, ink: "hull" }, 8);
+}
+
+// src/reference/beachModel.ts
+var PIECES = {
+  palm: (b) => palm(b),
+  umbrella: (b) => umbrella(b),
+  deckchair: (b) => deckChair(b),
+  towel: (b) => towel(b),
+  hammock: (b) => {
+    hammock(b, 4);
+    for (const s of [-1, 1]) b.at(2 * s, 0, 0, s, () => palm(b, 4.4, 0.7, s + 2));
+  },
+  juicebar: (b, uv) => {
+    juiceBar(b, 0, uv.juice);
+    for (const s of [-1, 1]) b.at(1.05 * s, 0, 1.68, 0, () => barStool(b));
+  },
+  campfire: (b) => {
+    campfire(b);
+    b.at(0, 0, -1.75, 0, () => logSeat(b));
+    for (const s of [-1, 1]) b.at(1.85 * s, 0, 0.1, Math.PI / 2, () => logSeat(b));
+  },
+  lifeguard: (b) => lifeguard(b),
+  volleyball: (b) => volleyNet(b),
+  rowboat: (b) => rowboat(b),
+  surfboards: (b) => {
+    surfboard(b);
+    b.at(-0.75, 0, 0.05, 0.25, () => surfboard(b, "#e0523f", "#fbf1dc"));
+    b.at(0.75, 0, 0.05, -0.25, () => surfboard(b, "#f4bd4a", "#3f7fb5"));
+  },
+  sandcastle: (b) => {
+    sandcastle(b);
+    b.at(1, 0, 0.3, 0, () => bucket(b));
+    b.at(1.3, 0, 0, 0.8, () => spade(b), 0.25);
+  },
+  coolbox: (b) => coolBox(b),
+  torch: (b) => torch(b),
+  sign: (b, uv) => beachSign(b, uv.beach),
+  lifebuoy: (b) => b.at(0, 0.34, 0, 0, () => lifebuoy(b)),
+  driftwood: (b) => driftwood(b),
+  crab: (b) => crab(b),
+  starfish: (b) => starfish(b),
+  shells: (b) => {
+    shell(b);
+    b.at(0.22, 0, 0.05, 0.6, () => shell(b, 1, "#fbeedd"));
+  },
+  coconut: (b) => coconut(b, 0, 0, 0)
+};
+var BEACH_PIECES = Object.keys(PIECES);
+var BEACH_SCENE = [{ name: "hammock", x: -5.2, z: -3.4, yaw: 0.25 }, { name: "juicebar", x: 3.4, z: -3.2, yaw: -0.35 }, { name: "umbrella", x: -1.6, z: 0.8, yaw: 0.4 }, { name: "deckchair", x: -2.5, z: 1.1 }, { name: "deckchair", x: -0.7, z: 1.1 }, { name: "towel", x: 0.7, z: 1.5, yaw: -0.2 }, { name: "campfire", x: -5.6, z: 1.6 }, { name: "surfboards", x: 7, z: -1.6, yaw: -0.4 }, { name: "rowboat", x: 5.6, z: 2.6, yaw: 1 }, { name: "sandcastle", x: 0.4, z: 3.8, yaw: 0.3 }, { name: "coolbox", x: -3.6, z: 0.4, yaw: 0.5 }, { name: "torch", x: 1.2, z: -1.2 }, { name: "crab", x: 2.6, z: 3.6, yaw: -0.6 }, { name: "starfish", x: -1.8, z: 4.4, yaw: 0.8 }, { name: "shells", x: -3, z: 4 }, { name: "driftwood", x: 3.2, z: 5, yaw: 0.2 }];
+var NOISE = `float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+  float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }`;
+var WIND = `uniform float uTime; vec3 wind(vec3 p,float fx){ if(abs(fx-1.)<.5){ float s=uTime*1.3+p.x*.7+p.z*.5; p+=vec3(sin(s),.35*sin(s*1.7+1.),cos(s*.8))*.022*clamp(p.y,0.,3.); }
+    if(abs(fx-17.)<.5){ float h=clamp(p.y,0.,1.), a=uTime*7.+p.y*9.; p.xz+=vec2(sin(a)+.6*sin(a*1.7+2.),cos(a*.9)+.5*sin(a*2.1))*.075*h; p.y+=h*(.10*sin(uTime*9.)+.06*sin(uTime*15.7+p.x*20.)); } return p; }`;
+var VERT = `attribute vec4 aCol,aMeta; ${WIND} varying vec3 vN,vW,vO; varying vec4 vCol; flat varying float vFx; varying vec2 vUv;
+  void main(){ vec4 w=modelMatrix*vec4(wind(position,aMeta.y),1.); vN=mat3(modelMatrix)*normal; vW=w.xyz; vO=position; vCol=aCol; vFx=aMeta.y; vUv=vec2(0.);
+    #ifdef DECAL
+      vUv=uv;
+    #endif
+    gl_Position=projectionMatrix*viewMatrix*w; }`;
+var FRAG = `varying vec3 vN,vW,vO; varying vec4 vCol; flat varying float vFx; varying vec2 vUv; uniform vec3 uKey,uKeyCol,uShadeCol; uniform float uTime; uniform sampler2D uAtlas; ${NOISE}
+  void main(){ vec3 N=normalize(vN), c=vCol.rgb; float glow=vCol.a;
+    #ifdef DECAL
+      vec4 t=texture2D(uAtlas,vUv); if(t.a<.35) discard; c*=t.rgb;
+    #endif
+    if(abs(vFx-7.)<.5) c*=.95+.09*vn(vec2((vO.x+vO.z)*1.8,vO.y*1.8)*vec2(1.,7.));
+    if(abs(vFx-1.)<.5){ float up=dot(N,normalize(vec3(-.3,.9,.35)))+(vn(vO.xz*7.+vO.y*5.)-.5)*.75; c=mix(c*vec3(.72,.80,.84),c,smoothstep(-.25,-.18,up)); c=mix(c,c*vec3(1.24,1.18,.86),smoothstep(.52,.58,up)); }
+    if(abs(vFx-17.)<.5) c*=.94+.14*step(.52,vn(vec2(vO.x*9.,vO.y*6.-uTime*4.)));
+    vec3 L=mix(uShadeCol,uKeyCol,smoothstep(.01,.05,dot(N,uKey)))*(.92+.10*N.y); c*=.955+.09*vn(vW.xz*.9+vW.y*1.3); c=mix(c*min(L,vec3(1.16)),c,glow);
+    gl_FragColor=vec4(c*(1.+(hash(floor(gl_FragCoord.xy))-.5)*.045),1.); }`;
+var HULL = `attribute vec4 aMeta; ${WIND} uniform vec2 uRes; uniform float uInkPx;
+  void main(){ vec3 w=(modelMatrix*vec4(wind(position,aMeta.y),1.)).xyz, n=normalize(mat3(modelMatrix)*normal); float s=length(modelMatrix[0].xyz), px=2./(projectionMatrix[1][1]*uRes.y)*(projectionMatrix[3][3]>.5?1.:distance(cameraPosition,w)); w+=n*clamp(px*uInkPx,.002*s,.036*s); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`;
+var EDGE = `attribute vec3 aA,aB; attribute vec4 aMeta; uniform vec2 uRes; uniform float uInkPx;
+  void main(){ vec3 a=(modelMatrix*vec4(aA,1.)).xyz, b=(modelMatrix*vec4(aB,1.)).xyz; a+=normalize(cameraPosition-a)*.012; b+=normalize(cameraPosition-b)*.012; vec4 va=viewMatrix*vec4(a,1.), vb=viewMatrix*vec4(b,1.); if(va.z>-.05||vb.z>-.05){ gl_Position=vec4(2.,2.,2.,1.); return; }
+    vec4 ca=projectionMatrix*va, cb=projectionMatrix*vb, c=mix(ca,cb,position.x); vec2 d=(cb.xy/cb.w-ca.xy/ca.w)*uRes; float l=length(d); d=l>1e-4?d/l:vec2(1.,0.); c.xy+=(vec2(-d.y,d.x)*position.y+d*(position.x*2.-1.)*.5)*uInkPx*(aMeta.z>.5?.62:1.)*2./uRes*c.w; gl_Position=c; }`;
+var INK = "uniform vec3 uInk; void main(){ gl_FragColor=vec4(uInk,1.); }";
+function signs() {
+  const e = document.createElement("canvas");
+  e.width = 512;
+  e.height = 256;
+  const c = e.getContext("2d"), font = '"Nunito Variable","Nunito","Segoe UI",system-ui,sans-serif', uv = {};
+  [["beach", "BEACH", "#dcb684", "#5a3620", 78], ["juice", "FRESH COCONUTS", "#3f9c9a", "#fff3d6", 50]].forEach(([id, s, back, ink, size], i) => {
+    const y = 4 + i * 110;
+    c.fillStyle = back;
+    c.fillRect(4, y, 500, 100);
+    c.fillStyle = ink;
+    c.font = `900 ${size}px ${font}`;
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.fillText(s, 254, y + 53, 470);
+    uv[id] = [6 / 512, 1 - (y + 98) / 256, 502 / 512, 1 - (y + 2) / 256];
+  });
+  const map = new THREE2.CanvasTexture(e);
+  map.anisotropy = 8;
+  return { map, uv };
+}
+var BeachModel = class {
+  group = new THREE2.Group();
+  uniforms;
+  own = [];
+  constructor(what = "palm", o = {}) {
+    const art = signs(), b = new MeshBatch(() => [0, 0, 0, 0]);
+    for (const q of typeof what === "string" ? [{ name: what }] : what) b.at(q.x ?? 0, 0, q.z ?? 0, q.yaw ?? 0, () => PIECES[q.name](b, art.uv));
+    const U = this.uniforms = {
+      uTime: { value: 0 },
+      uRes: { value: new THREE2.Vector2(1, 1) },
+      uInkPx: { value: o.ink ?? 1.5 },
+      uInk: { value: new THREE2.Vector3(0.165, 0.102, 0.078) },
+      uAtlas: { value: art.map },
+      /** towards the sun */
+      uKey: { value: new THREE2.Vector3(-0.36, 0.72, 0.6).normalize() },
+      uKeyCol: { value: new THREE2.Vector3(1.1, 1.02, 0.88) },
+      uShadeCol: { value: new THREE2.Vector3(0.68, 0.63, 0.74) }
+    }, size = new THREE2.Vector2();
+    this.own.push(art.map);
+    const add = (g, vertexShader, fragmentShader, side, defines = {}) => {
+      const m = new THREE2.ShaderMaterial({ uniforms: U, vertexShader, fragmentShader, side, defines }), x = new THREE2.Mesh(g, m);
+      x.frustumCulled = false;
+      x.onBeforeRender = (r) => {
+        const t = r.getRenderTarget();
+        if (t) U.uRes.value.set(t.width, t.height);
+        else U.uRes.value.copy(r.getDrawingBufferSize(size));
+      };
+      this.own.push(g, m);
+      this.group.add(x);
+    };
+    add(MeshBatch.geometry(b.fill), VERT, FRAG, THREE2.DoubleSide);
+    if (b.hull.idx.length) add(MeshBatch.geometry(b.hull), HULL, INK, THREE2.BackSide);
+    if (b.edgeMeta.length) add(b.edgeGeometry(), EDGE, INK, THREE2.DoubleSide);
+    if (b.decals.idx.length) add(MeshBatch.geometry(b.decals), VERT, FRAG, THREE2.DoubleSide, { DECAL: "" });
+  }
+  /** Call once a frame: leaves sway and the fire burns. */
+  update(dt) {
+    this.uniforms.uTime.value += dt;
+  }
+  dispose() {
+    for (const d of this.own) d.dispose();
+    this.group.removeFromParent();
+  }
+};
+
+// src/reference/beachPage.ts
+var $ = (id) => document.getElementById(id);
+var params = new URLSearchParams(location.search);
+var embed = params.has("embed");
+var calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+var WHOLE = "whole beach";
+if (embed) document.body.classList.add("embed");
+try {
+  const box = $("stage"), renderer = new THREE3.WebGLRenderer({ antialias: true, alpha: true }), scene = new THREE3.Scene(), cam = new THREE3.PerspectiveCamera(30, 1, 0.05, 300);
+  box.append(renderer.domElement);
+  renderer.setClearColor(0, 0);
+  const sand = new THREE3.Mesh(new THREE3.CircleGeometry(1, 72).rotateX(-Math.PI / 2), new THREE3.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: "varying vec3 p,q; void main(){ q=position; vec4 w=modelMatrix*vec4(position,1.); p=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }", fragmentShader: "varying vec3 p,q; void main(){ float w=sin((p.z*.8+p.x*.35)*7.5+sin(p.x*.9)*2.); vec3 c=vec3(.925,.815,.604)*(1.+.045*smoothstep(.2,.9,w)-.05*smoothstep(.3,.95,-w)); gl_FragColor=vec4(c,1.-smoothstep(.80,1.,length(q))); }" }));
+  sand.position.y = -4e-3;
+  sand.renderOrder = -1;
+  scene.add(sand);
+  const LIST = [WHOLE, ...BEACH_PIECES];
+  let at = Math.max(0, LIST.indexOf(params.get("piece") ?? WHOLE)), model, mid = 1, size = 5, az = 0.55, el = 0.24, far = 1, spin = !calm && !embed, ground = !embed, drag = null, last = performance.now();
+  const pickOne = (i) => {
+    at = (i + LIST.length) % LIST.length;
+    model?.dispose();
+    const n = LIST[at];
+    model = new BeachModel(n === WHOLE ? BEACH_SCENE : n);
+    scene.add(model.group);
+    const b = new THREE3.Box3();
+    model.group.traverse((o) => {
+      const p = o.geometry?.attributes.aCol && o.geometry.attributes.position;
+      if (p) b.expandByObject(o);
+    });
+    const s = b.getSize(new THREE3.Vector3());
+    mid = (b.max.y + b.min.y) / 2;
+    size = Math.max(s.y * 1.25, Math.hypot(s.x, s.z));
+    sand.scale.setScalar(size * 0.85 + 0.1);
+    show();
+  };
+  const show = () => {
+    $("b-name").textContent = LIST[at][0].toUpperCase() + LIST[at].slice(1);
+    $("b-spin").setAttribute("aria-pressed", String(spin));
+    $("b-sand").setAttribute("aria-pressed", String(ground));
+    sand.visible = ground;
+  };
+  $("b-prev").onclick = () => pickOne(at - 1);
+  $("b-next").onclick = $("b-name").onclick = () => pickOne(at + 1);
+  $("b-spin").onclick = () => {
+    spin = !spin;
+    show();
+  };
+  $("b-sand").onclick = () => {
+    ground = !ground;
+    show();
+  };
+  addEventListener("keydown", (e) => {
+    if (e.key === "ArrowRight") pickOne(at + 1);
+    else if (e.key === "ArrowLeft") pickOne(at - 1);
+  });
+  box.onpointerdown = (e) => {
+    drag = [e.clientX, e.clientY];
+    box.setPointerCapture(e.pointerId);
+  };
+  box.onpointermove = (e) => {
+    if (!drag) return;
+    az -= (e.clientX - drag[0]) * 8e-3;
+    el = Math.max(0.02, Math.min(1.4, el + (e.clientY - drag[1]) * 6e-3));
+    drag = [e.clientX, e.clientY];
+  };
+  box.onpointerup = box.onpointercancel = () => {
+    drag = null;
+  };
+  box.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    far = Math.max(0.35, Math.min(1.8, far * Math.exp(e.deltaY * 1e-3)));
+  }, { passive: false });
+  const frame = (now) => {
+    const dt = Math.min(0.05, (now - last) / 1e3);
+    last = now;
+    if (spin && !drag) az += dt * 0.25;
+    model.update(dt);
+    const w = box.clientWidth, h = box.clientHeight, dpr = Math.min(2, devicePixelRatio), s = renderer.getSize(new THREE3.Vector2());
+    if (s.x !== w || s.y !== h || renderer.getPixelRatio() !== dpr) {
+      renderer.setPixelRatio(dpr);
+      renderer.setSize(w, h, false);
+      cam.aspect = w / h;
+      cam.updateProjectionMatrix();
+    }
+    const d = far * size * Math.max(1.75, 2.1 / Math.max(0.35, w / h));
+    cam.position.set(Math.sin(az) * Math.cos(el) * d, mid + Math.sin(el) * d, Math.cos(az) * Math.cos(el) * d);
+    cam.lookAt(0, mid * 0.95, 0);
+    renderer.render(scene, cam);
+    requestAnimationFrame(frame);
+  };
+  pickOne(at);
+  requestAnimationFrame(frame);
+  $("msg").classList.add("done");
+  Object.assign(window, { beachDemo: { pick: (n) => pickOne(LIST.indexOf(n)), names: LIST, set: (a, b, f = 1) => {
+    spin = false;
+    az = a;
+    el = b;
+    far = f;
+    show();
+  } } });
+} catch (e) {
+  console.error(e);
+  $("msg").textContent = /WebGL/i.test(String(e)) ? "This browser has WebGL turned off, so the 3D beach cannot be drawn." : String(e);
+}
+</script>
+</body>
+</html>

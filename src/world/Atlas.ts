@@ -106,6 +106,8 @@ export class Atlas {
     sign('sign-linkedin', '#2867b2', 'LinkedIn', links.linkedin.handle, white, '/assets/img/icons/linkedin.svg');
     sign('sign-leetcode', '#c98217', 'LeetCode', links.leetcode.handle, white, '/assets/img/icons/leetcode.svg');
     DOORS.forEach(d => d.sign.forEach((s, k) => this.add(`door-${d.id}-${k}`, 260, 48, (c, w, h) => { box(c, 0, 0, w, h, 0, '#4a2c18'); text(c, s, w / 2, h / 2 + 2, 28, '#ffe2ad', 900, 'center', w - 16); })));
+    this.add('beach', 300, 60, (c, w, h) => { box(c, 0, 0, w, h, 0, '#dcb684'); text(c, 'BEACH', w / 2, h / 2 + 3, 46, '#5a3620', 900, 'center', w - 20); });
+    this.add('juice', 300, 60, (c, w, h) => { box(c, 0, 0, w, h, 0, '#3f9c9a'); text(c, 'FRESH COCONUTS', w / 2, h / 2 + 2, 30, '#fff3d6', 900, 'center', w - 20); });
     this.add('gatesign', 330, 60, (c, w, h) => { box(c, 0, 0, w, h, 0, '#4a2c18'); text(c, 'ROBOTICS WORKSHOP', w / 2, h / 2 + 2, 29, '#ffe2ad', 900, 'center', w - 20); });
     this.add('mat', 260, 130, (c, w, h) => { box(c, 0, 0, w, h, 0, '#8a5a34'); c.strokeStyle = '#e9c88f'; c.lineWidth = 5; c.strokeRect(10, 10, w - 20, h - 20); text(c, 'WELCOME', w / 2, h / 2 + 3, 42, '#f6dfb2', 900, 'center'); });
     this.add('plate', 150, 50, (c, w, h) => { box(c, 0, 0, w, h, 6, '#f6e7bf'); text(c, 'ABR 130', w / 2, h / 2 + 2, 31, INK, 900, 'center'); });

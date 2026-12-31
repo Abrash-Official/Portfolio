@@ -1,5 +1,5 @@
-// Writes a page (one file, opens on its own) and a module for other three.js projects into reference/ for the bike and the shark,
-// from the same source the portfolio uses. Run it after changing either:  npm run reference
+// Writes a page (one file, opens on its own) and a module for other three.js projects into reference/ for the bike, the shark and the beach,
+// from the same source the portfolio uses. Run it after changing one of them:  npm run reference
 import { build } from 'esbuild';
 import { readFileSync, writeFileSync } from 'node:fs';
 const VERSION = JSON.parse(readFileSync('package.json', 'utf8')).dependencies.three;
@@ -29,6 +29,8 @@ const bike = `/* ===============================================================
    ENGINE (start it from a click):
      const engine = new SuperbikeEngine(audioContext, audioContext.destination);
      engine.update(rpm, load, wind);             once a frame, each 0 to 1
+     engine.update(rpm, load, wind, near, 'sand');  how close it sounds, and the ground:
+                                                 'road', 'grass', 'sand' or 'water'
      engine.shift();  engine.stop();
    AS A PICTURE ON A PAGE: <iframe src="bike.html?embed"> is transparent, with no buttons.
    ===================================================================== */
@@ -56,6 +58,28 @@ const shark = `/* ==============================================================
      const pod = new SharkPod(20, shark.uniforms); scene.add(pod.group);
      pod.poses[3].x = 5; pod.poses[3].stroke += dt * 4; pod.sync();
    AS A PICTURE ON A PAGE: <iframe src="shark.html?embed"> is transparent, with no buttons.
+   ===================================================================== */
+`;
+const beach = `/* =====================================================================
+   GHIBLI BEACH: palms, sunshades, deck chairs, a juice bar, a campfire,
+   a rowing boat and more. No model or image downloads: every shape is
+   built in code. The only outside file is three.js.
+
+   Made by scripts/reference.mjs from the portfolio's own source, so
+   change it there (src/world/beachProps.ts) and run: npm run reference
+
+   USE IT IN A THREE.JS PROJECT (copy beach.js next to your code):
+     import { createBeach, BEACH_PIECES, BEACH_SCENE } from './beach.js';
+     const palm = createBeach('palm');           one piece; BEACH_PIECES lists the names
+     scene.add(palm.group);                      a normal THREE.Group: move, turn, scale it
+     palm.update(dt);                            once a frame: leaves sway, the fire burns
+     palm.uniforms.uKey.value                    direction to the sun
+     palm.dispose();
+   MANY PIECES IN FOUR DRAW CALLS:
+     createBeach([{ name:'umbrella', x:2, z:0, yaw:.4 }, { name:'towel', x:3 }]);
+     createBeach(BEACH_SCENE);                   a ready-made corner of beach
+   Pieces stand on y = 0, face +z and are in metres.
+   AS A PICTURE ON A PAGE: <iframe src="beach.html?embed&piece=palm"> is transparent, with no buttons.
    ===================================================================== */
 `;
 const page = ({ title, sky, label, controls, wait, about }, code) => `<!DOCTYPE html>
@@ -106,6 +130,11 @@ const MODELS = {
   <button id="b-colour">Colour: Blue</button>
   <button id="b-spin" aria-pressed="true">Turn round</button>
   <button id="b-sea" aria-pressed="true">Sea</button>` },
+  beach: { title: 'Ghibli beach', sky: 'linear-gradient(#5fb3c4,#cfe3cf 40%,#f5dfae)', label: 'Hand-painted 3D beach things: palms, sunshades, deck chairs, a juice bar and more. Drag to turn them.', wait: 'Painting the beach…', about: beach, controls: `  <button id="b-prev" aria-label="Previous piece">Back</button>
+  <button id="b-name" aria-live="polite">Whole beach</button>
+  <button id="b-next" aria-label="Next piece">Next</button>
+  <button id="b-spin" aria-pressed="true">Turn round</button>
+  <button id="b-sand" aria-pressed="true">Sand</button>` },
 };
 await Promise.all(Object.entries(MODELS).map(async ([name, m]) => {
   const [demo, model] = await Promise.all([bundle(`src/reference/${name}Page.ts`), bundle(`src/reference/${name}Model.ts`)]), html = page(m, demo); writeFileSync(`reference/${name}.html`, html); writeFileSync(`reference/${name}.js`, m.about + model);

@@ -52,11 +52,17 @@ He can hop onto the coffee table, the gallery bench, the stools and the tyres, a
 
 Every lamp can be switched on its own: walk up and press E, or click it. The switch on the wall of each room turns all of its lights off or on. Ceiling lamps hang from the ceiling, so they can only be clicked in TPP. Screens and arcade machines stay on.
 
-He can sit on the sofa, both stools at the round table, the desk and gaming chairs, the beanbag, the floor cushions, the gallery bench and the garage stool. The record player in the living room plays a small tune made in code.
+He can sit on the sofa, both stools at the round table, the desk and gaming chairs, the beanbag, the floor cushions, the gallery bench and the garage stool, and on the beach in the deck chairs, on the logs and at the bar. The record player in the living room plays a small tune made in code.
+
+### The beach
+
+Sand runs all the way round the garden and slopes into the sea, where he can wade up to his knees. There are deck chairs under sunshades, a volleyball net, a juice bar, a campfire with logs to sit on, a hammock, a rowing boat, surfboards, a lifeguard's chair and a sandcastle. E at the juice bar pours a coconut, E at the fire lights it or puts it out, and the beach ball flies when he or the motorbike runs into it.
+
+He leaves footprints, walks a little slower on sand and slower still in the water. Every floor has its own footsteps: wood, rug, tiles, stone, grass, dry sand, wet sand and water.
 
 ### The sharks
 
-Five of them swim round the island. They dive, leap now and then, and one comes to look when you stand at the edge of the garden.
+Five of them swim round the island. They dive, leap now and then, and one comes to look when you stand at the water's edge.
 
 ### The motorbike
 
@@ -70,7 +76,9 @@ It stands in the garage. Walk up to it and press E (or tap it) to get on. The ga
 | Brake | Space | Brake button |
 | Get off | E or Esc | Get off button |
 
-It is slow indoors and fast outside. It stays where you leave it until the page is reloaded.
+It turns like a real one: at walking pace it goes where the bars point, and faster than that it has to lean first, with the bars almost straight and the back wheel following its own line. Holding a full turn costs speed.
+
+It is slow indoors and fast on grass and paving. On sand it only reaches about half its speed, slides a little, throws up sand and leaves tracks, and the sea slows it to a crawl. The engine and the tyres sound different on each. It stays where you leave it until the page is reloaded.
 
 ### The cat
 
@@ -107,12 +115,16 @@ src/avatar/                 the character (geometry, shaders, animation)
 src/world/HouseBuilder.ts   walls, doors, lights, shadows, draw calls, which rooms are in sight in TPP
 src/world/roof.ts           ceilings, full outer walls, windows and roof, built the first time TPP opens
 src/world/furniture.ts      what is in each room
-src/world/layout.ts         floor plan
+src/world/layout.ts         floor plan, coastline, height of the ground and what it is made of
 src/world/Bike.ts           the motorbike: riding, getting on and off
 src/world/superbike.ts      its shape and colours
 src/world/bikeFrame.ts      where the rider sits, holds on and puts their feet
 src/world/Cat.ts            the cat: where it goes, following, eating, riding along
 src/world/catBody.ts        its shape and movements
+src/world/beach.ts          what is on the beach and where
+src/world/beachProps.ts     the shape of each thing on it
+src/world/BeachBall.ts      the ball: bouncing, rolling, floating
+src/world/Tracks.ts         footprints, tyre tracks, flying sand and spray
 src/world/lights.ts         every lamp and wall switch, and which are on
 src/world/windows.ts        where the windows are cut through the walls
 src/world/Sharks.ts         the sharks: where they swim, dive and leap
@@ -123,12 +135,14 @@ src/systems/                dollhouse camera, input, sound, storage, achievement
 src/games/                  Data Snake and Neural Breaker (loaded on demand)
 src/ui/                     HUD, windows, 2D view, icons
 src/systems/SuperbikeEngine.ts  the engine sound
-src/reference/              the pages round the standalone bike and shark
+src/reference/              the pages round the standalone bike, shark and beach
 reference/character.html    the original character study
 reference/bike.html         the motorbike on its own: open it in a browser
 reference/bike.js           the motorbike as a module for other three.js projects (how to use it is at the top)
 reference/shark.html        a shark on its own
 reference/shark.js          the shark as a module, one or many at once
+reference/beach.html        the beach things on their own, one at a time or all together
+reference/beach.js          the same as a module: createBeach('palm')
 ```
 
-`npm run reference` rebuilds the bike and shark files after a change to either.
+`npm run reference` rebuilds the bike, shark and beach files after a change to any of them.

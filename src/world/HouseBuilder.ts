@@ -13,7 +13,7 @@ import type { WallWindow } from './windows';
 import type { Look } from './MeshBatch';
 import type { Build, Interactable, SeatDef } from './furniture';
 import { DEPTH_FRAG, DEPTH_VERT, EDGE_FRAG, EDGE_VERT, GLASS_FRAG, GLASS_VERT, HALO_FRAG, HALO_VERT, HOUSE_FRAG, HOUSE_VERT, HULL_VERT, INK_FRAG } from './shaders';
-import { BONE, BOWLS, CAMERA_AZIMUTH, CAMERA_PITCH, CEIL, DOOR_H, DOOR_W, DOORS, FLAP, GATE, KEY_LIGHT, LOWERED, roomAt, ROOMS, trophyAt, WALL_COL, WALL_H, WALL_LOW, WALL_T, WALLS } from './layout';
+import { BONE, BOWLS, CAMERA_AZIMUTH, CAMERA_PITCH, CEIL, DOOR_H, DOOR_W, DOORS, FLAP, GATE, groundAt, KEY_LIGHT, LOWERED, onSand, roomAt, ROOMS, trophyAt, WALL_COL, WALL_H, WALL_LOW, WALL_T, WALLS } from './layout';
 import type { DoorDef, RoomId } from './layout';
 import { buildRoof, PORTALS } from './roof';
 import type { BikeDecals } from './superbike';
@@ -49,13 +49,13 @@ export class HouseBuilder {
 
   readonly mats: Record<'fill' | 'hull' | 'edge' | 'decal' | 'glass' | 'depth' | 'halo', THREE.ShaderMaterial>;
 
-  constructor(private readonly renderer: THREE.WebGLRenderer, high: boolean) {
+  constructor(private readonly renderer: THREE.WebGLRenderer, private readonly high: boolean) {
     const aniso = Math.min(high ? 8 : 2, renderer.capabilities.getMaxAnisotropy()); this.atlas = new Atlas(high ? 1 : .5, aniso);
     this.doors = DOORS.map(def => ({ def, open: false, angle: 0, velocity: 0, target: 0, side: 1, opened: false })); this.tv = new TvScreen(aniso);
     const v3 = (h: string) => new THREE.Vector3(...hex(h)), key = new THREE.Vector3(...KEY_LIGHT).normalize();
     const U: Uniforms = this.uniforms = {
       uBones: { value: this.bones }, uTime: { value: 0 }, uKey: { value: key }, uKeyCol: { value: new THREE.Vector3() }, uShadeCol: { value: new THREE.Vector3() }, uRoomCol: { value: new THREE.Vector3() }, uRoof: { value: 0 }, uLamp: { value: this.lights.values },
-      uShadow: { value: null }, uShMat: { value: new THREE.Matrix4() }, uShCfg: { value: new THREE.Vector3(1 / 2048, .0011, 0) }, uAO: { value: null }, uAORect: { value: new THREE.Vector4() }, uHaze: { value: new THREE.Vector3() }, uGlow: { value: 1 }, uAch: { value: new Float32Array(achievements.length + 1) }, uAtlas: { value: this.atlas.texture },
+      uShadow: { value: null }, uShMat: { value: new THREE.Matrix4() }, uShCfg: { value: new THREE.Vector3(1 / 2048, .0011, 0) }, uAO: { value: null }, uAORect: { value: new THREE.Vector4() }, uCast: { value: null }, uCastRect: { value: new THREE.Vector4() }, uHaze: { value: new THREE.Vector3() }, uGlow: { value: 1 }, uAch: { value: new Float32Array(achievements.length + 1) }, uAtlas: { value: this.atlas.texture },
       uPx: { value: 1 }, uUnitPx: { value: .001 }, uInkPx: { value: 1.3 }, uRes: { value: new THREE.Vector2(1, 1) }, uInk: { value: v3('#2a1a14') }, uHalo: { value: 0 }, uNight: { value: 0 },
     };
     const mat = (p: THREE.ShaderMaterialParameters) => { const m = new THREE.ShaderMaterial({ uniforms: U, ...p }); this.own.push(m); return m; };
@@ -94,7 +94,7 @@ export class HouseBuilder {
     add(fill, M.depth, 0, this.shadowScene);
     { const g = geo(new THREE.InstancedBufferGeometry()); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0]), 3)); g.setIndex([0, 1, 2, 1, 3, 2]); g.setAttribute('aAt', new THREE.InstancedBufferAttribute(new Float32Array(HALOS.flatMap(l => l.at)), 3)); g.setAttribute('aHalo', new THREE.InstancedBufferAttribute(new Float32Array(HALOS.flatMap(l => l.look)), 4)); g.instanceCount = HALOS.length; add(g, M.halo, 20); }
     this.tv.mesh.position.set(-.05, 1.29, -2.60); this.group.add(this.tv.mesh);
-    this.contactShade(); for (const s of ['front', ...DOORS.map(d => d.id)]) this.collisions.setEnabled('door-' + s, true);
+    this.contactShade(); this.castShade(b, fill); for (const s of ['front', ...DOORS.map(d => d.id)]) this.collisions.setEnabled('door-' + s, true);
     this.shadowCam.up.copy(key).cross(new THREE.Vector3(1, 0, 0).addScaledVector(key, -key.x)).normalize(); this.shadowCam.position.copy(key).multiplyScalar(45).add(new THREE.Vector3(.6, 0, -.6)); this.shadowCam.lookAt(.6, 0, -.6); this.shadowCam.updateMatrixWorld(); this.poseBones(0); this.light();
   }
 
@@ -106,7 +106,7 @@ export class HouseBuilder {
     const add = (g: THREE.BufferGeometry, m: THREE.Material, order: number, scene: THREE.Object3D = this.group) => { if (!this.own.includes(g)) this.own.push(g); const x = new THREE.Mesh(g, m); x.frustumCulled = false; x.renderOrder = order; x.matrixAutoUpdate = false; x.visible = false; scene.add(x); this.lid.push(x); };
     const fill = MeshBatch.geometry(b.fill), hull = MeshBatch.geometry(b.hull); this.split(b, fill, hull, null, m => this.lid.push(m)); add(MeshBatch.geometry(b.glass), M.glass, 19); add(fill, M.depth, 0, this.shadowScene);
     const raw = this.raw!, [f, h, , d] = this.whole.map(m => m.geometry), plain = new THREE.BufferGeometry(); for (const k in f.attributes) plain.setAttribute(k, f.attributes[k]); plain.setIndex(new THREE.BufferAttribute(new Uint32Array(raw.index), 1)); this.own.push(plain); this.split(raw.batch, plain, h, d); this.raw = null;
-    const soft = new Map<THREE.Material, THREE.ShaderMaterial>(); for (const { name, mesh } of this.zones) if (name === 'garden') { const p = mesh.material as THREE.ShaderMaterial; let s = soft.get(p); if (!s) { s = new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: p.vertexShader, fragmentShader: p.fragmentShader, side: p.side, defines: { VEIL: this.veil.k.length } }); soft.set(p, s); this.own.push(s); } this.veil.meshes.push({ x: mesh, plain: p, soft: s }); }
+    const soft = new Map<THREE.Material, THREE.ShaderMaterial>(); for (const { name, mesh } of this.zones) if (name === 'garden') { const p = mesh.material as THREE.ShaderMaterial; let s = soft.get(p); if (!s) { s = new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: p.vertexShader, fragmentShader: p.fragmentShader, side: p.side, defines: { ...p.defines, VEIL: this.veil.k.length } }); soft.set(p, s); this.own.push(s); } this.veil.meshes.push({ x: mesh, plain: p, soft: s }); }
     { const g = new THREE.PlaneGeometry(.01, .01), s = new THREE.Scene(); for (const m of soft.values()) s.add(new THREE.Mesh(g, m)); this.renderer.compile(s, new THREE.Camera()); g.dispose(); }   // ready before the first tree gets in the way
     this.furnitureBlocks(); this.syncBlocks();
   }
@@ -224,11 +224,20 @@ export class HouseBuilder {
 
   /** A blurred plan of everything that stands on the floor: soft contact shade under the furniture and along the walls. */
   private contactShade(): void {
-    const px = 9, x0 = -20.5, z0 = -17.5, w = 42, d = 34, W = w * px, D = d * px, a = new Float32Array(W * D), t = new Float32Array(W * D);
+    const px = 9, x0 = -27, z0 = -23.5, w = 61, d = 55, W = w * px, D = d * px, a = new Float32Array(W * D), t = new Float32Array(W * D);
     for (const c of this.collisions.colliders) { if (c.id && !c.id.startsWith('seat')) continue; const i0 = Math.max(0, Math.round((c.x0 - x0) * px)), i1 = Math.min(W, Math.round((c.x1 - x0) * px)), j0 = Math.max(0, Math.round((c.z0 - z0) * px)), j1 = Math.min(D, Math.round((c.z1 - z0) * px)); for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) a[j * W + i] = 1; }
     const blur = (r: number) => { for (let j = 0; j < D; j++) { let s = 0; for (let i = -r; i < W; i++) { if (i + r < W) s += a[j * W + i + r]; if (i - r - 1 >= 0) s -= a[j * W + i - r - 1]; if (i >= 0) t[j * W + i] = s / (2 * r + 1); } } for (let i = 0; i < W; i++) { let s = 0; for (let j = -r; j < D; j++) { if (j + r < D) s += t[(j + r) * W + i]; if (j - r - 1 >= 0) s -= t[(j - r - 1) * W + i]; if (j >= 0) a[j * W + i] = s / (2 * r + 1); } } };
     blur(2); blur(2); blur(3); const u8 = new Uint8Array(W * D); for (let i = 0; i < u8.length; i++) u8[i] = Math.min(255, a[i] * 255); const tex = new THREE.DataTexture(u8, W, D, THREE.RedFormat); tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.unpackAlignment = 1; tex.needsUpdate = true; this.own.push(tex);
     this.uniforms.uAO.value = tex; (this.uniforms.uAORect.value as THREE.Vector4).set(x0, z0, w, d);
+  }
+
+  /** What stands on the beach lies partly outside the reach of the shadow map. It never moves, so its shadows are painted on the sand once: everything flattened along the light on to the ground. */
+  private castShade(b: MeshBatch, fill: THREE.BufferGeometry): void {
+    const X0 = -28, Z0 = -25, W = 64, D = 58, px = this.high ? 32 : 16, k = KEY_LIGHT[0] / KEY_LIGHT[1], q = KEY_LIGHT[2] / KEY_LIGHT[1], P = b.fill.pos, from = b.fill.idx, idx: number[] = [], out = new Float32Array(P.length);
+    for (let i = 0; i < P.length; i += 3) { const x = P[i], y = P[i + 1], z = P[i + 2]; let h = groundAt(x, z), gx = x, gz = z; for (let n = 0; n < 2; n++) { gx = x - k * (y - h); gz = z - q * (y - h); h = groundAt(gx, gz); } out[i] = (gx - X0) / W * 2 - 1; out[i + 1] = (gz - Z0) / D * 2 - 1; out[i + 2] = y - h > .03 ? 0 : 1; }
+    for (let i = 0; i < from.length; i += 3) { const a = from[i] * 3, c = from[i + 1] * 3, e = from[i + 2] * 3; if (b.fill.meta[from[i] * 4] || !onSand(P[a], P[a + 2]) || out[a + 2] + out[c + 2] + out[e + 2] > 1) continue; idx.push(from[i], from[i + 1], from[i + 2]); } void fill;
+    const g = new THREE.BufferGeometry(); for (let i = 2; i < out.length; i += 3) out[i] = 0; g.setAttribute('position', new THREE.BufferAttribute(out, 3)); g.setIndex(idx); const m = new THREE.ShaderMaterial({ vertexShader: 'void main(){ gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: 'void main(){ gl_FragColor=vec4(1.); }', side: THREE.DoubleSide, depthTest: false, depthWrite: false }), x = new THREE.Mesh(g, m), s = new THREE.Scene(); x.frustumCulled = false; s.add(x);
+    const rt = new THREE.WebGLRenderTarget(W * px, D * px, { format: THREE.RedFormat, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), r = this.renderer, was = r.getRenderTarget(); r.setRenderTarget(rt); r.setClearColor(0x000000, 1); r.clear(true, false, false); r.render(s, new THREE.Camera()); r.setRenderTarget(was); g.dispose(); m.dispose(); this.own.push(rt); this.uniforms.uCast.value = rt.texture; (this.uniforms.uCastRect.value as THREE.Vector4).set(X0, Z0, W, D);
   }
 
   /* ================= doors, walls, trophies ================= */

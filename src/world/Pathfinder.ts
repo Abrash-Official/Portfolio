@@ -1,7 +1,7 @@
 import type { CollisionSystem } from './CollisionSystem';
-import { islandAt } from './layout';
+import { shoreAt, WADE } from './layout';
 
-const CELL = .25, X0 = -20, Z0 = -17, NX = 164, NZ = 134;
+const CELL = .25, X0 = -29, Z0 = -25.5, NX = 260, NZ = 232;
 
 /** A* over a fine grid of the island, so a click anywhere finds a way round furniture and through doorways. */
 export class Pathfinder {
@@ -9,11 +9,11 @@ export class Pathfinder {
   private readonly g = new Float32Array(NX * NZ); private readonly from = new Int32Array(NX * NZ); private readonly stamp = new Int32Array(NX * NZ); private readonly closed = new Int32Array(NX * NZ); private run = 0;
   private readonly heapN: number[] = []; private readonly heapF: number[] = [];
   /** doors: collider ids that count as passable, because he opens them on the way. */
-  constructor(private readonly world: CollisionSystem, private readonly doors: Set<string>, /** how much room he needs on each side */ private readonly wide: (x: number, z: number) => number = () => .27) {}
+  constructor(private readonly world: CollisionSystem, private readonly doors: Set<string>, /** how much room he needs on each side */ private readonly wide: (x: number, z: number) => number = () => .27, /** how close to the water it goes, in metres; less than 0 is wading */ private readonly dry = -WADE + .2) {}
 
   /** Marks the cells each piece of furniture covers. The island's outline and the room needed at each spot never change, so they are worked out once. */
   rebuild(): void {
-    if (!this.land) { this.land = new Uint8Array(NX * NZ); this.need = new Float32Array(NX * NZ); for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const x = X0 + i * CELL, z = Z0 + j * CELL, k = j * NX + i; this.land[k] = islandAt(x, z, 1.5) > 1 ? 0 : 1; this.need[k] = this.wide(x, z); this.most = Math.max(this.most, this.need[k]); } }
+    if (!this.land) { this.land = new Uint8Array(NX * NZ); this.need = new Float32Array(NX * NZ); for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const x = X0 + i * CELL, z = Z0 + j * CELL, k = j * NX + i; this.land[k] = shoreAt(x, z) < this.dry ? 0 : 1; this.need[k] = this.wide(x, z); this.most = Math.max(this.most, this.need[k]); } }
     this.open.set(this.land); const m = this.most, cap = (v: number, n: number) => Math.max(0, Math.min(n - 1, v)); for (const c of this.world.colliders) {
       if (!c.enabled || (c.id && this.doors.has(c.id))) continue; const i0 = cap(Math.floor((c.x0 - m - X0) / CELL), NX), i1 = cap(Math.ceil((c.x1 + m - X0) / CELL), NX), j0 = cap(Math.floor((c.z0 - m - Z0) / CELL), NZ), j1 = cap(Math.ceil((c.z1 + m - Z0) / CELL), NZ);
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const x = X0 + i * CELL, z = Z0 + j * CELL, k = j * NX + i, dx = x - Math.max(c.x0, Math.min(c.x1, x)), dz = z - Math.max(c.z0, Math.min(c.z1, z)); if (dx * dx + dz * dz < this.need![k] ** 2) this.open[k] = 0; }
