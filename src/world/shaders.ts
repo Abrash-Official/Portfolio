@@ -2,7 +2,7 @@ import { SHADOW_GLSL } from '../avatar/shaders';
 import { BONE, CEIL, ISLAND } from './layout';
 
 /** Surface effects, chosen per vertex. */
-export const FX = { NONE: 0, LEAF: 1, PLANKS: 2, TILES: 3, CONCRETE: 4, CARPET: 5, GRASS: 6, GRAIN: 7, LED: 8, ROCK: 9, PAVING: 10, NEON: 11, GOLD: 12, SHINGLE: 13, BRICK: 14 } as const;
+export const FX = { NONE: 0, LEAF: 1, PLANKS: 2, TILES: 3, CONCRETE: 4, CARPET: 5, GRASS: 6, GRAIN: 7, LED: 8, ROCK: 9, PAVING: 10, NEON: 11, GOLD: 12, SHINGLE: 13, BRICK: 14, GLOSS: 15 } as const;
 
 const RIG = /* glsl */ `
   uniform mat4 uBones[${BONE.COUNT}]; uniform float uTime;
@@ -62,6 +62,7 @@ export const HOUSE_FRAG = /* glsl */ `
         float lip=.22*(1.-sqrt(max(0.,1.-pow(abs(f.x*2.-1.),2.2)))); c*=mix(1.,.86+.26*t,.35+.65*k); rough=1.-k*(.42*(1.-smoothstep(lip+.02,lip+.10+fwidth(q.y),f.y))+.16*smoothstep(.55,1.,f.y)+.26*(1.-smoothstep(.02,.05+fwidth(q.x),min(f.x,1.-f.x)))*step(lip,f.y)); }
       else if(fx==14){ vec2 q=vec2(abs(N.x)>.5?vW.z:vW.x,vO.y)/vec2(.30,.115); q.x+=.5*mod(floor(q.y),2.); c*=.84+.30*hash(floor(q)); rough=1.-.30*max(line(q.x,.03),line(q.y,.05)); }
       else if(fx==12){ float a=uAch[int(vMeta.z+.5)]; c=mix(vec3(.36,.34,.40),c,a); float sp=smoothstep(.55,.62,dot(N,normalize(uKey+normalize(cameraPosition-vW)))); c+=vec3(.42,.34,.16)*sp*a; glow=max(glow,a*.22); }
+      else if(fx==15){ vec3 r=reflect(normalize(vW-cameraPosition),N); float h=r.y+.10*sin(r.x*3.+r.z*2.); c=mix(c,c*1.55+vec3(.10,.12,.16),smoothstep(.16,.19,h)*(1.-smoothstep(.50,.53,h))); c=mix(c,vec3(.93,.95,.98),smoothstep(.60,.62,h)*(1.-smoothstep(.68,.70,h))*.50); c*=mix(.80,1.,smoothstep(-.30,-.26,h)); }   // lacquer: hard bands of sky
       c*=rough*(.955+.09*big);
       vec3 L=lightAt(N,vW,vLamp);
       if(N.y>.5&&vW.y<.09&&vW.y>-.3){ vec2 a=(vW.xz-uAORect.xy)/uAORect.zw; L*=1.-texture2D(uAO,a).r*.62; }

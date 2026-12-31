@@ -1,17 +1,10 @@
 import { store } from './Storage';
-
-/** A twin-cylinder engine at one speed, as a loop of `n` exhaust beats, `hz` a second. Every beat is a deep thump that rings on in the pipe with a puff of air on top, and no two are quite alike. */
-function exhaust(c: BaseAudioContext, hz: number, n: number): AudioBuffer {
-  const sr = 22050, len = Math.round(sr * n / hz), buf = c.createBuffer(1, len, sr), d = buf.getChannelData(0), tail = Math.round(sr * .15);
-  const ring = (k: number) => { const a = new Float32Array(tail); for (const [f, v, q] of [[62, .80, 24], [112, .86, 31], [186, .72, 44], [292, .55, 62], [440, .44, 88], [690, .26, 125], [1080, .12, 190]]) for (let i = 0; i < tail; i++) { const t = i / sr; a[i] += v * Math.exp(-q * t) * Math.sin(2 * Math.PI * f * k * t) * (1 - Math.exp(-t * 700)); } return a; }, pipes = [ring(1), ring(.955)];
-  for (let i = 0; i < n; i++) { const p = pipes[i & 1], at = Math.round((i + (Math.random() - .5) * .035) / hz * sr) + len, v = (i & 1 ? .88 : 1) * (.86 + .28 * Math.random()), puff = .30 + .14 * Math.random(); let lp = 0, slow = 0; for (let k = 0; k < tail; k++) { const t = k / sr; let q = p[k] * v; if (t < .06) { lp += ((Math.random() * 2 - 1) - lp) * .30; slow += (lp - slow) * .05; q += (lp - slow) * puff * Math.exp(-t * 75) * (1 - Math.exp(-t * 500)); } d[(at + k) % len] += q; } }
-  let top = 0, mean = 0; for (let i = 0; i < len; i++) mean += d[i] / len; for (let i = 0; i < len; i++) { d[i] = Math.tanh((d[i] - mean) * .8); top = Math.max(top, Math.abs(d[i])); } for (let i = 0; i < len; i++) d[i] *= .9 / top; return buf;
-}
+import { SuperbikeEngine } from './SuperbikeEngine';
 
 /** Every sound is synthesised on the spot, so there is nothing to download. Silent until the visitor's first click, tap or key. */
 export class SoundManager {
   muted = store.get('muted', false);
-  private ctx: AudioContext | null = null; private out!: GainNode; private noise!: AudioBuffer; private beats: { hz: number; b: AudioBuffer }[] | null = null; private bike: { loops: { s: AudioBufferSourceNode; v: GainNode; hz: number }[]; f: BiquadFilterNode; g: GainNode; w: GainNode; wf: BiquadFilterNode; wind: AudioBufferSourceNode; t0: number } | null = null; private lastStep = 0; private foot = 0;
+  private ctx: AudioContext | null = null; private out!: GainNode; private noise!: AudioBuffer; private bike: SuperbikeEngine | null = null; private lastStep = 0; private foot = 0;
 
   /** Call from a user gesture; browsers refuse to make sound before one. */
   unlock(): void {
@@ -73,17 +66,9 @@ export class SoundManager {
   jump(): void { if (!this.ready) return; this.hiss('bandpass', 700, 1500, .8, 0, .13, .07, .03); this.tone('sine', 150, 240, 0, .10, .06, .01); }
   land(hard: number, outside: boolean): void { if (!this.ready) return; this.hiss('lowpass', outside ? 900 : 620, 130, .7, 0, .13, .16 + .22 * hard); if (!outside) this.tone('sine', 120, 48, 0, .13, .12 + .14 * hard); }
   /** The motorbike engine: runs until motorOff. Engine speed, pull and road speed are 0 to 1; `near` is how close it sounds. */
-  motor(rpm: number, load: number, rush: number, near = 1): void {
-    if (!this.ctx || this.ctx.state !== 'running') return; const c = this.ctx, t = c.currentTime; if (!this.bike) {
-      this.beats ??= [[26, 52], [47, 84], [86, 138]].map(([hz, n]) => ({ hz, b: exhaust(c, hz, n) })); const f = c.createBiquadFilter(), g = c.createGain(), body = c.createBiquadFilter(), w = c.createGain(), wf = c.createBiquadFilter(), wind = c.createBufferSource(); f.type = 'lowpass'; f.Q.value = .4; f.frequency.value = 500; body.type = 'peaking'; body.frequency.value = 150; body.Q.value = .8; body.gain.value = 3; g.gain.value = 0; f.connect(body).connect(g).connect(this.out);
-      const loops = this.beats.map(q => { const s = c.createBufferSource(), v = c.createGain(); s.buffer = q.b; s.loop = true; v.gain.value = 0; s.connect(v).connect(f); s.start(t, Math.random() * q.b.duration); return { s, v, hz: q.hz }; }); wind.buffer = this.noise; wind.loop = true; wf.type = 'bandpass'; wf.frequency.value = 420; wf.Q.value = .45; w.gain.value = 0; wind.connect(wf).connect(w).connect(this.out); wind.start(t, Math.random() * .9);
-      this.bike = { loops, f, g, w, wf, wind, t0: t }; for (let i = 0; i < 3; i++) this.hiss('lowpass', 460, 150, .8, i * .11, .09, .15, .02);   // the starter turns it over
-    }
-    const b = this.bike, age = t - b.t0, on = age < .30 ? 0 : 1, rev = age < 1.5 ? .26 * Math.exp(-Math.max(0, age - .30) * 3.4) : 0, hz = 13 + Math.min(1, rpm + rev) * 92, at = Math.log2(hz);
-    for (const q of b.loops) { const k = Math.max(0, 1 - Math.abs(at - Math.log2(q.hz)) / .885), edge = (q.hz < 30 && hz < 26) || (q.hz > 80 && hz > 86) ? 1 : k; q.s.playbackRate.setTargetAtTime(hz / q.hz, t, .035); q.v.gain.setTargetAtTime(Math.sqrt(edge), t, .04); }
-    b.f.frequency.setTargetAtTime(620 + 900 * rpm + 900 * load, t, .06); b.g.gain.setTargetAtTime(on * near * (.085 + .035 * rpm + .055 * load), t, on ? .07 : .02); b.w.gain.setTargetAtTime(near * .11 * rush * rush, t, .15); b.wf.frequency.setTargetAtTime(320 + 520 * rush, t, .2);
-  }
-  motorOff(): void { const b = this.bike, c = this.ctx; if (!b || !c) return; this.bike = null; const t = c.currentTime; for (const g of [b.g.gain, b.w.gain]) { g.cancelScheduledValues(t); g.setTargetAtTime(0, t, .10); } for (const q of b.loops) { q.s.playbackRate.cancelScheduledValues(t); q.s.playbackRate.setTargetAtTime(.35, t, .16); q.s.stop(t + .8); } b.wind.stop(t + .8); }
+  motor(rpm: number, load: number, rush: number, near = 1): void { if (!this.ctx || this.ctx.state !== 'running') return; (this.bike ??= new SuperbikeEngine(this.ctx, this.out)).update(rpm, load, rush, near); }
+  gear(hard: number): void { this.bike?.shift(hard); }
+  motorOff(): void { this.bike?.stop(); this.bike = null; }
   /** The bike runs into something. */
   bump(hard: number): void { if (!this.ready) return; this.hiss('lowpass', 520, 110, .7, 0, .18, .16 + .28 * hard); this.tone('sine', 104, 44, 0, .20, .14 + .20 * hard); }
   /** Little arcade noises. */

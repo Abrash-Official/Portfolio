@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { MeshBatch } from './MeshBatch';
+import { PILLION as SEAT } from './bikeFrame';
 import type { HouseBuilder } from './HouseBuilder';
 import { Pathfinder } from './Pathfinder';
 import type { Interactable } from './furniture';
@@ -22,7 +23,7 @@ const BED: Perch = { x: CAT_BED[0], z: CAT_BED[1], y: .138, from: [4.02, 6.12], 
 const SOFA: Perch = { x: .72, z: 2.13, y: .525, from: [.74, 1.42], yaw: Math.PI, poses: ['loaf', 'sit', 'groom', 'sleep'] };
 const PERCHES: Perch[] = [SOFA, { x: -4.55, z: 6.0, y: .445, from: [-4.5, 5.35], poses: ['sit', 'groom'] }, { x: -3.0, z: 6.95, y: .445, from: [-2.35, 6.9], poses: ['sit'] }, { x: 11.9, z: -6.6, y: .505, from: [11.2, -6.6], yaw: -Math.PI / 2, poses: ['loaf', 'sit', 'groom'] }, { x: -2.35, z: -8.3, y: .175, from: [-2.95, -7.75], poses: ['loaf', 'sit'] }];
 /** The back of the motorbike's seat, in the bike's own frame. */
-const PILLION = new THREE.Vector3(0, .650, -.60), NOSE = .47, /** from its middle to a bowl it eats from */ REACH = .37;
+const PILLION = new THREE.Vector3(0, SEAT.y, SEAT.z), NOSE = .47, /** from its middle to a bowl it eats from */ REACH = .37;
 
 /** The cat of the house. Left alone it wanders through every room and the garden, eats, drinks, washes and sleeps. Asked to, it follows the visitor, even onto the motorbike. */
 export class Cat {

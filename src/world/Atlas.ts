@@ -108,6 +108,8 @@ export class Atlas {
     this.add('gatesign', 330, 60, (c, w, h) => { box(c, 0, 0, w, h, 0, '#4a2c18'); text(c, 'ROBOTICS WORKSHOP', w / 2, h / 2 + 2, 29, '#ffe2ad', 900, 'center', w - 20); });
     this.add('mat', 260, 130, (c, w, h) => { box(c, 0, 0, w, h, 0, '#8a5a34'); c.strokeStyle = '#e9c88f'; c.lineWidth = 5; c.strokeRect(10, 10, w - 20, h - 20); text(c, 'WELCOME', w / 2, h / 2 + 3, 42, '#f6dfb2', 900, 'center'); });
     this.add('plate', 150, 50, (c, w, h) => { box(c, 0, 0, w, h, 6, '#f6e7bf'); text(c, 'ABR 130', w / 2, h / 2 + 2, 31, INK, 900, 'center'); });
+    this.add('bikename', 210, 58, (c, w, h) => { c.save(); c.transform(1, 0, -.22, 1, 8, 0); text(c, 'ABRASH', w / 2, h / 2 + 3, 46, '#e9edf2', 900, 'center'); c.restore(); });
+    this.add('bikedash', 128, 64, (c, w, h) => { box(c, 0, 0, w, h, 6, '#14161f'); c.strokeStyle = '#74cc3e'; c.lineWidth = 7; c.beginPath(); c.arc(36, 40, 24, Math.PI, Math.PI * 1.75); c.stroke(); text(c, 'N', 36, 42, 24, '#e9ffd0', 900, 'center'); text(c, '000', 90, 30, 26, '#fff', 900, 'center'); text(c, 'BOOST', 90, 52, 12, '#74cc3e', 800, 'center'); });
     this.add('window', 200, 220, (c, w, h) => { const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#9fd0cf'); g.addColorStop(.62, '#f7e2a8'); g.addColorStop(1, '#f3b36a'); c.fillStyle = g; c.fillRect(0, 0, w, h); c.fillStyle = 'rgba(255,250,235,.85)'; for (const [x, y, r] of [[40, 120, 26], [70, 108, 34], [106, 122, 26], [150, 66, 18], [172, 60, 22]]) { c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); } c.fillStyle = '#7f9a4a'; c.beginPath(); c.ellipse(50, h + 6, 110, 46, 0, 0, 7); c.ellipse(170, h + 10, 90, 40, 0, 0, 7); c.fill(); });
   }
 }

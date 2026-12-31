@@ -496,7 +496,8 @@ export class GhibliAvatar {
   /** Astride the motorbike: hips over the saddle, feet on the pegs. The hands follow in holdBars. */
   private ridePose(dt: number, r: Ride): void {
     const { pose, pelvis, pelvisInv, hipQ, legs } = this, k = r.k, S = this.state, swing = Math.sin(Math.PI * k), buzz = this.calm ? 0 : Math.sin(S.t * 41) * .018 * k, drop = (SADDLE.y / SCALE + FLOOR + 1.35) + 9.55;
-    pose.shift.set(0, drop * k + buzz, 0); pose.bob = 0; pose.lean = (.40 + .10 * Math.min(1, r.speed / 8)) * k + swing * .16; pose.nod = -.05 * k; pose.twist = -r.steer * .18 * k;
+    pose.shift.set(0, drop * k + buzz, 0); pose.bob = 0; pose.lean = (.72 + .14 * Math.min(1, r.speed / 9)) * k + swing * .16; pose.nod = -.04 * k;   // tucked in behind the screen, lower the faster he goes
+    pose.twist = -r.steer * .18 * k;
     pelvis.makeTranslation(HUB.x, HUB.y + pose.shift.y, HUB.z).multiply(tm().makeRotationX(.16 * k)).multiply(tm().makeTranslation(-HUB.x, -HUB.y, -HUB.z)); legs.matrix.copy(pelvis); pelvisInv.copy(pelvis).invert(); hipQ.setFromRotationMatrix(pelvis);
     for (let n = 0; n < 2; n++) { const s = n ? 1 : -1, R = this.legRest[n], over = n ? 1 : .35; this.leg(n, tv(mix(R.A.x, s * PEG.x / SCALE, k) + s * swing * over * 1.4, mix(R.A.y, PEG.y / SCALE + FLOOR + (R.A.y - FLOOR), k) + swing * over * 4.2, mix(R.A.z, (PEG.z - SADDLE.z) / SCALE - .9, k) - swing * over * 1.5), tq().setFromAxisAngle(YAX, -FEET.turn * s * .7 * k), Math.max(k, .001), 0, 0, dt); this.foot(n, FEET.x * s, FEET.z, FEET.turn * s, 12 * k); }
     this.arm(0, 14 * swing, 20 * swing, 10 * swing, 0, 0, 10 * swing); this.arm(1, 20 * swing, 26 * swing, 16 * swing, 0, 0, 10 * swing); (this.groundU.uBody.value as THREE.Vector4).set(0, 0, mix(5.2, 8.5, k), 0);

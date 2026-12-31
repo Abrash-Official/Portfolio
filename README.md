@@ -98,7 +98,9 @@ src/world/HouseBuilder.ts   walls, doors, lights, shadows, draw calls, which roo
 src/world/roof.ts           ceilings, full outer walls, windows and roof, built the first time TPP opens
 src/world/furniture.ts      what is in each room
 src/world/layout.ts         floor plan
-src/world/Bike.ts           the motorbike: model, riding, getting on and off
+src/world/Bike.ts           the motorbike: riding, getting on and off
+src/world/superbike.ts      its shape and colours
+src/world/bikeFrame.ts      where the rider sits, holds on and puts their feet
 src/world/Cat.ts            the cat: where it goes, following, eating, riding along
 src/world/catBody.ts        its shape and movements
 src/world/                  collisions, path finding, interactions, sky, textures
@@ -106,5 +108,11 @@ src/systems/FollowCamera.ts the third-person camera
 src/systems/                dollhouse camera, input, sound, storage, achievements
 src/games/                  Data Snake and Neural Breaker (loaded on demand)
 src/ui/                     HUD, windows, 2D view, icons
+src/systems/SuperbikeEngine.ts  the engine sound
+src/reference/              the page round the standalone bike
 reference/character.html    the original character study
+reference/bike.html         the motorbike on its own: open it in a browser
+reference/bike.js           the motorbike as a module for other three.js projects (how to use it is at the top)
 ```
+
+`npm run reference` rebuilds both bike files after a change to the bike.

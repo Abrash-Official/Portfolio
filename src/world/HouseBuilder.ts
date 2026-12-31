@@ -13,6 +13,7 @@ import { DEPTH_FRAG, DEPTH_VERT, EDGE_FRAG, EDGE_VERT, GLASS_FRAG, GLASS_VERT, H
 import { BONE, BOWLS, CAMERA_AZIMUTH, CAMERA_PITCH, CEIL, DOOR_H, DOOR_W, DOORS, FLAP, GATE, KEY_LIGHT, LOWERED, roomAt, ROOMS, WALL_COL, WALL_H, WALL_LOW, WALL_T, WALLS } from './layout';
 import type { DoorDef, RoomId } from './layout';
 import { buildRoof, PORTALS } from './roof';
+import type { BikeDecals } from './superbike';
 import type { Block } from './roof';
 import { achievements, skills } from '../data/portfolioData';
 
@@ -118,7 +119,7 @@ export class HouseBuilder {
   sees(x: number, z: number): boolean { return !this.zoned || this.seen.has(roomAt(x, z)); }
   /** Something that casts a shadow has moved. */
   touchShadow(): void { this.shadowDirty = true; }
-  get plate(): number[] { return this.atlas.uv.plate; }
+  get bikeDecals(): BikeDecals { const { plate, bikename: name, bikedash: dash } = this.atlas.uv; return { plate, name, dash }; }
   /** How high he may jump before his head meets the top of a doorway. */
   headroom(x: number, z: number): number { for (const d of DOORS) if (Math.abs((d.axis === 'x' ? z : x) - d.at) < .34 && Math.abs((d.axis === 'x' ? x : z) - d.c) < .8) return DOOR_H - 1.78; if (Math.abs(x - GATE.x) < .36 && z > GATE.z0 - .2 && z < GATE.z1 + .2) return GATE.h - 1.78; return 9; }
   /** Windows and doors only show the inside of the house from their own side of the wall. */

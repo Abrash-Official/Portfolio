@@ -10,6 +10,7 @@
     "check": "node scripts/check-assets.mjs",
     "build": "tsc --noEmit && node scripts/check-assets.mjs && vite build",
     "bake:hand": "node scripts/bake-hand.mjs",
+    "reference": "node scripts/reference.mjs",
     "preview": "vite preview"
   },
   "engines": { "node": ">=20.19" },
