@@ -45,7 +45,7 @@ export class App {
     const saved = store.get<boolean | null>('high', null), canvas = document.createElement('canvas'); canvas.className = 'stage'; canvas.setAttribute('aria-label', 'A 3D dollhouse you can walk around'); canvas.setAttribute('role', 'img'); root.prepend(canvas);
     this.high = saved ?? autoQuality(S.mobile); this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', stencil: false }); if (saved === null) this.high = autoQuality(S.mobile, this.renderer.getContext());
     this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace;   // the shaders already write finished screen colours; this also lets shadow and main passes share programs
-    this.renderer.autoClear = false; this.renderer.setClearColor(0x000000); this.renderer.info.autoReset = false; this.autoDoors = store.get('autoDoors', S.mobile); this.doorsSeen = new Set(store.get<string[]>('doors', []));
+    this.renderer.autoClear = false; this.renderer.setClearColor(0x000000); this.renderer.info.autoReset = false; this.autoDoors = store.get('autoDoors', true); this.doorsSeen = new Set(store.get<string[]>('doors', []));
     this.ringU = { uLife: { value: 0 }, uCol: { value: new THREE.Vector3(1, .86, .45) } }; this.ring = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 1.05).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ uniforms: this.ringU, vertexShader: RING_VERT, fragmentShader: RING_FRAG, transparent: true, depthWrite: false })); this.ring.renderOrder = 3; this.ring.visible = false; this.scene.add(this.ring);
   }
 
