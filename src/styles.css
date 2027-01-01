@@ -17,6 +17,7 @@ kbd{font:800 12px/1 inherit;font-family:inherit;padding:4px 6px;border:1.5px sol
 /* buttons */
 .btn,.tool{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:42px;border:1.5px solid var(--ink);border-radius:var(--r);background:var(--paper);color:var(--ink);font-weight:800;font-size:15px;line-height:1.1;text-decoration:none;cursor:pointer;transition:background .15s,color .15s,transform .15s var(--ease);touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 .btn{padding:9px 14px}.tool{min-width:42px;padding:9px 10px}[data-theme=night] :is(.btn,.tool){border-color:rgba(214,210,255,.42)}
+.btn.held{background:var(--fill);color:var(--on-fill);transform:translateY(2px) scale(.97)}
 .btn.primary{background:var(--fill);color:var(--on-fill);border-color:var(--ink)}[data-theme=night] .btn.primary{border-color:transparent}
 @media (hover:hover){:is(.btn,.tool):hover{background:var(--paper-2)}.btn.primary:hover{background:var(--accent);color:var(--paper)}}:is(.btn,.tool):active{transform:translateY(1px) scale(.98)}:is(.btn,.tool):disabled{opacity:.5;cursor:default}
 .tool[data-tool=cat][aria-pressed=true]{background:var(--fill);color:var(--on-fill)}.tool small{font-weight:800;font-size:13px;font-variant-numeric:tabular-nums}

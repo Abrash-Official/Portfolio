@@ -34,7 +34,7 @@ export class Cat {
   private readonly map: Pathfinder; private readonly ignore = new Set([...DOORS.map(d => 'door-' + d.id), 'seat-catbed', 'seat-bowls']); private readonly meshes: THREE.Mesh[] = []; private readonly blob: THREE.Mesh; private readonly blobU = { uA: { value: .36 } }; private readonly own: { dispose(): void }[] = []; private readonly lamp = new THREE.Vector3(); /** the light where it is, as the one lamp its paint knows */ private readonly lit = new Float32Array(LIGHT_SLOTS * 4); private readonly p = { x: 0, z: 0 }; private readonly s = new THREE.Vector3(); private readonly m = new THREE.Matrix4();
 
   constructor(private readonly house: HouseBuilder) {
-    const U = house.uniforms, M = house.mats, b = buildCat(), own = { ...U, uBones: { value: this.rig.bones }, uLamp: { value: this.lit } };
+    const U = house.uniforms, M = house.mats, b = buildCat(), own = { ...U, uHop: { value: new THREE.Vector4(-1, 0, 0, 0) }, uBones: { value: this.rig.bones }, uLamp: { value: this.lit } };
     // the house's own paint, except that every point may hang on two joints at once, so the skin bends smoothly
     const soft = (g: string) => g.replace(`uBones[${BONE.COUNT}]`, `uBones[${CAT_BONES}]`).replace('B=uBones[int(meta.x+.5)];', 'B=uBones[int(meta.x+.5)]*(1.-meta.z/255.)+uBones[int(meta.w+.5)]*(meta.z/255.);');
     const add = (g: THREE.BufferGeometry, m: THREE.ShaderMaterial, order: number) => { const q = new THREE.Mesh(g, m); q.frustumCulled = false; q.matrixAutoUpdate = false; q.renderOrder = order; this.own.push(g, m); this.meshes.push(q); house.group.add(q); return q; };

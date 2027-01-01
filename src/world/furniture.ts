@@ -2,7 +2,7 @@ import { MeshBatch, FX } from './MeshBatch';
 import type { Look } from './MeshBatch';
 import type { CollisionSystem } from './CollisionSystem';
 import type { UV } from './Atlas';
-import { BONE, BOWLS, CAT_BED, GATE, ISLAND, groundAt, islandAt, trophyAt } from './layout';
+import { BONE, BOWLS, CAT_BED, GATE, ISLAND, groundAt, islandAt, STEPS, trophyAt } from './layout';
 import { beach } from './beach';
 import { bulb, LIGHTS, SWITCHES } from './lights';
 import { achievements } from '../data/portfolioData';
@@ -150,10 +150,10 @@ export function gallery(o: Build, skillCount: number): void {
     b.box(7.2, .05, .14, 6.35, 2.25, .09, { c: GOLD }); for (let i = 0; i < 6; i++) b.cyl(.05, .07, .07, 3.6 + i * 1.10, 2.17, .12, hull('#ffe2a0', { glow: .8, lamp: bulb('ach-pictures') }), 8);
   });
   o.add({ id: 'skills', kind: 'skills', room: 'achievements', label: 'View skills', spot: [6.35, -9.95], r: 2.4, anchor: [6.35, 2.52, -10.9], box: pick(6.35, -10.9, 6.8, .2, 2.0, .2) });
-  // two steps of golden trophies, one for each house achievement
-  b.box(6.0, .16, 1.30, 6.35, 0, -6.55, grain(DARK, { top: '#6e4328' })); b.box(5.7, .20, .50, 6.35, .16, -6.14, grain('#a8733a', { top: '#c58d50' })); b.box(5.7, .84, .66, 6.35, .16, -6.72, grain('#a8733a', { top: '#c58d50' })); col.add(6.35, -6.55, 6.0, 1.30);
-  achievements.forEach((_, i) => { const [x, y, z] = trophyAt(i), up = i > 5; b.decal(.66, .172, x, up ? .895 : .26, up ? -6.384 : -5.884, uv['trophy' + i], .15); b.withBone(BONE.TROPHY + i, () => trophy(o, x, y, z, i + 1)); });
-  o.add({ id: 'trophies', kind: 'trophies', room: 'achievements', label: 'House achievements', spot: [6.35, -5.45], r: 2.3, anchor: [6.35, 1.95, -6.6], box: pick(6.35, -6.55, 6, 1.3, 1.6) });
+  // three steps of golden trophies, one for each house achievement
+  b.box(6.3, .12, 1.72, 6.35, 0, -6.58, grain(DARK, { top: '#6e4328' })); STEPS.y.forEach((y, i) => b.box(6.0, y - .12, i < 2 ? .50 : .54, 6.35, .12, STEPS.z[i] + (i < 2 ? .03 : 0), grain('#a8733a', { top: '#c58d50' }))); col.add(6.35, -6.58, 6.3, 1.72);
+  achievements.forEach((_, i) => { const [x, y, z] = trophyAt(i); b.decal(.63, .160, x, y - .095, z + (i < 16 ? .286 : .276), uv['trophy' + i], .15); b.asTrophy(i + 1, () => trophy(o, x, y, z, i + 1)); });
+  o.add({ id: 'trophies', kind: 'trophies', room: 'achievements', label: 'House achievements', spot: [6.35, -5.30], r: 2.3, anchor: [6.35, 1.95, -6.6], box: pick(6.35, -6.58, 6.3, 1.72, 1.7) });
   // glass cases for the milestones along the west wall
   [-9.75, -7.85, -5.95].forEach((z, i) => {
     b.at(.42, 0, z, Math.PI / 2, () => { b.box(.86, .82, .74, 0, 0, 0, grain('#6e4328', { top: '#b8434a' })); b.decal(.76, .38, 0, .52, .375, uv['milestone' + i], .18); b.glassBox(.76, .74, .64, 0, .82, 0);
@@ -167,10 +167,15 @@ export function gallery(o: Build, skillCount: number): void {
   b.rbox(.52, .12, 2.1, 11.9, .38, -6.6, .05, hull('#b8434a', { top: '#c9565a' })); for (const z of [-7.45, -5.75]) b.box(.42, .38, .08, 11.9, 0, z, grain(DARK)); Object.assign(col.add(11.9, -6.6, .54, 2.12, 'seat-bench'), { top: .50, flat: true }); seat(o, 'bench', 'achievements', 'Sit on the bench', 11.86, -7.22, .50, -Math.PI / 2, 1.05, pick(11.9, -6.6, .6, 2.12, .62)); o.seats.bench.recline = .04;
   plant(o, 12.4, -10.35, 1.15, 0); plant(o, 12.4, -3.6, 1.0, 1); plant(o, 2.0, -10.4, .95, 2); plant(o, 10.6, -10.45, .95, 2);
 }
+/** Four kinds in turn: a cup, a star, a medal with a ribbon, and a laurel round a ball. */
 function trophy(o: Build, x: number, y: number, z: number, ach: number): void {
-  const { b } = o, k: Look = { c: GOLD, fx: FX.GOLD, ach, ink: 'hull' }; b.box(.26, .09, .26, x, y, z, { c: DARK });
-  if (ach % 2) { b.lathe([[.09, 0], [.035, .05], [.03, .14], [.10, .22], [.155, .34], [.16, .46], [.135, .46], [.11, .36], [0, .30]], x, y + .09, z, k, 12); for (const s of [-1, 1]) b.bar([[x + s * .145, y + .50, z], [x + s * .25, y + .50, z], [x + s * .22, y + .37, z], [x + s * .11, y + .33, z]], .017, k, 5); }
-  else { b.lathe([[.09, 0], [.03, .05], [.03, .20], [.05, .22]], x, y + .09, z, k, 10); b.extrude(star(.20), .08, x, y + .47, z, { ...k, ink: 'edge' }); }
+  const { b } = o, k: Look = { c: GOLD, fx: FX.GOLD, ach, ink: 'hull' }, flat: Look = { ...k, ink: 'thin' }, kind = (ach - 1 + Math.floor((ach - 1) / STEPS.per)) % 4; b.box(.22, .075, .22, x, y, z, { c: DARK, ach });
+  b.at(x, y + .075, z, 0, () => {
+    if (kind === 0) { b.lathe([[.075, 0], [.030, .04], [.025, .12], [.085, .18], [.130, .28], [.135, .38], [.114, .38], [.092, .30], [0, .25]], 0, 0, 0, k, 12); for (const s of [-1, 1]) b.bar([[s * .122, .345, 0], [s * .205, .345, 0], [s * .185, .235, 0], [s * .092, .200, 0]], .014, k, 5); }
+    else if (kind === 1) { b.lathe([[.075, 0], [.025, .04], [.025, .16], [.042, .18]], 0, 0, 0, k, 10); b.extrude(star(.165), .066, 0, .315, 0, { ...k, ink: 'edge' }); }
+    else if (kind === 2) { b.lathe([[.075, 0], [.025, .04], [.022, .13], [.040, .15]], 0, 0, 0, k, 10); b.at(0, .285, -.022, 0, () => { b.lathe([[0, -.004], [.140, 0], [.150, .020], [.140, .040], [.112, .044], [.108, .034], [0, .034]], 0, 0, 0, k, 18); }, Math.PI / 2); b.extrude(star(.072), .018, 0, .285, .020, flat); }
+    else { b.lathe([[.075, 0], [.030, .04], [.030, .09], [.055, .12]], 0, 0, 0, k, 10); b.ball(.088, .088, .088, 0, .265, 0, k, 0, 8); for (const s of [-1, 1]) { const leaf = (t: number): [number, number] => [s * (.045 + .125 * Math.sin(t * 2.3)), .12 + .30 * t]; b.bar([0, .25, .5, .75, 1].map(t => [...leaf(t), 0] as [number, number, number]), .010, flat, 4); for (const t of [.3, .55, .8, 1]) { const [u, v] = leaf(t); b.ball(.030, .018, .014, u + s * .016, v + .010, 0, flat, 0, 5); } } }
+  });
 }
 
 /* ---------- arcade lounge ---------- */

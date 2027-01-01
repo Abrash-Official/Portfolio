@@ -7,9 +7,9 @@ export const WHEELS = { front: { z: .74, r: .30 }, rear: { z: -.70, r: .32 } }, 
 /** Where the rider meets the bike: a high seat, low bars far forward, and pegs set back. */
 export const SADDLE = { y: .815, z: -.27 }, GRIP = { x: .335, y: .905, z: .235 }, PEG = { x: .215, y: .37, z: -.30 };
 /** Where a passenger sits. */
-export const PILLION = { y: .925, z: -.61 };
-/** From the middle of a grip back to his wrist, and how far the hand bends and closes, in degrees. */
-export const GRIP_HOLD = { x: 0, y: .035, z: -.075, wrist: 12, fist: 72 };
+export const PILLION = { y: .950, z: -.60 };
+/** How thick a grip is (radius). */
+export const GRIP_R = .0195;
 interface Spot { y: number; z: number }
 /** What a bike is to whoever rides it: the pin the bars turn about, the wheels, and where he touches it. */
 export interface BikeFrame { stem: THREE.Vector3; rake: THREE.Vector3; front: { z: number; r: number }; rear: { z: number; r: number }; stand: THREE.Vector3; saddle: Spot; grip: Spot & { x: number }; peg: Spot & { x: number }; pillion: Spot; /** how far he bends towards the bars, in radians */ lean: number; /** in a corner: how far he hangs off on the inside (1: like a racer); below 0 he stays upright and pushes the bike down under him */ hang?: number }
@@ -20,3 +20,5 @@ export function frameOf(o: Omit<BikeFrame, 'stem' | 'rake' | 'stand'> & { slant:
 const v = new THREE.Vector3();
 /** Where a grip is once the bars are turned. */
 export function gripAt(side: number, steer: number, out: THREE.Vector3, F: BikeFrame = SUPER): THREE.Vector3 { return out.copy(v.set(side * F.grip.x, F.grip.y, F.grip.z).sub(F.stem).applyAxisAngle(F.rake, steer).add(F.stem)); }
+/** Which way a grip points, outwards: the bars sweep back a little. */
+export function gripAxis(side: number, steer: number, out: THREE.Vector3, F: BikeFrame = SUPER): THREE.Vector3 { return out.set(side * .062, -.001, -.034).normalize().applyAxisAngle(F.rake, steer); }

@@ -56,6 +56,9 @@ export class MeshBatch {
     this.veil = this.veils.length + 1; const { idx, marks, pos } = this.fill, from = marks.length, start = idx.length; fn(); this.veil = 0; const cuts = [...new Set([start, ...marks.slice(from), idx.length])], parts: number[][] = [];
     for (let i = 0; i < cuts.length - 1; i++) { const q = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]; for (let j = cuts[i]; j < cuts[i + 1]; j++) for (let a = 0; a < 3; a++) { const v = pos[idx[j] * 3 + a]; if (v < q[a]) q[a] = v; if (v > q[a + 3]) q[a + 3] = v; } parts.push(q); } this.veils.push(parts); const tri = new Float32Array((idx.length - start) * 3); for (let j = start, k = 0; j < idx.length; j++) for (let a = 0; a < 3; a++) tri[k++] = pos[idx[j] * 3 + a]; this.solids.push(tri);
   }
+  /** Everything drawn in here, its ink too, belongs to trophy number `n`. */
+  asTrophy(n: number, fn: () => void): void { this.trophy = n; fn(); this.trophy = 0; }
+  private trophy = 0;
   withBone(bone: number, fn: () => void): void { const b = this.bone; this.bone = bone; fn(); this.bone = b; }
   world(x: number, y: number, z: number): THREE.Vector3 { return new THREE.Vector3(x, y, z).applyMatrix4(this.m); }
 
@@ -66,10 +69,10 @@ export class MeshBatch {
   }
   private hullVert(x: number, y: number, z: number, nx: number, ny: number, nz: number): number {
     const b = this.hull, p = this.v.set(x, y, z).applyMatrix4(this.m), n = this.n.set(nx, ny, nz).transformDirection(this.m), i = b.count;
-    b.pos.push(p.x, p.y, p.z); b.nor.push(n.x, n.y, n.z); b.meta.push(this.bone, 0, 0, this.veil); return i;
+    b.pos.push(p.x, p.y, p.z); b.nor.push(n.x, n.y, n.z); b.meta.push(this.bone, 0, this.trophy, this.veil); return i;
   }
   edge(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, thin = false): void {
-    const a = this.v.set(x0, y0, z0).applyMatrix4(this.m); this.edgeA.push(a.x, a.y, a.z); const b = this.v.set(x1, y1, z1).applyMatrix4(this.m); this.edgeB.push(b.x, b.y, b.z); this.edgeMeta.push(this.bone, 0, thin ? 1 : 0, this.veil);
+    const a = this.v.set(x0, y0, z0).applyMatrix4(this.m); this.edgeA.push(a.x, a.y, a.z); const b = this.v.set(x1, y1, z1).applyMatrix4(this.m); this.edgeB.push(b.x, b.y, b.z); this.edgeMeta.push(this.bone, 0, (thin ? 1 : 0) + 2 * this.trophy, this.veil);
   }
   polyline(p: number[][], closed = false, thin = false): void { for (let i = 0; i < p.length - (closed ? 0 : 1); i++) { const a = p[i], b = p[(i + 1) % p.length]; this.edge(a[0], a[1], a[2], b[0], b[1], b[2], thin); } }
 
@@ -198,6 +201,18 @@ export class MeshBatch {
   /** A loose shape: points, their normals, and triangles that may run either way round. */
   patch(P: number[][], N: number[][], tri: number[][], k: Look): void {
     this.fill.marks.push(this.fill.idx.length); const C = hex(k.c), at = P.map((p, i) => this.vert(this.fill, p[0], p[1], p[2], N[i][0], N[i][1], N[i][2], C, k)); for (const [a, b, c] of tri) { const u = [0, 1, 2].map(i => P[b][i] - P[a][i]), v = [0, 1, 2].map(i => P[c][i] - P[a][i]), n = N[a]; if ((u[1] * v[2] - u[2] * v[1]) * n[0] + (u[2] * v[0] - u[0] * v[2]) * n[1] + (u[0] * v[1] - u[1] * v[0]) * n[2] > 0) this.fill.idx.push(at[a], at[b], at[c]); else this.fill.idx.push(at[a], at[c], at[b]); }
+  }
+  /** Cuts holes into what was drawn since `from`. `see` lays a corner flat ([u, v]), `hit` says whether a triangle round this point with this normal belongs to the skin that is being cut, `T` are the triangles of the hole. */
+  cut(from: number, T: number[][][], see: (x: number, y: number, z: number) => [number, number], hit: (p: number[], n: number[]) => boolean): void {
+    const b = this.fill, I = b.idx, to = I.length, all = T.flat(), u0 = Math.min(...all.map(p => p[0])), u1 = Math.max(...all.map(p => p[0])), v0 = Math.min(...all.map(p => p[1])), v1 = Math.max(...all.map(p => p[1])), turn = T.map(t => (t[1][0] - t[0][0]) * (t[2][1] - t[0][1]) - (t[1][1] - t[0][1]) * (t[2][0] - t[0][0]) < 0 ? [t[0], t[2], t[1]] : t);
+    type Corner = { w: number[]; u: number; v: number }; const P = b.pos, N = b.nor;
+    for (let i = from; i < to; i += 3) {
+      const k = [I[i], I[i + 1], I[i + 2]]; if (k[0] === k[1] || b.meta[k[0] * 4] !== this.bone) continue; const f: Corner[] = k.map((a, j) => { const [u, v] = see(P[a * 3], P[a * 3 + 1], P[a * 3 + 2]); return { w: [+(j === 0), +(j === 1), +(j === 2)], u, v }; }); if (f.every(c => c.u <= u0) || f.every(c => c.u >= u1) || f.every(c => c.v <= v0) || f.every(c => c.v >= v1)) continue;
+      const mid = (A: number[]) => [0, 1, 2].map(c => (A[k[0] * 3 + c] + A[k[1] * 3 + c] + A[k[2] * 3 + c]) / 3); if (!hit(mid(P), mid(N))) continue; let left: Corner[][] = [f], touched = false;
+      for (const t of turn) { const next: Corner[][] = []; for (const q of left) { let inside = q; const out: Corner[][] = []; for (let e = 0; e < 3 && inside.length; e++) { const a = t[e], c = t[(e + 1) % 3], d = (r: Corner) => (c[0] - a[0]) * (r.v - a[1]) - (c[1] - a[1]) * (r.u - a[0]), keep: Corner[] = [], off: Corner[] = []; inside.forEach((r, j) => { const s = inside[(j + 1) % inside.length], x = d(r), y = d(s); (x >= 0 ? keep : off).push(r); if (x >= 0 !== y >= 0) { const g = x / (x - y), h: Corner = { w: r.w.map((o, l) => o + (s.w[l] - o) * g), u: r.u + (s.u - r.u) * g, v: r.v + (s.v - r.v) * g }; keep.push(h); off.push(h); } }); if (off.length > 2) out.push(off); inside = keep; } if (inside.length > 2) { touched = true; next.push(...out); } else next.push(q); } left = next; }
+      if (!touched) continue; I[i + 1] = I[i + 2] = k[0]; const made = new Map<string, number>(), vertex = (c: Corner): number => { const one = c.w.findIndex(w => w > .9999); if (one >= 0) return k[one]; const key = c.w.map(w => w.toFixed(4)).join(); let id = made.get(key); if (id !== undefined) return id; id = b.count; made.set(key, id); for (const [A, n] of [[b.pos, 3], [b.nor, 3], [b.col, 4], [b.lamp, 4], [b.lamp2, 4], [b.sw, 4], [b.meta, 4]] as const) for (let j = 0; j < n; j++) A.push(A === b.meta || A === b.sw ? A[k[0] * n + j] : A[k[0] * n + j] * c.w[0] + A[k[1] * n + j] * c.w[1] + A[k[2] * n + j] * c.w[2]); return id; };
+      for (const q of left) { const v = q.map(vertex); for (let j = 1; j < v.length - 1; j++) if (v[0] !== v[j] && v[j] !== v[j + 1] && v[0] !== v[j + 1]) I.push(v[0], v[j], v[j + 1]); }
+    }
   }
   /** A picture: centre at (x,y,z), facing +z before the current transform. uv: [u0,v0,u1,v1]. */
   decal(w: number, h: number, x: number, y: number, z: number, uv: number[], glow = 0, tint = '#ffffff', lamp = 0): void {

@@ -81,7 +81,8 @@ export const milestones = [
   { title: 'Academic Honors', value: '3.5/4', text: 'CGPA, BS Computer Science' },
 ];
 
-export type AchievementId = 'welcome' | 'couch' | 'channel' | 'sesame' | 'code' | 'arcade' | 'rider' | 'cat' | 'lights' | 'seats' | 'music' | 'sharks';
+export type AchievementId = 'welcome' | 'couch' | 'channel' | 'sesame' | 'code' | 'arcade' | 'rider' | 'cat' | 'lights' | 'seats' | 'music' | 'sharks'
+  | 'driver' | 'passenger' | 'horns' | 'speed' | 'lap' | 'finish' | 'bikes' | 'collector' | 'swim' | 'bait' | 'coconut' | 'hammock';
 export const achievements: { id: AchievementId; title: string; hint: string }[] = [
   { id: 'welcome', title: 'Welcome Home', hint: 'Take a walk around the house' },
   { id: 'couch', title: 'Couch Potato', hint: 'Sit on the living room sofa' },
@@ -89,12 +90,24 @@ export const achievements: { id: AchievementId; title: string; hint: string }[] 
   { id: 'sesame', title: 'Open Sesame', hint: 'Open three doors, one of them the garage door' },
   { id: 'code', title: 'Code Inspector', hint: 'Inspect a project in the Projects Studio' },
   { id: 'arcade', title: 'Arcade Regular', hint: 'Play a game in the Arcade Lounge' },
-  { id: 'rider', title: 'Full Throttle', hint: 'Take the superbike for a ride outside' },
+  { id: 'rider', title: 'Full Throttle', hint: 'Take a motorbike for a ride outside' },
   { id: 'cat', title: 'Cat Person', hint: 'Pet the cat' },
   { id: 'lights', title: 'Lights Out', hint: 'Switch off every light in the house' },
   { id: 'seats', title: 'Musical Chairs', hint: 'Sit in five different places' },
   { id: 'music', title: 'Vinyl Lover', hint: 'Play the record in the living room' },
   { id: 'sharks', title: 'Shark Spotter', hint: 'Walk to the edge of the island and watch the water' },
+  { id: 'driver', title: 'Behind the Wheel', hint: 'Drive a car out of the showroom' },
+  { id: 'passenger', title: 'Shotgun', hint: 'Take a passenger seat in a car or on a motorbike' },
+  { id: 'horns', title: 'Make Some Noise', hint: 'Sound the horn of ten different cars and bikes' },
+  { id: 'speed', title: 'Need for Speed', hint: 'Get the speedometer on the race track to 250 km/h' },
+  { id: 'lap', title: 'Clean Lap', hint: 'Drive one lap of the race track without cutting a corner' },
+  { id: 'finish', title: 'Chequered Flag', hint: 'Finish a race of three laps' },
+  { id: 'bikes', title: 'Two Wheels Good', hint: 'Ride all seven motorbikes' },
+  { id: 'collector', title: 'The Collector', hint: 'Drive all eleven cars' },
+  { id: 'swim', title: 'Into the Blue', hint: 'Go for a swim in the sea' },
+  { id: 'bait', title: 'Shark Bait', hint: 'Swim out too far and meet the sharks' },
+  { id: 'coconut', title: 'Island Time', hint: 'Drink a coconut at the beach bar' },
+  { id: 'hammock', title: 'Do Not Disturb', hint: 'Lie down in the hammock on the beach' },
 ];
 
 /** What the living-room TV cycles through. */

@@ -97,7 +97,7 @@ Beside the track is a showroom: Bugatti Chiron, Koenigsegg Jesko, Lamborghini Av
 |---|---|---|
 | Get in a car, or out of it | E at either door: the wheel on the driver's side, the seat beside it on the other. F for the seat behind, or the other one in front | Tap it, *Get out* button |
 | Another seat, while it stands still | Q | *Change seat* button |
-| Horn: a different one in each | H | *Horn* button |
+| Horn: a different one in each | H, or hold the mouse button in TPP and FPP | *Horn* button |
 | Sit on the back of a motorbike | F | *Change seat* button once on it |
 | Drive | The same keys as the motorbike | The same as the motorbike |
 | Get on a motorbike, or off it | E | Tap it, *Get off* button |
@@ -140,6 +140,7 @@ Then add `abrash.dev` under *Domain management*.
 src/main.ts                 start-up: loader, theme, 2D view, loads the 3D house
 src/App.ts                  the 3D house: loop, quality, walking, doors, interactions
 src/avatar/                 the character (geometry, shaders, animation)
+src/avatar/grasp.ts         closes the fingers round a steering wheel or a handlebar
 src/world/HouseBuilder.ts   walls, doors, lights, shadows, draw calls, which rooms are in sight in TPP
 src/world/roof.ts           ceilings, full outer walls, windows and roof, built the first time TPP opens
 src/world/furniture.ts      what is in each room
@@ -151,16 +152,17 @@ src/world/bikeFrame.ts      where the rider sits, holds on and puts their feet
 src/world/circuit.ts        where the race track, the bridge and the showroom are
 src/world/Speedway.ts       what they look like
 src/world/Rack.ts           the motorbikes of the showroom, drawn together
-src/world/bikeModels.ts     the shape, seat, handling and engine of each of them
+src/world/bikeModels.ts     the list of them
+src/world/bikes/            a file for each: shape, seat, handling and engine
 src/world/bikeKit.ts        what motorbikes are made with
 src/world/Cars.ts           the cars: getting in, driving, parking, the ghost
-src/world/carModels.ts      the list of cars, and the formula car
-src/world/supercars.ts      the shape, colours, handling and engine of the six sports cars
-src/world/classics.ts       the same for the Skyline, Mustang, Fiat 500 and G-Class
+src/world/carModels.ts      the list of cars
+src/world/cars/             a file for each: shape, colours, handling and engine
 src/world/cockpit.ts        dashboards, seats and steering wheels
 src/world/Mirrors.ts        what the mirrors show in first person
 src/systems/horns.ts        the horn of every car and motorbike
 src/world/carKit.ts         what car bodies are made with
+src/world/letters.ts        the lettering on cars and bikes
 src/race/                   how cars drive, laps and races, recorded laps, vehicle states for multiplayer
 src/world/Cat.ts            the cat: where it goes, following, eating, riding along
 src/world/catBody.ts        its shape and movements
@@ -183,6 +185,9 @@ src/ui/                     HUD, windows, 2D view, icons
 src/systems/SuperbikeEngine.ts  the engine sound of every car and motorbike
 src/systems/voices.ts       what each engine is like: when its cylinders fire, its revs, pipes and turbos
 src/reference/              the pages round the standalone models
+reference/index.html         the list of everything in this folder: open this one first
+reference/cars/             one page and one module for every car, under its name: bugatti-chiron.html, bugatti-chiron.js
+reference/bikes/            the same for every motorbike: vespa-primavera.html, kawasaki-ninja-h2r.html
 reference/character.html    the original character study
 reference/bike.html         the motorbike on its own: open it in a browser
 reference/bike.js           the motorbike as a module for other three.js projects (how to use it is at the top)

@@ -25,7 +25,7 @@
    AS A PICTURE ON A PAGE: <iframe src="track.html?embed&place=start"> is transparent, with no buttons.
    ===================================================================== */
 // src/reference/trackModel.ts
-import * as THREE12 from "three";
+import * as THREE13 from "three";
 
 // src/world/circuit.ts
 var SPEEDWAY = { cx: 108, cz: 5, rx: 61, rz: 47 };
@@ -42,10 +42,10 @@ var STALLS = [0, 1].flatMap((k) => [0.68, 1.9, 3.12].map((d) => ({ x: 64.2, z: -
 var HALF = 4.7;
 var POINTS = [[76, 32], [76, 12], [76, -10], [79, -24], [90, -32], [103, -29], [111, -18], [122, -12], [134, -19], [146, -24], [156, -15], [155, -1], [144, 7], [129, 6], [114, 3], [102, 8], [103, 21], [115, 26], [130, 22], [145, 20], [156, 27], [151, 39], [136, 42], [112, 41], [92, 43], [80, 41]];
 var N = 440;
-function spline(P, n) {
-  const out = [], k = P.length;
+function spline(P2, n) {
+  const out = [], k = P2.length;
   for (let i = 0; i < k; i++) {
-    const q = [-1, 0, 1, 2].map((o) => P[(i + o + k) % k]), t = [0];
+    const q = [-1, 0, 1, 2].map((o) => P2[(i + o + k) % k]), t = [0];
     for (let j = 0; j < 3; j++) t.push(t[j] + Math.sqrt(Math.hypot(q[j + 1][0] - q[j][0], q[j + 1][1] - q[j][1])));
     for (let s = 0; s < n; s++) {
       const u = t[1] + (t[2] - t[1]) * s / n, L = (a, b, ta, tb) => [((tb - u) * a[0] + (u - ta) * b[0]) / (tb - ta), ((tb - u) * a[1] + (u - ta) * b[1]) / (tb - ta)], A = [0, 1, 2].map((j) => L(q[j], q[j + 1], t[j], t[j + 1]));
@@ -217,7 +217,6 @@ var BONE = {
   WALL: 1,
   DOOR: 8,
   GATE: 13,
-  TROPHY: 18,
   /** what is left in the cat's bowls */
   FOOD: 30,
   LAMP: 31,
@@ -672,12 +671,24 @@ var achievements = [
   { id: "sesame", title: "Open Sesame", hint: "Open three doors, one of them the garage door" },
   { id: "code", title: "Code Inspector", hint: "Inspect a project in the Projects Studio" },
   { id: "arcade", title: "Arcade Regular", hint: "Play a game in the Arcade Lounge" },
-  { id: "rider", title: "Full Throttle", hint: "Take the superbike for a ride outside" },
+  { id: "rider", title: "Full Throttle", hint: "Take a motorbike for a ride outside" },
   { id: "cat", title: "Cat Person", hint: "Pet the cat" },
   { id: "lights", title: "Lights Out", hint: "Switch off every light in the house" },
   { id: "seats", title: "Musical Chairs", hint: "Sit in five different places" },
   { id: "music", title: "Vinyl Lover", hint: "Play the record in the living room" },
-  { id: "sharks", title: "Shark Spotter", hint: "Walk to the edge of the island and watch the water" }
+  { id: "sharks", title: "Shark Spotter", hint: "Walk to the edge of the island and watch the water" },
+  { id: "driver", title: "Behind the Wheel", hint: "Drive a car out of the showroom" },
+  { id: "passenger", title: "Shotgun", hint: "Take a passenger seat in a car or on a motorbike" },
+  { id: "horns", title: "Make Some Noise", hint: "Sound the horn of ten different cars and bikes" },
+  { id: "speed", title: "Need for Speed", hint: "Get the speedometer on the race track to 250 km/h" },
+  { id: "lap", title: "Clean Lap", hint: "Drive one lap of the race track without cutting a corner" },
+  { id: "finish", title: "Chequered Flag", hint: "Finish a race of three laps" },
+  { id: "bikes", title: "Two Wheels Good", hint: "Ride all seven motorbikes" },
+  { id: "collector", title: "The Collector", hint: "Drive all eleven cars" },
+  { id: "swim", title: "Into the Blue", hint: "Go for a swim in the sea" },
+  { id: "bait", title: "Shark Bait", hint: "Swim out too far and meet the sharks" },
+  { id: "coconut", title: "Island Time", hint: "Drink a coconut at the beach bar" },
+  { id: "hammock", title: "Do Not Disturb", hint: "Lie down in the hammock on the beach" }
 ];
 var channels = [
   { id: "rag", ch: "01", title: projects[0].title, line: projects[0].role, text: projects[0].summary, image: projects[0].image, live: projects[0].live, github: projects[0].github },
@@ -690,8 +701,10 @@ var FX = { NONE: 0, LEAF: 1, PLANKS: 2, TILES: 3, CONCRETE: 4, CARPET: 5, GRASS:
 var RIG = (
   /* glsl */
   `
-  uniform mat4 uBones[${BONE.COUNT}]; uniform float uTime;
-  vec3 rig(vec3 p,vec4 meta,out mat4 B){ B=uBones[int(meta.x+.5)]; vec3 w=(B*vec4(p,1.)).xyz;
+  uniform mat4 uBones[${BONE.COUNT}]; uniform float uTime,uHopY; uniform vec4 uHop;   // a trophy that has just been won: which one, where it stands, how far it has turned
+  vec3 rig(vec3 p,vec4 meta,out mat4 B){ B=uBones[int(meta.x+.5)];
+    if(meta.z>.5&&abs(meta.z-uHop.x)<.5&&abs(meta.y-17.)>.5){ float c=cos(uHop.w),s=sin(uHop.w); B=mat4(c,0.,-s,0., 0.,1.,0.,0., s,0.,c,0., uHop.y-c*uHop.y-s*uHop.z,uHopY,uHop.z+s*uHop.y-c*uHop.z,1.)*B; }
+    vec3 w=(B*vec4(p,1.)).xyz;
     if(abs(meta.y-1.)<.5){ float s=uTime*1.3+w.x*.7+w.z*.5; w+=vec3(sin(s),.35*sin(s*1.7+1.),cos(s*.8))*.022*clamp(w.y,0.,3.); } return w; }`
 );
 var VEIL_IN = (
@@ -831,13 +844,13 @@ var EDGE_VERT = (
   /* glsl */
   `
   attribute vec3 aA,aB; attribute vec4 aMeta; ${RIG} ${VEIL_IN} uniform vec2 uRes; uniform float uInkPx; varying float vY;
-  void main(){ ${VEIL_SET} mat4 M; vec3 a=rig(aA,aMeta,M), b=rig(aB,aMeta,M), w=mix(a,b,position.x); vY=w.y;
+  void main(){ ${VEIL_SET} mat4 M; vec4 meta=vec4(aMeta.xy,floor(aMeta.z*.5),aMeta.w); vec3 a=rig(aA,meta,M), b=rig(aB,meta,M), w=mix(a,b,position.x); vY=w.y;
     a+=normalize(cameraPosition-a)*.018; b+=normalize(cameraPosition-b)*.018;
     vec4 va=viewMatrix*vec4(a,1.), vb=viewMatrix*vec4(b,1.); const float n0=-.09;   // clipped here: a line that runs behind the camera would smear across the screen
     if(va.z>n0&&vb.z>n0){ gl_Position=vec4(2.,2.,2.,1.); return; } if(va.z>n0) va=mix(vb,va,(vb.z-n0)/(vb.z-va.z)); else if(vb.z>n0) vb=mix(va,vb,(va.z-n0)/(va.z-vb.z));
     vec4 ca=projectionMatrix*va, cb=projectionMatrix*vb; vec4 c=mix(ca,cb,position.x);
     vec2 d=(cb.xy/max(cb.w,.01)-ca.xy/max(ca.w,.01))*uRes; float l=length(d); d=l>1e-4?d/l:vec2(1.,0.); vec2 n=vec2(-d.y,d.x);
-    float px=uInkPx*(aMeta.z>.5?.62:1.)*clamp(26./c.w,.55,1.5); c.xy+=(n*position.y+d*(position.x*2.-1.)*.5)*px*2./uRes*c.w; gl_Position=c; ${veilEnd(".35")} }`
+    float px=uInkPx*(mod(aMeta.z,2.)>.5?.62:1.)*clamp(26./c.w,.55,1.5); c.xy+=(n*position.y+d*(position.x*2.-1.)*.5)*px*2./uRes*c.w; gl_Position=c; ${veilEnd(".35")} }`
 );
 var INK_FRAG = (
   /* glsl */
@@ -1028,6 +1041,13 @@ var MeshBatch = class {
     for (let j = start, k = 0; j < idx.length; j++) for (let a = 0; a < 3; a++) tri[k++] = pos[idx[j] * 3 + a];
     this.solids.push(tri);
   }
+  /** Everything drawn in here, its ink too, belongs to trophy number `n`. */
+  asTrophy(n, fn) {
+    this.trophy = n;
+    fn();
+    this.trophy = 0;
+  }
+  trophy = 0;
   withBone(bone, fn) {
     const b = this.bone;
     this.bone = bone;
@@ -1054,7 +1074,7 @@ var MeshBatch = class {
     const b = this.hull, p = this.v.set(x, y, z).applyMatrix4(this.m), n = this.n.set(nx, ny, nz).transformDirection(this.m), i = b.count;
     b.pos.push(p.x, p.y, p.z);
     b.nor.push(n.x, n.y, n.z);
-    b.meta.push(this.bone, 0, 0, this.veil);
+    b.meta.push(this.bone, 0, this.trophy, this.veil);
     return i;
   }
   edge(x0, y0, z0, x1, y1, z1, thin = false) {
@@ -1062,7 +1082,7 @@ var MeshBatch = class {
     this.edgeA.push(a.x, a.y, a.z);
     const b = this.v.set(x1, y1, z1).applyMatrix4(this.m);
     this.edgeB.push(b.x, b.y, b.z);
-    this.edgeMeta.push(this.bone, 0, thin ? 1 : 0, this.veil);
+    this.edgeMeta.push(this.bone, 0, (thin ? 1 : 0) + 2 * this.trophy, this.veil);
   }
   polyline(p, closed = false, thin = false) {
     for (let i = 0; i < p.length - (closed ? 0 : 1); i++) {
@@ -1085,13 +1105,13 @@ var MeshBatch = class {
   /** A sharp box standing on y (bottom centre at x,y,z). */
   box(w, h, d, x, y, z, k) {
     this.fill.marks.push(this.fill.idx.length);
-    const x0 = x - w / 2, x1 = x + w / 2, y1 = y + h, z0 = z - d / 2, z1 = z + d / 2, C = hex(k.c), side = (s) => s ? hex(s) : C;
+    const x0 = x - w / 2, x1 = x + w / 2, y1 = y + h, z0 = z - d / 2, z1 = z + d / 2, C5 = hex(k.c), side = (s) => s ? hex(s) : C5;
     this.quad([x0, y1, z1], [w, 0, 0], [0, 0, -d], [0, 1, 0], side(k.top), k);
     this.quad([x0, y, z1], [w, 0, 0], [0, h, 0], [0, 0, 1], side(k.pz), k);
     this.quad([x1, y, z0], [-w, 0, 0], [0, h, 0], [0, 0, -1], side(k.nz), k);
     this.quad([x1, y, z1], [0, 0, -d], [0, h, 0], [1, 0, 0], side(k.px), k);
     this.quad([x0, y, z0], [0, 0, d], [0, h, 0], [-1, 0, 0], side(k.nx), k);
-    if (k.bottom) this.quad([x0, y, z0], [w, 0, 0], [0, 0, d], [0, -1, 0], C, k);
+    if (k.bottom) this.quad([x0, y, z0], [w, 0, 0], [0, 0, d], [0, -1, 0], C5, k);
     const ink = k.ink ?? "edge";
     if (ink === "none" || ink === "hull") return;
     const t = ink === "thin";
@@ -1115,7 +1135,7 @@ var MeshBatch = class {
   rbox(w, h, d, x, y, z, r, k, puff = 0) {
     this.fill.marks.push(this.fill.idx.length);
     r = Math.min(r, w / 2 - 1e-3, h / 2 - 1e-3, d / 2 - 1e-3);
-    const s = 2, cy = y + h / 2, C = hex(k.c), T2 = k.top ? hex(k.top) : C;
+    const s = 2, cy = y + h / 2, C5 = hex(k.c), T2 = k.top ? hex(k.top) : C5;
     const ax = (half) => {
       const p = [];
       for (let i = 0; i <= s; i++) p.push(-half + r * (1 - Math.cos(i / s * Math.PI / 2)) * 1);
@@ -1132,14 +1152,14 @@ var MeshBatch = class {
         const q = p.map((e2, i) => Math.max(-(H3[i] - r), Math.min(H3[i] - r, e2))), dn = p.map((e2, i) => e2 - q[i]), l = Math.hypot(dn[0], dn[1], dn[2]) || 1, nn = dn.map((e2) => e2 / l);
         const bulge = puff * (1 - (p[a] / H3[a]) ** 2) * (1 - (p[b] / H3[b]) ** 2), o = q.map((e2, i) => e2 + nn[i] * r);
         o[c] += sg * bulge;
-        this.vert(this.fill, x + o[0], cy + o[1], z + o[2], nn[0], nn[1], nn[2], nn[1] > 0.7 ? T2 : C, k);
+        this.vert(this.fill, x + o[0], cy + o[1], z + o[2], nn[0], nn[1], nn[2], nn[1] > 0.7 ? T2 : C5, k);
         if (k.ink !== "none") this.hullVert(x + o[0], cy + o[1], z + o[2], nn[0], nn[1], nn[2]);
       }
       const put = (I, base) => {
         for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
-          const A = base + j * n + i, B = A + 1, D = A + n, E = D + 1;
-          if (flip) I.push(A, D, B, B, D, E);
-          else I.push(A, B, D, B, E, D);
+          const A = base + j * n + i, B3 = A + 1, D = A + n, E = D + 1;
+          if (flip) I.push(A, D, B3, B3, D, E);
+          else I.push(A, B3, D, B3, E, D);
         }
       };
       put(this.fill.idx, fb);
@@ -1153,9 +1173,9 @@ var MeshBatch = class {
     face2(1, 2, 0, -1);
   }
   /** A surface of revolution about y: profile is [radius, height] from bottom to top. */
-  lathe(profile2, x, y, z, k, seg = 14, smoothShade = true) {
+  lathe(profile3, x, y, z, k, seg = 14, smoothShade = true) {
     this.fill.marks.push(this.fill.idx.length);
-    const C = hex(k.c), T2 = k.top ? hex(k.top) : C, ring = (b, r, h, nr, ny, c) => {
+    const C5 = hex(k.c), T2 = k.top ? hex(k.top) : C5, ring = (b, r, h, nr, ny, c) => {
       const first = b === "hull" ? this.hull.count : b.count;
       for (let i = 0; i <= seg; i++) {
         const a = i / seg * Math.PI * 2, s = Math.sin(a), q = Math.cos(a);
@@ -1167,22 +1187,22 @@ var MeshBatch = class {
     const link = (I, a, b) => {
       for (let i = 0; i < seg; i++) I.push(a + i, a + i + 1, b + i, a + i + 1, b + i + 1, b + i);
     };
-    const N2 = profile2.map((_, i) => {
-      const a = profile2[Math.max(0, i - 1)], b = profile2[Math.min(profile2.length - 1, i + 1)], dr = b[0] - a[0], dh = b[1] - a[1], l = Math.hypot(dr, dh) || 1;
+    const N3 = profile3.map((_, i) => {
+      const a = profile3[Math.max(0, i - 1)], b = profile3[Math.min(profile3.length - 1, i + 1)], dr = b[0] - a[0], dh = b[1] - a[1], l = Math.hypot(dr, dh) || 1;
       return [dh / l, -dr / l];
     });
     let prev = -1, ph = -1;
-    profile2.forEach(([r, h], i) => {
+    profile3.forEach(([r, h], i) => {
       if (smoothShade) {
-        const f = ring(this.fill, r, h, N2[i][0], N2[i][1], N2[i][1] > 0.8 ? T2 : C);
+        const f = ring(this.fill, r, h, N3[i][0], N3[i][1], N3[i][1] > 0.8 ? T2 : C5);
         if (prev >= 0) link(this.fill.idx, prev, f);
         prev = f;
       } else if (i) {
-        const [r0, h0] = profile2[i - 1], dr = r - r0, dh = h - h0, l = Math.hypot(dr, dh) || 1, nr = dh / l, ny = -dr / l, c = ny > 0.7 ? T2 : C;
+        const [r0, h0] = profile3[i - 1], dr = r - r0, dh = h - h0, l = Math.hypot(dr, dh) || 1, nr = dh / l, ny = -dr / l, c = ny > 0.7 ? T2 : C5;
         link(this.fill.idx, ring(this.fill, r0, h0, nr, ny, c), ring(this.fill, r, h, nr, ny, c));
       }
       if (k.ink !== "none") {
-        const g = ring("hull", r, h, N2[i][0], N2[i][1], C);
+        const g = ring("hull", r, h, N3[i][0], N3[i][1], C5);
         if (ph >= 0) link(this.hull.idx, ph, g);
         ph = g;
       }
@@ -1213,11 +1233,11 @@ var MeshBatch = class {
   /** An ellipsoid; `lump` pushes its surface in and out for foliage and rocks. */
   ball(rx, ry, rz, x, y, z, k, lump = 0, detail = 9) {
     this.fill.marks.push(this.fill.idx.length);
-    const nu = detail + 3, nv = detail, C = hex(k.c), T2 = k.top ? hex(k.top) : C, fb = this.fill.count, hb = this.hull.count, seed = x * 3.1 + z * 1.7 + y;
+    const nu = detail + 3, nv = detail, C5 = hex(k.c), T2 = k.top ? hex(k.top) : C5, fb = this.fill.count, hb = this.hull.count, seed = x * 3.1 + z * 1.7 + y;
     for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
       const th = j / nv * Math.PI, ph = i % nu / nu * Math.PI * 2, sx = Math.sin(th) * Math.sin(ph), sy = -Math.cos(th), sz = Math.sin(th) * Math.cos(ph), q = 1 + lump * (Math.sin(sx * 4.3 + seed) * Math.sin(sy * 5.1 + seed * 1.3) + Math.sin(sz * 4.7 + seed * 0.7) * 0.8);
       const nx = sx / rx, ny = sy / ry, nz = sz / rz, l = Math.hypot(nx, ny, nz);
-      this.vert(this.fill, x + sx * rx * q, y + sy * ry * q, z + sz * rz * q, nx / l, ny / l, nz / l, sy > 0.35 ? T2 : C, k);
+      this.vert(this.fill, x + sx * rx * q, y + sy * ry * q, z + sz * rz * q, nx / l, ny / l, nz / l, sy > 0.35 ? T2 : C5, k);
       if (k.ink !== "none") this.hullVert(x + sx * rx * q, y + sy * ry * q, z + sz * rz * q, nx / l, ny / l, nz / l);
     }
     const put = (I, b) => {
@@ -1234,14 +1254,14 @@ var MeshBatch = class {
   bar(pts, r, k, seg = 7, steps = 0) {
     this.fill.marks.push(this.fill.idx.length);
     const c = pts.length === 2 ? new THREE2.LineCurve3(new THREE2.Vector3(...pts[0]), new THREE2.Vector3(...pts[1])) : new THREE2.CatmullRomCurve3(pts.map((p) => new THREE2.Vector3(p[0], p[1], p[2])), false, "centripetal");
-    const nv = steps || (pts.length === 2 ? 1 : (pts.length - 1) * 4), C = hex(k.c), n = new THREE2.Vector3(0.31, 0.83, 0.46), fb = this.fill.count, hb = this.hull.count;
+    const nv = steps || (pts.length === 2 ? 1 : (pts.length - 1) * 4), C5 = hex(k.c), n = new THREE2.Vector3(0.31, 0.83, 0.46), fb = this.fill.count, hb = this.hull.count;
     for (let j = 0; j <= nv; j++) {
       const p = c.getPointAt(j / nv), t = c.getTangentAt(j / nv);
       n.addScaledVector(t, -n.dot(t)).normalize();
       const q = new THREE2.Vector3().crossVectors(t, n);
       for (let i = 0; i <= seg; i++) {
         const a = i / seg * Math.PI * 2, x = n.x * Math.cos(a) + q.x * Math.sin(a), y = n.y * Math.cos(a) + q.y * Math.sin(a), z = n.z * Math.cos(a) + q.z * Math.sin(a);
-        this.vert(this.fill, p.x + x * r, p.y + y * r, p.z + z * r, x, y, z, C, k);
+        this.vert(this.fill, p.x + x * r, p.y + y * r, p.z + z * r, x, y, z, C5, k);
         if (k.ink !== "none") this.hullVert(p.x + x * r, p.y + y * r, p.z + z * r, x, y, z);
       }
     }
@@ -1257,7 +1277,7 @@ var MeshBatch = class {
   /** A closed skin over cross-sections, each the same number of points, shaded smoothly except across a sharp crease. `cap` colours the far end. Which way is out is worked out here. */
   loft(rings, k, cap) {
     this.fill.marks.push(this.fill.idx.length);
-    const n = rings[0].length, C = hex(k.c), T2 = k.top ? hex(k.top) : C, mid = rings.map((r) => [0, 1, 2].map((a) => r.reduce((s, p) => s + p[a], 0) / n)), sum = rings.map((r) => r.map(() => [0, 0, 0]));
+    const n = rings[0].length, C5 = hex(k.c), T2 = k.top ? hex(k.top) : C5, mid = rings.map((r) => [0, 1, 2].map((a) => r.reduce((s, p) => s + p[a], 0) / n)), sum = rings.map((r) => r.map(() => [0, 0, 0]));
     const sub = (a, b2) => [a[0] - b2[0], a[1] - b2[1], a[2] - b2[2]], cross = (a, b2) => [a[1] * b2[2] - a[2] * b2[1], a[2] * b2[0] - a[0] * b2[2], a[0] * b2[1] - a[1] * b2[0]], dot = (a, b2) => a[0] * b2[0] + a[1] * b2[1] + a[2] * b2[2], hullTri = [], faces = [];
     const face2 = (ids, out, tint) => {
       let q = ids.map(([j, i]) => rings[j][i]), f = cross(sub(q[2], q[0]), sub(q[3] ?? q[1], q[1] === q[3] ? q[0] : q[1]));
@@ -1271,7 +1291,7 @@ var MeshBatch = class {
         ids = ids.slice().reverse();
         q = q.slice().reverse();
       }
-      faces.push({ ids, f, c: tint ?? (f[1] > 0.62 ? T2 : C) });
+      faces.push({ ids, f, c: tint ?? (f[1] > 0.62 ? T2 : C5) });
       for (let i = 1; i < q.length - 1; i++) {
         hullTri.push([...ids[0], ...ids[i], ...ids[i + 1]]);
       }
@@ -1312,10 +1332,10 @@ var MeshBatch = class {
   /** A flat outline pushed out along z: for stars, cups' handles, signs. pts run anticlockwise seen from +z. */
   extrude(pts, depth, x, y, z, k) {
     this.fill.marks.push(this.fill.idx.length);
-    const C = hex(k.c), S2 = k.px ? hex(k.px) : C, shape = THREE2.ShapeUtils.triangulateShape(pts.map((p) => new THREE2.Vector2(p[0], p[1])), []), z1 = z + depth / 2, z0 = z - depth / 2, n = pts.length, I = this.fill.idx;
+    const C5 = hex(k.c), S2 = k.px ? hex(k.px) : C5, shape = THREE2.ShapeUtils.triangulateShape(pts.map((p) => new THREE2.Vector2(p[0], p[1])), []), z1 = z + depth / 2, z0 = z - depth / 2, n = pts.length, I = this.fill.idx;
     for (const s of [1, -1]) {
       const b = this.fill.count;
-      for (const p of pts) this.vert(this.fill, x + p[0], y + p[1], s > 0 ? z1 : z0, 0, 0, s, C, k);
+      for (const p of pts) this.vert(this.fill, x + p[0], y + p[1], s > 0 ? z1 : z0, 0, 0, s, C5, k);
       for (const t of shape) I.push(b + t[0], b + t[s > 0 ? 1 : 2], b + t[s > 0 ? 2 : 1]);
     }
     for (let i = 0; i < n; i++) {
@@ -1343,53 +1363,113 @@ var MeshBatch = class {
     }
   }
   /** A curved skin given as a grid of points and normals. `pick` says for each cell: a colour, 'glass', or null to leave it out. */
-  skin(P, N2, k, pick) {
+  skin(P2, N3, k, pick) {
     this.fill.marks.push(this.fill.idx.length);
-    const G = this.glass, seen = /* @__PURE__ */ new Map(), at = (kind, i, j, make) => {
+    const G4 = this.glass, seen = /* @__PURE__ */ new Map(), at = (kind, i, j, make) => {
       const key = kind + i + "," + j;
       let v3 = seen.get(key);
       if (v3 === void 0) seen.set(key, v3 = make());
       return v3;
     };
-    for (let j = 0; j < P.length - 1; j++) for (let i = 0; i < P[j].length - 1; i++) {
+    for (let j = 0; j < P2.length - 1; j++) for (let i = 0; i < P2[j].length - 1; i++) {
       const c = pick(i, j);
       if (!c) continue;
-      const q = [[i, j], [i + 1, j], [i, j + 1], [i + 1, j + 1]], [a, d, e2, f] = q.map(([u, v3]) => P[v3][u]), U = [d[0] - e2[0], d[1] - e2[1], d[2] - e2[2]], V = [f[0] - a[0], f[1] - a[1], f[2] - a[2]], n = N2[j][i], m = N2[j + 1][i + 1], out = (U[1] * V[2] - U[2] * V[1]) * (n[0] + m[0]) + (U[2] * V[0] - U[0] * V[2]) * (n[1] + m[1]) + (U[0] * V[1] - U[1] * V[0]) * (n[2] + m[2]) > 0;
+      const q = [[i, j], [i + 1, j], [i, j + 1], [i + 1, j + 1]], [a, d, e2, f] = q.map(([u, v3]) => P2[v3][u]), U = [d[0] - e2[0], d[1] - e2[1], d[2] - e2[2]], V = [f[0] - a[0], f[1] - a[1], f[2] - a[2]], n = N3[j][i], m = N3[j + 1][i + 1], out = (U[1] * V[2] - U[2] * V[1]) * (n[0] + m[0]) + (U[2] * V[0] - U[0] * V[2]) * (n[1] + m[1]) + (U[0] * V[1] - U[1] * V[0]) * (n[2] + m[2]) > 0;
       const put = (I, w) => {
         if (out) I.push(w[0], w[1], w[2], w[1], w[3], w[2]);
         else I.push(w[0], w[2], w[1], w[1], w[2], w[3]);
       };
       if (c === "glass") {
-        put(G.idx, q.map(([u, v3]) => at("g", u, v3, () => {
-          const p = this.v.set(P[v3][u][0], P[v3][u][1], P[v3][u][2]).applyMatrix4(this.m), s = this.n.set(N2[v3][u][0], N2[v3][u][1], N2[v3][u][2]).transformDirection(this.m), id = G.count;
-          G.pos.push(p.x, p.y, p.z);
-          G.nor.push(s.x, s.y, s.z);
-          G.meta.push(this.bone, 0, 0, 0);
+        put(G4.idx, q.map(([u, v3]) => at("g", u, v3, () => {
+          const p = this.v.set(P2[v3][u][0], P2[v3][u][1], P2[v3][u][2]).applyMatrix4(this.m), s = this.n.set(N3[v3][u][0], N3[v3][u][1], N3[v3][u][2]).transformDirection(this.m), id = G4.count;
+          G4.pos.push(p.x, p.y, p.z);
+          G4.nor.push(s.x, s.y, s.z);
+          G4.meta.push(this.bone, 0, 0, 0);
           return id;
         })));
         continue;
       }
-      const C = hex(c);
-      put(this.fill.idx, q.map(([u, v3]) => at(c, u, v3, () => this.vert(this.fill, P[v3][u][0], P[v3][u][1], P[v3][u][2], N2[v3][u][0], N2[v3][u][1], N2[v3][u][2], C, k))));
-      if (k.ink !== "none") put(this.hull.idx, q.map(([u, v3]) => at("h", u, v3, () => this.hullVert(P[v3][u][0], P[v3][u][1], P[v3][u][2], N2[v3][u][0], N2[v3][u][1], N2[v3][u][2]))));
+      const C5 = hex(c);
+      put(this.fill.idx, q.map(([u, v3]) => at(c, u, v3, () => this.vert(this.fill, P2[v3][u][0], P2[v3][u][1], P2[v3][u][2], N3[v3][u][0], N3[v3][u][1], N3[v3][u][2], C5, k))));
+      if (k.ink !== "none") put(this.hull.idx, q.map(([u, v3]) => at("h", u, v3, () => this.hullVert(P2[v3][u][0], P2[v3][u][1], P2[v3][u][2], N3[v3][u][0], N3[v3][u][1], N3[v3][u][2]))));
     }
   }
   /** A loose shape: points, their normals, and triangles that may run either way round. */
-  patch(P, N2, tri, k) {
+  patch(P2, N3, tri, k) {
     this.fill.marks.push(this.fill.idx.length);
-    const C = hex(k.c), at = P.map((p, i) => this.vert(this.fill, p[0], p[1], p[2], N2[i][0], N2[i][1], N2[i][2], C, k));
+    const C5 = hex(k.c), at = P2.map((p, i) => this.vert(this.fill, p[0], p[1], p[2], N3[i][0], N3[i][1], N3[i][2], C5, k));
     for (const [a, b, c] of tri) {
-      const u = [0, 1, 2].map((i) => P[b][i] - P[a][i]), v3 = [0, 1, 2].map((i) => P[c][i] - P[a][i]), n = N2[a];
+      const u = [0, 1, 2].map((i) => P2[b][i] - P2[a][i]), v3 = [0, 1, 2].map((i) => P2[c][i] - P2[a][i]), n = N3[a];
       if ((u[1] * v3[2] - u[2] * v3[1]) * n[0] + (u[2] * v3[0] - u[0] * v3[2]) * n[1] + (u[0] * v3[1] - u[1] * v3[0]) * n[2] > 0) this.fill.idx.push(at[a], at[b], at[c]);
       else this.fill.idx.push(at[a], at[c], at[b]);
     }
   }
+  /** Cuts holes into what was drawn since `from`. `see` lays a corner flat ([u, v]), `hit` says whether a triangle round this point with this normal belongs to the skin that is being cut, `T` are the triangles of the hole. */
+  cut(from, T2, see, hit) {
+    const b = this.fill, I = b.idx, to = I.length, all = T2.flat(), u0 = Math.min(...all.map((p) => p[0])), u1 = Math.max(...all.map((p) => p[0])), v0 = Math.min(...all.map((p) => p[1])), v1 = Math.max(...all.map((p) => p[1])), turn = T2.map((t) => (t[1][0] - t[0][0]) * (t[2][1] - t[0][1]) - (t[1][1] - t[0][1]) * (t[2][0] - t[0][0]) < 0 ? [t[0], t[2], t[1]] : t);
+    const P2 = b.pos, N3 = b.nor;
+    for (let i = from; i < to; i += 3) {
+      const k = [I[i], I[i + 1], I[i + 2]];
+      if (k[0] === k[1] || b.meta[k[0] * 4] !== this.bone) continue;
+      const f = k.map((a, j) => {
+        const [u, v3] = see(P2[a * 3], P2[a * 3 + 1], P2[a * 3 + 2]);
+        return { w: [+(j === 0), +(j === 1), +(j === 2)], u, v: v3 };
+      });
+      if (f.every((c) => c.u <= u0) || f.every((c) => c.u >= u1) || f.every((c) => c.v <= v0) || f.every((c) => c.v >= v1)) continue;
+      const mid = (A) => [0, 1, 2].map((c) => (A[k[0] * 3 + c] + A[k[1] * 3 + c] + A[k[2] * 3 + c]) / 3);
+      if (!hit(mid(P2), mid(N3))) continue;
+      let left = [f], touched = false;
+      for (const t of turn) {
+        const next = [];
+        for (const q of left) {
+          let inside = q;
+          const out = [];
+          for (let e2 = 0; e2 < 3 && inside.length; e2++) {
+            const a = t[e2], c = t[(e2 + 1) % 3], d = (r) => (c[0] - a[0]) * (r.v - a[1]) - (c[1] - a[1]) * (r.u - a[0]), keep = [], off = [];
+            inside.forEach((r, j) => {
+              const s = inside[(j + 1) % inside.length], x = d(r), y = d(s);
+              (x >= 0 ? keep : off).push(r);
+              if (x >= 0 !== y >= 0) {
+                const g = x / (x - y), h = { w: r.w.map((o, l) => o + (s.w[l] - o) * g), u: r.u + (s.u - r.u) * g, v: r.v + (s.v - r.v) * g };
+                keep.push(h);
+                off.push(h);
+              }
+            });
+            if (off.length > 2) out.push(off);
+            inside = keep;
+          }
+          if (inside.length > 2) {
+            touched = true;
+            next.push(...out);
+          } else next.push(q);
+        }
+        left = next;
+      }
+      if (!touched) continue;
+      I[i + 1] = I[i + 2] = k[0];
+      const made = /* @__PURE__ */ new Map(), vertex = (c) => {
+        const one = c.w.findIndex((w) => w > 0.9999);
+        if (one >= 0) return k[one];
+        const key = c.w.map((w) => w.toFixed(4)).join();
+        let id = made.get(key);
+        if (id !== void 0) return id;
+        id = b.count;
+        made.set(key, id);
+        for (const [A, n] of [[b.pos, 3], [b.nor, 3], [b.col, 4], [b.lamp, 4], [b.lamp2, 4], [b.sw, 4], [b.meta, 4]]) for (let j = 0; j < n; j++) A.push(A === b.meta || A === b.sw ? A[k[0] * n + j] : A[k[0] * n + j] * c.w[0] + A[k[1] * n + j] * c.w[1] + A[k[2] * n + j] * c.w[2]);
+        return id;
+      };
+      for (const q of left) {
+        const v3 = q.map(vertex);
+        for (let j = 1; j < v3.length - 1; j++) if (v3[0] !== v3[j] && v3[j] !== v3[j + 1] && v3[0] !== v3[j + 1]) I.push(v3[0], v3[j], v3[j + 1]);
+      }
+    }
+  }
   /** A picture: centre at (x,y,z), facing +z before the current transform. uv: [u0,v0,u1,v1]. */
   decal(w, h, x, y, z, uv, glow = 0, tint = "#ffffff", lamp2 = 0) {
-    const b = this.decals, k = { c: tint, glow, lamp: lamp2 }, C = hex(tint), i = this.vert(b, x - w / 2, y - h / 2, z, 0, 0, 1, C, k, uv[0], uv[1]);
-    this.vert(b, x + w / 2, y - h / 2, z, 0, 0, 1, C, k, uv[2], uv[1]);
-    this.vert(b, x - w / 2, y + h / 2, z, 0, 0, 1, C, k, uv[0], uv[3]);
-    this.vert(b, x + w / 2, y + h / 2, z, 0, 0, 1, C, k, uv[2], uv[3]);
+    const b = this.decals, k = { c: tint, glow, lamp: lamp2 }, C5 = hex(tint), i = this.vert(b, x - w / 2, y - h / 2, z, 0, 0, 1, C5, k, uv[0], uv[1]);
+    this.vert(b, x + w / 2, y - h / 2, z, 0, 0, 1, C5, k, uv[2], uv[1]);
+    this.vert(b, x - w / 2, y + h / 2, z, 0, 0, 1, C5, k, uv[0], uv[3]);
+    this.vert(b, x + w / 2, y + h / 2, z, 0, 0, 1, C5, k, uv[2], uv[3]);
     b.idx.push(i, i + 1, i + 2, i + 1, i + 3, i + 2);
   }
   /** A glass box (sides and top). */
@@ -1449,9 +1529,9 @@ var MeshBatch = class {
       return o;
     };
     g.setAttribute("position", new THREE2.BufferAttribute(new Float32Array(b.pos), 3));
-    const N2 = new Int8Array(n * 4);
-    for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) N2[i * 4 + k] = Math.round(b.nor[i * 3 + k] * 127);
-    g.setAttribute("normal", new THREE2.BufferAttribute(N2, 4, true));
+    const N3 = new Int8Array(n * 4);
+    for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) N3[i * 4 + k] = Math.round(b.nor[i * 3 + k] * 127);
+    g.setAttribute("normal", new THREE2.BufferAttribute(N3, 4, true));
     if (b.col.length) g.setAttribute("aCol", new THREE2.BufferAttribute(u8(b.col, 255), 4, true));
     if (b.lamp.length) {
       g.setAttribute("aLamp", new THREE2.BufferAttribute(u8(b.lamp, 255), 4, true));
@@ -1475,7 +1555,7 @@ var MeshBatch = class {
   }
 };
 
-// src/world/supercars.ts
+// src/world/cars/parts.ts
 var BLACK = "#25222b";
 var DARK = "#1b1a22";
 var MESH = "#2f2d38";
@@ -1484,7 +1564,6 @@ var TAIL = "#ff4a35";
 var STEEL = "#c9ced6";
 var H = Math.PI / 2;
 var gloss = { fx: FX.GLOSS };
-var lit = { glow: 0.85, line: false };
 var wheels = (rim, o = {}) => (k, axle) => {
   const { front, rear } = k.s;
   if (axle === "rear") {
@@ -1493,879 +1572,1488 @@ var wheels = (rim, o = {}) => (k, axle) => {
   } else k.wheel(front, axle === "fl" ? 1 : -1, rim, o);
 };
 var disc = (b, x, y, z, way, r, c, k = {}, deep = 0.02) => b.at(x, y, z, 0, () => b.lathe([[r, -0.03], [r, deep * 0.4], [r * 0.8, deep], [0, deep * 1.2]], 0, 0, 0, { c, ink: "hull", ...k }, 18), way * H);
-var SUPERCARS = [
-  {
-    id: "chiron",
-    name: "Bugatti Chiron",
-    line: "W16  /  1500 hp",
-    seat: { x: 0.37, y: 0.33, z: -0.22 },
-    back: 0.78,
-    drive: { top: 44, push: 13, grip: 19, down: 6e-3, sharp: 9, brake: 24, slide: 0.2, gears: 7 },
-    voice: VOICES.chiron,
-    shape: {
-      z0: -2.2,
-      z1: 2.26,
-      tuck: 0.93,
-      w: [[-2.2, 0.82], [-2.08, 0.92], [-1.8, 1], [-1.34, 1.03], [-0.4, 0.97], [0.6, 0.95], [1.36, 1.02], [1.8, 0.96], [2.05, 0.84], [2.2, 0.62], [2.26, 0.36]],
-      mid: [[-2.2, 0.64], [-1.34, 0.66], [0, 0.54], [1.36, 0.58], [2.26, 0.4]],
-      low: [[-2.2, 0.36], [-1.8, 0.17], [0, 0.13], [1.8, 0.14], [2.26, 0.17]],
-      sx: [[-2.2, 0.62], [-1.9, 0.74], [-1.34, 0.8], [-0.4, 0.82], [0.6, 0.78], [1.36, 0.78], [1.8, 0.72], [2.05, 0.62], [2.2, 0.46], [2.26, 0.24]],
-      sy: [[-2.2, 0.86], [-1.9, 0.95], [-1.34, 0.985], [-0.7, 0.96], [0, 0.9], [0.8, 0.88], [1.36, 0.87], [1.8, 0.76], [2.05, 0.66], [2.2, 0.57], [2.26, 0.52]],
-      top: [[-2.2, 0.88], [-1.9, 0.97], [-1.34, 1.01], [0, 0.95], [0.95, 0.89], [1.36, 0.83], [1.8, 0.755], [2.05, 0.69], [2.2, 0.635], [2.26, 0.6]],
-      square: [[-2.2, 2.6], [2.26, 2.3]],
-      cave: [[-1, 0], [-0.4, 0.05], [0.4, 0.04], [1, 0]],
-      front: { z: 1.36, r: 0.345, w: 0.27, x: 0.86 },
-      rear: { z: -1.34, r: 0.365, w: 0.34, x: 0.84 },
-      house: { a: 1.14, c: -1.8, w: [[-1.8, 0.24], [-1.5, 0.46], [-1, 0.68], [-0.4, 0.78], [0.3, 0.77], [0.7, 0.7], [0.95, 0.56], [1.14, 0.3]], h: [[-1.8, 1], [-1.1, 1.13], [-0.42, 1.235], [-0.1, 1.25], [0.16, 1.225], [1.14, 0.88]], rail: [[-1.6, 0.34, 1.01], [-1.1, 0.48, 1.07], [-0.6, 0.56, 1.155], [-0.2, 0.59, 1.185], [0.1, 0.61, 1.155], [0.5, 0.66, 1.03], [0.88, 0.6, 0.905]], win: [[[-0.66, 0.3, 0.4], [-0.45, 0.09, 0.74], [0, 0.06, 0.85], [0.45, 0.06, 0.84], [0.8, 0.05, 0.1]]], screen: [0.12, 1.12], post: 0.07, crown: 2.5 }
-    },
-    paint: { body: "#4aa3e0", roof: "#1d2a4e", post: "#1d2a4e", seat: "#b5673a", dash: "#33405f", rim: STEEL, cuts: [-0.86], tone: (z) => z < -0.86 ? "#1d2a4e" : void 0 },
-    wheels: wheels("#d5dae2", { spokes: 5, fork: 0.3, thin: 0.045, size: 0.78, hub: "#1d2a4e" }),
-    draw(k) {
-      const { b } = k, navy = "#1d2a4e", C = [[-0.66, 0.93], [-0.8, 0.8], [-0.86, 0.64], [-0.82, 0.47], [-0.68, 0.33], [-0.42, 0.23], [0.1, 0.175], [0.98, 0.155]];
-      k.patch("s", [[-0.62, 0.97], ...C, [0.98, 0.125], [-0.9, 0.12], [-0.9, 0.97]], navy, { ...gloss, line: false, lift: 4e-3 });
-      k.patch("s", [[-0.5, 0.9], [-0.64, 0.8], [-0.7, 0.64], [-0.66, 0.49], [-0.5, 0.36], [-0.22, 0.27], [-0.42, 0.23], [-0.68, 0.33], [-0.82, 0.47], [-0.86, 0.64], [-0.8, 0.8], [-0.66, 0.93]], DARK, { lift: 7e-3 });
-      k.tube("s", C, 0.02, { c: "#e6ebf0" }, { round: true });
-      for (const s of [1, -1]) b.bar([0.86, 0.5, 0.1, -0.2, -0.5, -0.68].map((z, i) => {
-        const p = k.cab(z, i === 5 ? 0.14 : 0.5, s);
-        return [p[0] + s * 8e-3, p[1] + 4e-3, p[2]];
-      }), 0.017, { c: "#e6ebf0", ink: "hull", ...gloss }, 6);
-      k.ink("s", [[0.8, 0.9], [0.86, 0.62], [0.78, 0.24]], { round: true });
-      k.ink("s", [[0.78, 0.24], [-0.3, 0.25]]);
-      k.ink("s", [[0.55, 0.72], [0.4, 0.72]]);
-      k.tube("t", [[0, 2.18], [0, 1.16]], 0.01, { c: navy, ink: "none" });
-      k.ink("t", [[0.3, 2.1], [0.46, 1.7], [0.6, 1.2]], { round: true });
-      b.bar([1.1, 0.7, 0.16, -0.2, -0.6, -1.1, -1.7].map((z) => {
-        const p = k.cab(z, 1);
-        return [0, p[1] + 4e-3, p[2]];
-      }), 0.012, { c: "#e6ebf0", ink: "none" }, 5);
-      b.at(0, 0.375, 2.262, 0, () => {
-        const o = (q) => [[-0.15, -0.215], [0.15, -0.215], [0.185, -0.1], [0.19, 0.04], [0.16, 0.15], [0.095, 0.215], [0, 0.232], [-0.095, 0.215], [-0.16, 0.15], [-0.19, 0.04], [-0.185, -0.1]].map((p) => [p[0] * q, p[1] * q]);
-        b.extrude(o(1), 0.07, 0, 0, 0, { c: "#e6ebf0", fx: FX.GLOSS });
-        b.extrude(o(0.86), 0.02, 0, 0, 0.032, { c: MESH, ink: "thin" });
-        for (let i = -2; i < 3; i++) b.box(6e-3, 0.3, 6e-3, i * 0.052, -0.16, 0.044, { c: "#4a4854", ink: "none" });
-        b.at(0, 0.12, 0.046, 0, () => b.ball(0.062, 0.034, 0.012, 0, 0, 0, { c: "#d1352c", ink: "hull" }, 0, 8));
-      });
-      k.patch("n", [[0.4, 0.605], [0.47, 0.675], [0.7, 0.735], [0.87, 0.755], [0.905, 0.7], [0.8, 0.625], [0.58, 0.585]], DARK);
-      for (let i = 0; i < 4; i++) {
-        const x = 0.53 + i * 0.088, y = 0.628 + i * 0.021;
-        k.patch("n", [[x - 0.032, y - 0.017], [x - 0.03, y + 0.028], [x + 0.034, y + 0.038], [x + 0.036, y - 8e-3]], LAMP, { ...lit, lift: 0.012 });
-      }
-      k.patch("n", [[0.29, 0.26], [0.31, 0.4], [0.6, 0.435], [0.88, 0.44], [0.94, 0.36], [0.9, 0.245], [0.6, 0.215]], MESH);
-      for (const y of [0.3, 0.36]) k.ink("n", [[0.32, y], [0.88, y + 0.01]], { lift: 0.012 });
-      k.tube("n", [[0.2, 0.175], [0.55, 0.185], [0.92, 0.215]], 0.013, { c: "#e6ebf0" });
-      k.lip("n", 0.085, 0.03, 0.045, 0.94, 0.55, BLACK);
-      k.patch("b", [[0, 0.8], [0.72, 0.8], [0.9, 0.74], [0.92, 0.62], [0.8, 0.44], [0.58, 0.385], [0, 0.385]], DARK, { lift: 0.01 });
-      k.net("b", [0, 0.8, 0.47, 0.7], 9, 4);
-      k.tube("b", [[0, 0.762], [0.68, 0.762], [0.87, 0.716]], 0.024, { c: TAIL, glow: 1, ink: "hull" }, { lift: 0.018 });
-      k.write("b", "BUGATTI", 0, 0.665, 0.06, STEEL, { gap: 0.55, lift: 0.02 });
-      k.tube("b", [[0.58, 0.385], [0.8, 0.44], [0.92, 0.62]], 0.012, { c: navy }, { lift: 0.014 });
-      for (const s of [1, -1]) k.patch("b", [[s * 0.6, 0.36], [s * 0.84, 0.41], [s * 0.86, 0.3], [s * 0.62, 0.24]], MESH, { side: 1, lift: 0.01 });
-      b.at(0, 0.3, -2.235, 0, () => {
-        b.extrude([[-0.36, -0.075], [0.36, -0.075], [0.3, 0.07], [-0.3, 0.07]], 0.11, 0, 0, 0, { c: STEEL, fx: FX.GLOSS });
-        b.extrude([[-0.325, -0.055], [0.325, -0.055], [0.275, 0.05], [-0.275, 0.05]], 0.01, 0, 0, -0.056, { c: DARK, ink: "none" });
-        for (const x of [-0.2, -0.085, 0.085, 0.2]) b.at(x, -2e-3, -0.05, 0, () => b.lathe([[0.04, 0], [0.044, 0.016], [0.034, 0.018], [0.03, 0]], 0, 0, 0, { c: "#a9afba", ink: "thin" }, 12, false), -H);
-      });
-      k.diffuser(0.82, [-0.7, -0.54, 0.54, 0.7]);
-      for (const x of [-0.27, 0.27]) b.at(x, k.cab(-0.62, 0.8)[1] - 0.02, -0.7, 0, () => b.loft([[[-0.1, 0, 0.22], [0.1, 0, 0.22], [0.08, 0.06, 0.2], [-0.08, 0.06, 0.2]], [[-0.09, 0, -0.1], [0.09, 0, -0.1], [0.07, 0.045, -0.1], [-0.07, 0.045, -0.1]], [[-0.05, -0.02, -0.55], [0.05, -0.02, -0.55], [0.03, -0.01, -0.55], [-0.03, -0.01, -0.55]]], { c: navy, ink: "hull", ...gloss }), -0.13);
-      b.at(0, 0.985, -1.93, 0, () => b.rbox(1.34, 0.028, 0.24, 0, 0, 0, 0.012, { c: navy, ink: "hull", ...gloss }), 0.1);
-      k.mirror(0.74, 0.955, 0.82, navy);
-    }
-  },
-  {
-    id: "jesko",
-    name: "Koenigsegg Jesko",
-    line: "Twin-turbo V8  /  1600 hp",
-    seat: { x: 0.36, y: 0.31, z: 0.02 },
-    back: 0.72,
-    drive: { top: 45, push: 13.5, grip: 20, down: 0.01, sharp: 10, brake: 25, slide: 0.25, gears: 9 },
-    voice: VOICES.jesko,
-    shape: {
-      z0: -2.12,
-      z1: 2.36,
-      tuck: 0.92,
-      w: [[-2.12, 0.78], [-2.02, 0.87], [-1.7, 0.98], [-1.28, 1.02], [-0.5, 0.97], [0.1, 0.92], [0.8, 0.93], [1.42, 1], [1.8, 0.95], [2.1, 0.83], [2.28, 0.64], [2.36, 0.38]],
-      mid: [[-2.12, 0.66], [-1.28, 0.66], [0, 0.5], [1.42, 0.55], [2.36, 0.32]],
-      low: [[-2.12, 0.4], [-1.7, 0.16], [0, 0.12], [1.9, 0.12], [2.36, 0.17]],
-      sx: [[-2.12, 0.6], [-1.8, 0.74], [-1.28, 0.8], [-0.5, 0.8], [0.2, 0.76], [0.8, 0.74], [1.42, 0.74], [1.8, 0.68], [2.1, 0.56], [2.28, 0.42], [2.36, 0.24]],
-      sy: [[-2.12, 0.82], [-1.8, 0.92], [-1.28, 0.985], [-0.5, 0.93], [0.2, 0.84], [0.9, 0.83], [1.42, 0.82], [1.8, 0.7], [2.1, 0.55], [2.28, 0.45], [2.36, 0.4]],
-      top: [[-2.12, 0.8], [-1.8, 0.87], [-1.28, 0.93], [0, 0.9], [1.2, 0.76], [1.42, 0.69], [1.8, 0.595], [2.1, 0.53], [2.28, 0.47], [2.36, 0.43]],
-      square: [[-2.12, 2.2], [2.36, 2.1]],
-      cave: [[-0.9, 0.02], [-0.3, 0.07], [0.5, 0.06], [1, 0.01]],
-      front: { z: 1.42, r: 0.345, w: 0.26, x: 0.86 },
-      rear: { z: -1.28, r: 0.365, w: 0.34, x: 0.84 },
-      house: { a: 1.3, c: -1.6, w: [[-1.6, 0.18], [-1.1, 0.42], [-0.5, 0.66], [0, 0.73], [0.5, 0.73], [0.9, 0.66], [1.12, 0.52], [1.3, 0.28]], h: [[-1.6, 0.94], [-0.9, 1.09], [-0.35, 1.23], [-0.02, 1.255], [0.28, 1.225], [0.8, 1.03], [1.3, 0.79]], rail: [[-1.4, 0.22, 0.96], [-0.9, 0.38, 1.04], [-0.4, 0.52, 1.155], [-0.1, 0.56, 1.18], [0.18, 0.585, 1.16], [0.55, 0.64, 1.03], [1.02, 0.6, 0.845]], win: [[[-0.52, 0.42, 0.5], [-0.3, 0.14, 0.84], [0.1, 0.05, 0.93], [0.5, 0.05, 0.93], [0.95, 0.05, 0.12]]], screen: [0.24, 1.285], post: 0.035, crown: 2.6 }
-    },
-    paint: { body: "#eceff2", roof: "#eceff2", post: BLACK, seat: "#35323c", dash: "#3a3640", rim: "#3b3a44" },
-    wheels: wheels("#4a4954", { spokes: 5, thin: 0.072, size: 0.78, hub: BLACK, stripe: "#e9ecef" }),
-    draw(k) {
-      const { b } = k, GREEN2 = "#b5e02c", white = { c: "#eceff2", ink: "hull", ...gloss };
-      k.patch("t", [[0.5, 2], [0.66, 1.98], [0.8, 1.74], [0.74, 1.52], [0.6, 1.64]], DARK);
-      k.patch("t", [[0.585, 1.93], [0.645, 1.92], [0.735, 1.73], [0.71, 1.63]], LAMP, { ...lit, lift: 0.012 });
-      k.patch("t", [[0, 1.8], [0.24, 1.74], [0.42, 1.46], [0.46, 1.24], [0, 1.34]], BLACK, { round: false });
-      k.ink("t", [[0.26, 2.2], [0.36, 1.9], [0.5, 1.6]], { round: true });
-      for (const s of [-1, 1]) k.patch("t", [[0.1, 2.3], [0.16, 2.3], [0.16, 1.8], [0.1, 1.8]], GREEN2, { side: s, line: false });
-      k.patch("n", [[0, 0.235], [0.4, 0.225], [0.74, 0.24], [0.86, 0.32], [0.8, 0.4], [0.62, 0.355], [0.34, 0.325], [0, 0.32]], DARK);
-      k.tube("n", [[0, 0.275], [0.45, 0.27]], 0.01, { c: "#55525f", ink: "none" }, { lift: 0.012 });
-      b.box(0.05, 0.11, 0.05, 0, 0.1, 2.4, { c: GREEN2, ink: "thin" });
-      k.lip("n", 0.075, 0.032, 0.1, 0.99, 0.62, BLACK);
-      for (const s of [1, -1]) {
-        b.box(0.022, 0.13, 0.34, s * 0.985, 0.08, 2.02, { c: BLACK, ink: "thin" });
-        b.at(s * 0.9, 0.33, 1.96, s * 0.9, () => b.rbox(0.34, 0.022, 0.14, 0, 0, 0, 0.01, { c: BLACK, ink: "hull" }), 0.2, s * 0.18);
-      }
-      k.patch("s", [[-0.18, 0.7], [-0.5, 0.84], [-0.8, 0.84], [-0.86, 0.66], [-0.7, 0.42], [-0.42, 0.33], [-0.36, 0.5]], DARK);
-      k.patch("s", [[-0.3, 0.72], [-0.46, 0.78], [-0.52, 0.58], [-0.42, 0.4], [-0.38, 0.52]], "#e9ecef", { lift: 0.012, ...gloss });
-      k.patch("s", [[1.04, 0.6], [0.94, 0.72], [0.86, 0.52], [0.92, 0.28], [1.02, 0.28]], DARK);
-      k.ink("s", [[0.88, 0.8], [0.72, 0.5], [0.62, 0.25], [-0.3, 0.22], [-0.4, 0.34]], { round: false });
-      k.ink("s", [[0.8, 0.56], [0.2, 0.5], [-0.2, 0.7]], { round: true });
-      k.patch("s", [[1, 0.11], [1, 0.19], [-0.8, 0.22], [-0.88, 0.13]], BLACK, { line: false });
-      k.tube("s", [[0.98, 0.135], [-0.82, 0.145]], 0.012, { c: GREEN2, ink: "none" });
-      k.patch("b", [[0, 0.735], [0.46, 0.72], [0.74, 0.645], [0.8, 0.5], [0.66, 0.37], [0, 0.37]], DARK, { lift: 0.01 });
-      k.net("b", [0.16, 0.66, 0.41, 0.66], 7, 5);
-      k.patch("b", [[0.46, 0.765], [0.7, 0.8], [0.93, 0.765], [0.92, 0.665], [0.74, 0.68], [0.54, 0.7]], "#3a1216", { lift: 0.01 });
-      k.tube("b", [[0.5, 0.752], [0.7, 0.775], [0.9, 0.748], [0.895, 0.69], [0.74, 0.7]], 0.013, { c: TAIL, glow: 1, ink: "none" }, { lift: 0.022 });
-      disc(b, 0, 0.545, -2.15, -1, 0.135, "#aeb4bf", gloss, 0.05);
-      disc(b, 0, 0.545, -2.195, -1, 0.108, DARK, { ink: "none" }, 0.012);
-      disc(b, 0, 0.545, -2.205, -1, 0.05, "#6d6a78", { ink: "thin" }, 0.02);
-      k.write("b", "KOENIGSEGG", 0, 0.775, 0.038, null, { gap: 0.5 });
-      k.plateOn(0, 0.385, -2.2, 0.3, 0.075);
-      k.diffuser(0.82, [-0.72, -0.5, -0.28, 0.28, 0.5, 0.72]);
-      for (const s of [1, -1]) b.bar([[s * 0.66, 0.36, -2.13], [s * 0.86, 0.22, -2.06]], 0.018, { c: GREEN2, ink: "hull" }, 5);
-      for (const s of [1, -1]) b.at(s * 0.26, 0, 0, 0, () => k.b.bar([-0.55, -0.9, -1.3, -1.75].map((z) => {
-        const p = k.on("t", 0.42, z);
-        return [0.02, Math.max(p[1], k.cab(Math.max(z, -1.58), 0.72)[1]) + 0.01, z];
-      }), 0.035, { c: BLACK, ink: "hull" }, 6));
-      for (let i = 0; i < 4; i++) {
-        const z = -0.72 - i * 0.17;
-        b.at(0, k.cab(z, 1)[1] + 0.012, z, 0, () => b.box(0.36 - i * 0.05, 0.014, 0.07, 0, 0, 0, { c: BLACK, ink: "thin" }), 0.24);
-      }
-      b.at(0, 1.27, -1.84, 0, () => {
-        for (const s of [1, -1]) {
-          b.loft([[[0, 0, 0.15], [0, 0.035, 0.02], [0, 0, -0.17]], [[s * 0.5, 5e-3, 0.12], [s * 0.5, 0.04, -0.02], [s * 0.5, 0, -0.19]], [[s * 0.84, 0.06, -0.02], [s * 0.84, 0.09, -0.12], [s * 0.84, 0.06, -0.25]]], { ...white });
-          b.at(s * 0.86, 0.02, -0.14, 0, () => b.box(0.02, 0.22, 0.32, 0, -0.1, 0, { c: "#eceff2", ink: "thin", bottom: true }));
-          b.bar([[s * 0.36, 0.02, 0.04], [s * 0.38, 0.06, 0.16], [s * 0.42, -0.14, 0.24], [s * 0.46, -0.37, 0.18]], 0.02, { c: BLACK, ink: "hull" }, 6);
-        }
-      }, 0.08);
-      k.mirror(0.98, 0.92, 0.8, "#eceff2");
-    }
-  },
-  {
-    id: "aventador",
-    name: "Lamborghini Aventador",
-    line: "V12  /  770 hp",
-    seat: { x: 0.37, y: 0.3, z: 0.1 },
-    back: 0.78,
-    drive: { top: 41, push: 12.5, grip: 19.5, down: 6e-3, sharp: 9.5, brake: 24, slide: 0.3, gears: 7 },
-    voice: VOICES.aventador,
-    shape: {
-      z0: -2.3,
-      z1: 2.36,
-      tuck: 0.9,
-      w: [[-2.3, 0.88], [-2, 0.97], [-1.26, 1.03], [-0.4, 0.98], [0.6, 0.94], [1.42, 1], [1.85, 0.97], [2.1, 0.88], [2.27, 0.66], [2.36, 0.36]],
-      mid: [[-2.3, 0.66], [-1.26, 0.62], [0, 0.44], [1.42, 0.5], [2.36, 0.32]],
-      low: [[-2.3, 0.42], [-1.75, 0.17], [0, 0.12], [2, 0.11], [2.36, 0.14]],
-      sx: [[-2.3, 0.76], [-1.26, 0.86], [-0.4, 0.82], [0.6, 0.78], [1.42, 0.84], [1.85, 0.8], [2.1, 0.72], [2.27, 0.54], [2.36, 0.28]],
-      sy: [[-2.3, 0.92], [-1.26, 0.97], [-0.6, 0.93], [0.2, 0.84], [0.9, 0.8], [1.42, 0.77], [1.85, 0.64], [2.1, 0.55], [2.27, 0.48], [2.36, 0.43]],
-      top: [[-2.3, 0.94], [-1.26, 0.95], [0, 0.9], [1.3, 0.7], [1.42, 0.665], [1.85, 0.575], [2.1, 0.52], [2.36, 0.455]],
-      square: [[-2.3, 1.5], [0, 1.45], [2.36, 1.6]],
-      front: { z: 1.42, r: 0.345, w: 0.27, x: 0.87 },
-      rear: { z: -1.26, r: 0.37, w: 0.36, x: 0.85 },
-      house: { a: 1.42, c: -1.9, w: [[-1.9, 0.34], [-1.2, 0.52], [-0.6, 0.7], [0, 0.77], [0.6, 0.76], [1.1, 0.68], [1.3, 0.56], [1.42, 0.34]], h: [[-1.9, 0.955], [-1, 1.06], [-0.3, 1.155], [0.02, 1.175], [0.28, 1.15], [1.42, 0.705]], rail: [[-1.8, 0.34, 0.955], [-0.9, 0.49, 1.04], [-0.3, 0.56, 1.09], [0.05, 0.58, 1.1], [0.35, 0.62, 1.045], [1.18, 0.64, 0.765]], win: [[[-0.44, 0.52, 0.6], [-0.38, 0.3, 0.72], [-0.05, 0.08, 0.88], [0.4, 0.06, 0.88], [1.02, 0.05, 0.12]]], screen: [0.24, 1.4], post: 0.06, crown: 4.5 }
-    },
-    paint: { body: "#f0b429", seat: "#35323c", dash: "#2f2c36", rim: "#4b4954", behind: -0.36, deck: "#f0b429" },
-    wheels: wheels("#4d4b57", { spokes: 5, fork: 0.26, thin: 0.05, size: 0.79, hub: "#f0b429" }),
-    draw(k) {
-      const { b } = k, Y = "#f0b429";
-      k.patch("n", [[0.4, 0.485], [0.52, 0.56], [0.84, 0.7], [0.93, 0.69], [0.92, 0.6], [0.76, 0.505], [0.62, 0.475]], DARK);
-      k.tube("n", [[0.52, 0.52], [0.7, 0.56], [0.84, 0.655]], 0.013, { c: LAMP, glow: 0.95, ink: "none" }, { lift: 0.014 });
-      k.tube("n", [[0.7, 0.56], [0.86, 0.585]], 0.013, { c: LAMP, glow: 0.95, ink: "none" }, { lift: 0.014 });
-      k.patch("n", [[0.3, 0.165], [0.24, 0.29], [0.4, 0.37], [0.8, 0.44], [0.95, 0.36], [0.93, 0.22], [0.8, 0.165]], DARK);
-      k.patch("n", [[0.42, 0.19], [0.38, 0.28], [0.62, 0.345], [0.82, 0.36], [0.8, 0.2]], MESH, { lift: 0.01 });
-      k.patch("n", [[0, 0.15], [0.27, 0.15], [0.21, 0.27], [0, 0.235]], DARK);
-      k.lip("n", 0.08, 0.028, 0.03, 0.95, 0.5, BLACK);
-      disc(b, 0, 0.4, 2.355, 1, 0.03, "#d8b04a");
-      k.ink("t", [[0.3, 2.27], [0.44, 1.75], [0.56, 1.3]], { thick: true });
-      k.ink("t", [[0, 2.34], [0.2, 2], [0.3, 1.4]]);
-      k.ink("t", [[0.62, 2], [0.74, 1.5], [0.7, 1.1]]);
-      k.patch("s", [[-0.26, 0.8], [-0.78, 0.88], [-0.9, 0.74], [-0.88, 0.56], [-0.6, 0.3], [-0.52, 0.32], [-0.4, 0.56]], DARK);
-      k.patch("s", [[-0.4, 0.75], [-0.58, 0.8], [-0.7, 0.58], [-0.58, 0.38], [-0.5, 0.52]], MESH, { lift: 0.01 });
-      k.ink("s", [[0.98, 0.34], [0.5, 0.42], [-0.1, 0.58], [-0.26, 0.8]], { thick: true });
-      k.ink("s", [[0.96, 0.74], [0.86, 0.42], [0.7, 0.2], [-0.4, 0.2]]);
-      k.ink("s", [[-0.52, 0.3], [-0.3, 0.2]]);
-      k.patch("s", [[1, 0.11], [1, 0.18], [-0.84, 0.2], [-0.84, 0.12]], BLACK, { line: false });
-      k.ink("s", [[-1, 0.9], [-1.6, 0.88], [-2.26, 0.8]], { thick: true });
-      k.patch("b", [[0, 0.855], [0.78, 0.855], [0.9, 0.8], [0.89, 0.64], [0.66, 0.585], [0.3, 0.565], [0, 0.565]], DARK, { lift: 0.02 });
-      k.net("b", [0, 0.34, 0.6, 0.82], 5, 5, "#55525f", 0.026);
-      for (const o of [0, 0.135, 0.27]) {
-        const x = 0.395 + o, k0 = { c: TAIL, glow: 1, ink: "none" }, at = { lift: 0.032 };
-        k.tube("b", [[x, 0.715], [x + 0.06, 0.715]], 0.0135, k0, at);
-        k.tube("b", [[x + 0.115, 0.795 - o * 0.08], [x + 0.06, 0.715], [x + 0.115, 0.64 + o * 0.1]], 0.0135, k0, at);
-      }
-      k.write("b", "LAMBORGHINI", 0, 0.895, 0.036, null, { gap: 0.42 });
-      k.patch("b", [[0.5, 0.535], [0.7, 0.565], [0.9, 0.6], [0.9, 0.45], [0.72, 0.41], [0.56, 0.43]], MESH, { lift: 0.02 });
-      k.net("b", [0.58, 0.84, 0.46, 0.53], 4, 3, "#55525f", 0.026);
-      k.patch("b", [[0, 0.395], [0.46, 0.41], [0.9, 0.42], [0.86, 0.3], [0.5, 0.2], [0, 0.19]], BLACK, { lift: 0.01 });
-      k.plateOn(0, 0.445, -2.325, 0.4, 0.105);
-      b.at(0, 0.325, -2.335, 0, () => {
-        b.extrude([[-0.2, -0.068], [0.2, -0.068], [0.265, 0], [0.2, 0.068], [-0.2, 0.068], [-0.265, 0]], 0.12, 0, 0, 0, { c: "#9aa0ab", fx: FX.GLOSS });
-        b.extrude([[-0.17, -0.047], [0.17, -0.047], [0.22, 0], [0.17, 0.047], [-0.17, 0.047], [-0.22, 0]], 0.01, 0, 0, -0.061, { c: DARK, ink: "none" });
-        for (const x of [-0.11, 0.11]) b.at(x, 0, -0.062, 0, () => b.lathe([[0.036, 0], [0.04, 0.012], [0.03, 0.014]], 0, 0, 0, { c: "#6d6a78", ink: "thin" }, 12, false), -H);
-      });
-      k.diffuser(0.82, [-0.74, -0.54, -0.36, 0.36, 0.54, 0.74]);
-      k.patch("ct", [[0, -0.42], [0.3, -0.46], [0.24, -1.7], [0, -1.74]], DARK);
-      for (let i = 0; i < 5; i++) {
-        const z = -0.6 - i * 0.25, w = 0.31 - i * 0.02;
-        b.at(0, k.cab(z, 1)[1] + 0.014, z, 0, () => b.extrude([[-w, -0.07], [w, -0.07], [w * 0.62, 0.07], [-w * 0.62, 0.07]], 0.025, 0, 0, 0, { c: i % 2 ? "#34323e" : "#3d3b48" }), -1.3);
-      }
-      k.mirror(1.02, 0.9, 0.84, Y);
-    }
-  },
-  {
-    id: "f40",
-    name: "Ferrari F40",
-    line: "Twin-turbo V8  /  478 hp",
-    seat: { x: 0.36, y: 0.3, z: 0.04 },
-    back: 0.74,
-    drive: { top: 39, push: 11.5, grip: 17, down: 5e-3, sharp: 8.5, brake: 21, slide: 0.55, gears: 5 },
-    voice: VOICES.f40,
-    shape: {
-      z0: -2.02,
-      z1: 2.32,
-      tuck: 0.97,
-      w: [[-2.02, 0.97], [-1.22, 0.99], [-0.4, 0.94], [0.4, 0.91], [1.24, 0.95], [1.9, 0.92], [2.12, 0.86], [2.26, 0.74], [2.32, 0.58]],
-      mid: [[-2.02, 0.56], [-1.22, 0.56], [0, 0.48], [1.24, 0.5], [2.32, 0.36]],
-      low: [[-2.02, 0.28], [-1.6, 0.17], [0, 0.13], [2, 0.13], [2.32, 0.15]],
-      sx: [[-2.02, 0.86], [-1.22, 0.86], [-0.4, 0.8], [0.4, 0.78], [1.24, 0.82], [1.9, 0.8], [2.12, 0.74], [2.26, 0.62], [2.32, 0.48]],
-      sy: [[-2.02, 0.92], [-1.22, 0.94], [-0.6, 0.91], [0, 0.86], [0.8, 0.81], [1.24, 0.775], [1.6, 0.69], [2, 0.575], [2.26, 0.505], [2.32, 0.48]],
-      top: [[-2.02, 0.92], [-1.22, 0.93], [0, 0.88], [1, 0.77], [1.24, 0.715], [1.6, 0.63], [2, 0.555], [2.32, 0.49]],
-      square: [[-2.02, 3.6], [0, 2.8], [2.32, 2.6]],
-      front: { z: 1.24, r: 0.325, w: 0.25, x: 0.81 },
-      rear: { z: -1.22, r: 0.345, w: 0.34, x: 0.81 },
-      house: { a: 1.2, c: -1.86, w: [[-1.86, 0.6], [-1.1, 0.68], [-0.3, 0.74], [0.4, 0.74], [0.85, 0.69], [1.06, 0.58], [1.2, 0.4]], h: [[-1.86, 0.935], [-1, 1.06], [-0.36, 1.175], [-0.05, 1.19], [0.22, 1.17], [1.2, 0.765]], rail: [[-1.8, 0.56, 0.94], [-0.85, 0.57, 1.05], [-0.38, 0.575, 1.125], [0, 0.585, 1.135], [0.24, 0.6, 1.1], [0.98, 0.65, 0.815]], win: [[[-0.24, 0.07, 0.85], [0.2, 0.06, 0.87], [0.45, 0.06, 0.82], [0.86, 0.05, 0.12]], [[-0.98, 0.5, 0.56], [-0.7, 0.26, 0.74], [-0.33, 0.09, 0.84]]], screen: [0.26, 1.18], rear: [-1.66, -0.48], post: 0.1, crown: 4 }
-    },
-    paint: { body: "#d8301f", seat: "#c2352b", dash: "#4a4650", rim: "#d8d4c8" },
-    wheels: wheels("#e3dfd3", { spokes: 5, thin: 0.1, size: 0.74, hub: "#8d8a80" }),
-    draw(k) {
-      const { b } = k, R = "#d8301f";
-      k.ink("s", [[2.24, 0.465], [1.6, 0.47], [-1.99, 0.5]], { thick: true, lift: 0.01 });
-      k.tube("s", [[2.2, 0.465], [1.62, 0.468]], 9e-3, { c: BLACK, ink: "none" });
-      k.tube("s", [[0.86, 0.478], [-0.84, 0.488]], 9e-3, { c: BLACK, ink: "none" });
-      k.ink("s", [[0.84, 0.79], [0.8, 0.16], [-0.18, 0.16], [-0.24, 0.84]]);
-      k.patch("s", [[-0.3, 0.82], [-0.44, 0.86], [-0.74, 0.86], [-0.74, 0.66], [-0.62, 0.66]], DARK);
-      k.patch("s", [[-0.34, 0.4], [-0.4, 0.44], [-0.72, 0.44], [-0.72, 0.24], [-0.6, 0.24]], DARK);
-      k.patch("s", [[0.9, 0.6], [0.86, 0.6], [0.86, 0.26], [0.9, 0.26]], DARK);
-      k.patch("t", [[0.44, 2.17], [0.68, 2.12], [0.755, 1.88], [0.46, 1.88]], "#e8eef0", { ...gloss });
-      k.patch("t", [[0.48, 2.13], [0.66, 2.09], [0.72, 1.92], [0.49, 1.92]], "#8a94a0", { lift: 0.01 });
-      for (const x of [0.545, 0.645]) {
-        const p = k.on("t", x, 2);
-        for (const s of [1, -1]) b.ball(0.04, 0.018, 0.045, s * x, p[1] + 0.012, p[2], { c: LAMP, glow: 0.8, ink: "none" }, 0, 6);
-      }
-      k.ink("t", [[0.42, 1.84], [0.76, 1.84], [0.76, 1.52], [0.42, 1.52], [0.42, 1.84]]);
-      k.patch("t", [[0.24, 1.4], [0.4, 1.18], [0.26, 1.18]], DARK);
-      k.ink("t", [[0.34, 2.24], [0.34, 1.5], [0.52, 1.1]]);
-      k.ink("t", [[0, 2.24], [0.34, 2.22]]);
-      k.patch("n", [[0, 0.27], [0.44, 0.27], [0.48, 0.33], [0.46, 0.39], [0, 0.39]], DARK);
-      k.patch("n", [[0.57, 0.28], [0.7, 0.29], [0.73, 0.36], [0.58, 0.37]], DARK);
-      k.lip("n", 0.115, 0.035, 0.05, 0.82, 0.35, BLACK);
-      b.at(0, 0.445, 2.325, 0, () => b.box(0.05, 0.045, 0.01, 0, -0.022, 0, { c: "#f2c53d", ink: "thin" }));
-      k.patch("b", [[0, 0.845], [0.82, 0.845], [0.86, 0.8], [0.86, 0.56], [0, 0.56]], DARK, { lift: 0.01 });
-      k.net("b", [0, 0.33, 0.585, 0.82], 8, 6);
-      k.tube("b", [[0, 0.515], [0.955, 0.515]], 0.02, { c: BLACK });
-      k.ink("b", [[0, 0.47], [0.95, 0.47]]);
-      for (const s of [1, -1]) for (const [x, c, d] of [[0.455, TAIL, "#ffb8a8"], [0.685, "#ff6a35", "#ffd9a0"]]) {
-        const z = k.on("b", s * x, 0.7)[2];
-        disc(b, s * x, 0.7, z + 4e-3, -1, 0.108, "#3a3843", {}, 0.012);
-        disc(b, s * x, 0.7, z - 0.014, -1, 0.096, c, { glow: 0.6 }, 0.03);
-        disc(b, s * x, 0.7, z - 0.048, -1, 0.04, d, { glow: 0.45, ink: "none" }, 8e-3);
-      }
-      k.plateOn(0, 0.635, -2.045, 0.42, 0.115);
-      k.write("b", "FERRARI", 0, 0.795, 0.034, STEEL, { gap: 0.4, lift: 0.018 });
-      b.rbox(0.46, 0.16, 0.1, 0, 0.295, -2.03, 0.04, { c: BLACK, ink: "hull" });
-      k.pipes([-0.115, 0, 0.115], 0.375, -2.07, 0.05, "#a9afba");
-      k.write("b", "F40", -0.72, 0.895, 0.045, null);
-      for (const s of [1, -1]) k.patch("b", [[s * 0.5, 0.27], [s * 0.5, 0.41], [s * 0.8, 0.41], [s * 0.84, 0.3]], DARK, { side: 1 });
-      k.net("b", [0.54, 0.78, 0.3, 0.39], 4, 3);
-      for (const s of [1, -1]) for (let i = 0; i < 4; i++) {
-        const q = k.on("s", -1.7 - i * 0.07, 0.74);
-        b.box(0.012, 0.18, 0.022, s * q[0], 0.65, q[2], { c: DARK, ink: "none" });
-      }
-      for (let i = 0; i < 8; i++) {
-        const z = -0.6 - i * 0.135, w = k.cab(z, 0.5 + 0.1)[0] * 0.96;
-        b.at(0, k.cab(z, 1)[1] + 4e-3, z, 0, () => b.box(w * 2, 0.012, 0.07, 0, 0, 0, { c: R, ink: "thin", ...gloss }), 0.24);
-      }
-      b.at(0, 1.3, -1.86, 0, () => b.rbox(1.88, 0.038, 0.32, 0, 0, 0, 0.016, { c: R, ink: "hull", ...gloss, bottom: true }), 0.06);
-      for (const s of [1, -1]) b.at(s * 0.945, 0, 0, -H, () => b.extrude([[-2.05, 0.88], [-1.46, 0.9], [-1.66, 1.1], [-1.72, 1.335], [-2.05, 1.335]].map(([z, y]) => [z, y]), 0.036, 0, 0, 0, { c: R, ...gloss }));
-      k.mirror(0.86, 0.93, 0.8, R);
-    }
-  },
-  {
-    id: "p1",
-    name: "McLaren P1",
-    line: "Hybrid V8  /  916 hp",
-    seat: { x: 0.35, y: 0.31, z: 0.06 },
-    back: 0.72,
-    drive: { top: 42, push: 13, grip: 20.5, down: 9e-3, sharp: 10, brake: 26, slide: 0.2, gears: 7 },
-    voice: VOICES.p1,
-    shape: {
-      z0: -2.18,
-      z1: 2.3,
-      tuck: 0.88,
-      w: [[-2.18, 0.6], [-2.05, 0.76], [-1.75, 0.91], [-1.27, 0.99], [-0.6, 0.92], [0.1, 0.86], [0.8, 0.89], [1.38, 0.98], [1.75, 0.93], [2.02, 0.8], [2.21, 0.6], [2.3, 0.34]],
-      mid: [[-2.18, 0.72], [-1.27, 0.69], [0, 0.48], [1.38, 0.58], [2.3, 0.34]],
-      low: [[-2.18, 0.48], [-1.75, 0.2], [0, 0.12], [1.9, 0.12], [2.3, 0.15]],
-      sx: [[-2.18, 0.42], [-1.9, 0.62], [-1.27, 0.76], [-0.6, 0.74], [0.1, 0.72], [0.8, 0.71], [1.38, 0.72], [1.75, 0.65], [2.02, 0.54], [2.21, 0.38], [2.3, 0.2]],
-      sy: [[-2.18, 0.86], [-1.8, 0.96], [-1.27, 1.01], [-0.5, 0.92], [0.2, 0.83], [0.9, 0.83], [1.38, 0.84], [1.75, 0.75], [2.02, 0.62], [2.21, 0.5], [2.3, 0.43]],
-      top: [[-2.18, 0.84], [-1.8, 0.89], [-1.27, 0.94], [0, 0.9], [1.2, 0.75], [1.38, 0.69], [1.75, 0.625], [2.02, 0.565], [2.21, 0.505], [2.3, 0.46]],
-      square: [[-2.18, 2], [2.3, 2]],
-      cave: [[-1, 0.01], [-0.4, 0.1], [0.3, 0.1], [1, 0.02]],
-      front: { z: 1.38, r: 0.34, w: 0.26, x: 0.85 },
-      rear: { z: -1.27, r: 0.36, w: 0.34, x: 0.82 },
-      house: { a: 1.32, c: -1.85, w: [[-1.85, 0.12], [-1.2, 0.38], [-0.6, 0.6], [0, 0.71], [0.5, 0.71], [0.9, 0.62], [1.14, 0.46], [1.32, 0.22]], h: [[-1.85, 0.93], [-1, 1.1], [-0.35, 1.225], [0, 1.245], [0.26, 1.215], [0.8, 1.01], [1.32, 0.775]], rail: [[-1.6, 0.16, 0.96], [-0.9, 0.35, 1.07], [-0.35, 0.5, 1.165], [-0.05, 0.55, 1.18], [0.2, 0.575, 1.145], [0.55, 0.62, 1.02], [1.02, 0.55, 0.835]], win: [[[-0.86, 0.58, 0.64], [-0.62, 0.36, 0.8], [-0.1, 0.07, 0.9], [0.45, 0.05, 0.9], [0.95, 0.05, 0.12]]], screen: [0.24, 1.3], rear: [-1, -0.62], post: 0.05, crown: 2.3 }
-    },
-    paint: { body: "#f47b20", roof: "#f47b20", post: BLACK, seat: "#2f2c36", dash: "#34313b", rim: "#4b4954" },
-    wheels: wheels("#c9ced6", { spokes: 10, thin: 0.03, size: 0.79, hub: "#f47b20" }),
-    draw(k) {
-      const { b } = k, O = "#f47b20", G = "#2b2933";
-      k.patch("n", [[0.34, 0.44], [0.44, 0.55], [0.64, 0.68], [0.8, 0.775], [0.9, 0.76], [0.86, 0.64], [0.72, 0.5], [0.54, 0.43]], DARK, { round: true });
-      k.tube("n", [[0.42, 0.5], [0.52, 0.475], [0.68, 0.54], [0.83, 0.7]], 0.016, { c: LAMP, glow: 0.95, ink: "none" }, { round: true, lift: 0.014 });
-      k.patch("n", [[0, 0.19], [0.4, 0.185], [0.66, 0.22], [0.78, 0.34], [0.8, 0.47], [0.7, 0.43], [0.52, 0.355], [0.28, 0.325], [0, 0.32]], DARK);
-      k.patch("n", [[0, 0.27], [0.26, 0.275], [0.46, 0.31], [0.28, 0.3], [0, 0.295]], O, { lift: 0.012, ...gloss });
-      k.patch("n", [[0.8, 0.2], [0.9, 0.24], [0.95, 0.42], [0.88, 0.4]], DARK);
-      k.lip("n", 0.08, 0.028, 0.05, 0.93, 0.55, BLACK);
-      k.patch("t", [[0.12, 1.74], [0.34, 1.8], [0.5, 1.56], [0.52, 1.32], [0.4, 1.36], [0.28, 1.52]], DARK, { round: true });
-      k.ink("t", [[0, 2.26], [0, 1.34]]);
-      k.ink("t", [[0.28, 2.18], [0.3, 1.95], [0.12, 1.72]], { round: true });
-      k.patch("s", [[0.98, 0.3], [0.86, 0.48], [0.5, 0.5], [0, 0.54], [-0.34, 0.72], [-0.62, 0.84], [-0.8, 0.8], [-0.86, 0.6], [-0.74, 0.36], [-0.4, 0.2], [0.98, 0.13]], G, { round: false });
-      k.patch("s", [[-0.36, 0.68], [-0.6, 0.78], [-0.7, 0.62], [-0.62, 0.42], [-0.44, 0.46]], DARK, { lift: 0.011, round: true });
-      k.tube("s", [[0.9, 0.6], [0.5, 0.5], [0, 0.44], [-0.38, 0.36], [-0.76, 0.28]], 0.03, { c: O }, { round: true, lift: 0.022 });
-      k.ink("s", [[0.86, 0.8], [0.8, 0.54]]);
-      k.ink("s", [[-0.1, 0.84], [-0.3, 0.7]]);
-      k.patch("b", [[0, 0.815], [0.34, 0.82], [0.58, 0.855], [0.76, 0.8], [0.87, 0.66], [0.8, 0.48], [0.62, 0.37], [0, 0.37]], DARK, { lift: 0.02 });
-      k.net("b", [0, 0.58, 0.42, 0.78], 7, 7, "#55525f", 0.026);
-      k.tube("b", [[0.3, 0.828], [0.58, 0.862], [0.765, 0.805], [0.868, 0.665], [0.8, 0.485]], 0.024, { c: TAIL, glow: 1, ink: "hull" }, { round: true, lift: 0.03 });
-      k.write("b", "MCLAREN", 0, 0.855, 0.036, null, { gap: 0.45 });
-      b.at(0, 0.7, -2.215, 0, () => {
-        b.extrude([[-0.17, -0.075], [0.17, -0.075], [0.21, 0.065], [-0.21, 0.065]], 0.12, 0, 0, 0, { c: "#c2b196", fx: FX.GLOSS });
-        b.extrude([[-0.135, -0.052], [0.135, -0.052], [0.168, 0.045], [-0.168, 0.045]], 0.01, 0, 0, -0.061, { c: DARK, ink: "none" });
-      });
-      k.plateOn(0, 0.47, -2.225, 0.34, 0.095);
-      k.diffuser(0.8, [-0.62, -0.44, -0.26, 0.26, 0.44, 0.62]);
-      b.at(0, k.cab(-0.2, 1)[1] - 0.02, -0.24, 0, () => b.loft([[[-0.13, 0, 0.14], [0.13, 0, 0.14], [0.1, 0.085, 0.1], [-0.1, 0.085, 0.1]], [[-0.1, 0, -0.4], [0.1, 0, -0.4], [0.06, 0.04, -0.4], [-0.06, 0.04, -0.4]]], { c: G, ink: "hull" }, DARK), -0.1);
-      k.patch("ct", [[0, -1.1], [0.17, -1.12], [0.1, -1.62], [0, -1.66]], DARK);
-      b.at(0, 1.12, -2, 0, () => {
-        for (const s of [1, -1]) {
-          b.loft([[[0, 0, 0.15], [0, 0.032, 0.02], [0, 0, -0.17]], [[s * 0.48, 0.01, 0.13], [s * 0.48, 0.042, 0], [s * 0.48, 0.01, -0.17]], [[s * 0.78, 0.07, 0.06], [s * 0.78, 0.09, -0.02], [s * 0.78, 0.07, -0.14]]], { c: G, ink: "hull", ...gloss });
-          b.bar([[s * 0.34, 0, 0], [s * 0.34, -0.22, 0.1]], 0.028, { c: BLACK, ink: "hull" }, 6);
-        }
-      }, 0.06);
-      k.mirror(0.98, 0.9, 0.76, G);
-    }
-  },
-  {
-    id: "911",
-    name: "Porsche 911 GT3",
-    line: "Flat six  /  510 hp",
-    seat: { x: 0.35, y: 0.36, z: -0.08 },
-    back: 0.62,
-    drive: { top: 38, push: 11, grip: 20, down: 8e-3, sharp: 10, brake: 25, slide: 0.35, gears: 7 },
-    voice: VOICES["911"],
-    shape: {
-      z0: -2.2,
-      z1: 2.2,
-      tuck: 0.95,
-      w: [[-2.2, 0.56], [-2.1, 0.74], [-1.8, 0.89], [-1.22, 0.96], [-0.7, 0.91], [-0.2, 0.865], [0.6, 0.865], [1.24, 0.92], [1.7, 0.87], [1.98, 0.75], [2.13, 0.57], [2.2, 0.32]],
-      mid: [[-2.2, 0.58], [-1.22, 0.62], [0, 0.56], [1.24, 0.6], [2.2, 0.44]],
-      low: [[-2.2, 0.36], [-1.8, 0.2], [0, 0.16], [1.8, 0.15], [2.2, 0.19]],
-      sx: [[-2.2, 0.38], [-1.9, 0.58], [-1.22, 0.74], [-0.4, 0.76], [0.5, 0.73], [1.24, 0.68], [1.7, 0.62], [1.98, 0.52], [2.13, 0.38], [2.2, 0.2]],
-      sy: [[-2.2, 0.72], [-1.95, 0.84], [-1.6, 0.94], [-1.22, 0.985], [-0.6, 0.96], [0.2, 0.915], [0.8, 0.9], [1.24, 0.9], [1.7, 0.82], [1.98, 0.68], [2.13, 0.57], [2.2, 0.5]],
-      top: [[-2.2, 0.74], [-1.95, 0.84], [-1.6, 0.92], [0, 0.92], [0.95, 0.87], [1.24, 0.81], [1.7, 0.72], [1.98, 0.635], [2.13, 0.57], [2.2, 0.53]],
-      square: [[-2.2, 2.2], [2.2, 2.1]],
-      front: { z: 1.24, r: 0.335, w: 0.24, x: 0.8 },
-      rear: { z: -1.22, r: 0.35, w: 0.31, x: 0.8 },
-      house: { a: 1.02, c: -1.95, w: [[-1.95, 0.28], [-1.5, 0.48], [-1, 0.62], [-0.4, 0.71], [0.2, 0.71], [0.6, 0.65], [0.86, 0.52], [1.02, 0.32]], h: [[-1.95, 0.87], [-1.4, 1.05], [-0.9, 1.2], [-0.45, 1.295], [-0.12, 1.315], [0.14, 1.285], [1.02, 0.885]], rail: [[-1.85, 0.32, 0.88], [-1.35, 0.46, 0.99], [-0.9, 0.51, 1.12], [-0.45, 0.54, 1.235], [-0.08, 0.56, 1.25], [0.16, 0.575, 1.2], [0.78, 0.6, 0.935]], win: [[[-0.36, 0.06, 0.87], [0.05, 0.05, 0.88], [0.35, 0.05, 0.84], [0.66, 0.05, 0.12]], [[-1.18, 0.5, 0.55], [-0.95, 0.22, 0.72], [-0.43, 0.07, 0.86]]], screen: [0.13, 1], rear: [-1.3, -0.5], post: 0.09, crown: 2.8 }
-    },
-    paint: { body: "#5fb338", seat: "#3a3742", dash: "#34313b", rim: "#e9ecef" },
-    wheels: wheels("#3a3843", { spokes: 5, fork: 0.28, thin: 0.05, size: 0.78, hub: "#5fb338" }),
-    draw(k) {
-      const { b } = k, G = "#5fb338";
-      for (const s of [1, -1]) {
-        const p = k.on("t", s * 0.63, 1.79);
-        b.at(p[0], p[1] - 0.058, p[2] + 0.012, s * 0.34, () => {
-          b.lathe([[0.142, -0.07], [0.142, 0.014], [0.126, 0.034]], 0, 0, 0, { c: G, ...gloss, ink: "hull" }, 20);
-          b.lathe([[0.126, 0.026], [0.095, 0.052], [0, 0.068]], 0, 0, 0, { c: "#cfe0e6", ...gloss, ink: "none" }, 18);
-          for (const [x, z] of [[-0.05, -0.045], [0.05, -0.045], [-0.05, 0.045], [0.05, 0.045]]) b.ball(0.026, 0.02, 0.026, x, 0.062, z, { c: "#ffffff", glow: 0.95, ink: "none" }, 0, 6);
-        }, H - 0.86);
-      }
-      k.patch("n", [[0, 0.2], [0.4, 0.2], [0.72, 0.24], [0.79, 0.34], [0.7, 0.4], [0.46, 0.37], [0, 0.37]], DARK);
-      k.ink("n", [[0, 0.285], [0.72, 0.3]], { lift: 0.012 });
-      k.ink("n", [[0.4, 0.2], [0.46, 0.37]], { lift: 0.012 });
-      k.tube("n", [[0.5, 0.425], [0.74, 0.44], [0.83, 0.47]], 0.012, { c: LAMP, glow: 0.85, ink: "none" });
-      k.lip("n", 0.11, 0.035, 0.05, 0.8, 0.45, BLACK);
-      k.patch("t", [[0.1, 1.82], [0.36, 1.78], [0.37, 1.71], [0.1, 1.75]], DARK);
-      k.ink("t", [[0, 2.06], [0.3, 2.02], [0.46, 1.8], [0.56, 1.4], [0.6, 1.04]], { round: true });
-      disc(b, 0, 0.575, 2.13, 1, 0.028, "#d8b04a");
-      k.ink("s", [[0.7, 0.9], [0.66, 0.22], [-0.36, 0.22], [-0.46, 0.5], [-0.4, 0.92]]);
-      k.handle(-0.26, 0.78);
-      k.patch("s", [[0.78, 0.2], [0.78, 0.27], [-0.72, 0.33], [-0.78, 0.2]], BLACK, { line: false });
-      k.patch("s", [[-0.6, 0.56], [-0.82, 0.74], [-0.84, 0.56], [-0.76, 0.4], [-0.66, 0.4]], DARK);
-      k.patch("b", [[0, 0.735], [0.52, 0.735], [0.84, 0.7], [0.88, 0.63], [0.56, 0.6], [0, 0.6]], DARK, { lift: 0.01 });
-      k.tube("b", [[0, 0.705], [0.5, 0.705], [0.72, 0.692], [0.86, 0.655]], 0.021, { c: TAIL, glow: 1, ink: "hull" }, { lift: 0.02 });
-      k.write("b", "PORSCHE", 0, 0.642, 0.042, STEEL, { gap: 0.55, lift: 0.02 });
-      k.plateOn(0, 0.475, -2.215, 0.4, 0.105);
-      k.ink("b", [[0.27, 0.46], [0.27, 0.59]]);
-      k.ink("b", [[0, 0.44], [0.8, 0.45]]);
-      k.patch("b", [[0.5, 0.41], [0.76, 0.44], [0.84, 0.5], [0.82, 0.36], [0.56, 0.33]], DARK, { lift: 0.01 });
-      k.net("b", [0.58, 0.78, 0.365, 0.43], 4, 3);
-      k.patch("b", [[0, 0.41], [0.34, 0.41], [0.44, 0.31], [0.74, 0.28], [0.62, 0.235], [0, 0.235]], BLACK, { lift: 0.012 });
-      k.pipes([-0.085, 0.085], 0.335, -2.25, 0.066, "#aab0bb");
-      k.diffuser(0.72, [-0.56, -0.38, -0.22, 0.22, 0.38, 0.56]);
-      for (let i = 0; i < 6; i++) {
-        const z = -1.46 - i * 0.062;
-        b.at(0, k.cab(z, 1)[1] + 0.01, z, 0, () => b.box(0.56 - i * 0.03, 0.012, 0.03, 0, 0, 0, { c: DARK, ink: "none" }), 0.32);
-      }
-      b.at(0, 1.3, -2.02, 0, () => {
-        b.rbox(1.66, 0.03, 0.25, 0, 0, 0, 0.012, { c: BLACK, ink: "hull", bottom: true });
-        for (const s of [1, -1]) b.box(0.022, 0.15, 0.32, s * 0.83, -0.1, 0, { c: BLACK, bottom: true });
-      }, 0.13);
-      for (const s of [1, -1]) b.bar([[s * 0.36, 1.33, -2], [s * 0.36, 1.38, -1.9], [s * 0.37, 1.24, -1.8], [s * 0.38, 0.93, -1.86]], 0.024, { c: BLACK, ink: "hull" }, 6);
-      k.mirror(0.62, 1.02, 0.78, G);
-    }
-  }
-];
 function face(b, w, h, x, y, z, c, k = {}) {
   b.box(w, h, 0.03, x, y, z, { c, ink: "thin", bottom: true, ...k });
 }
+var frame = (k, view, pts, r, c, o = {}) => {
+  const { side, lift, round, ...look } = o;
+  k.tube(view, round ? [...pts, pts[0], pts[1]] : [...pts, pts[0]], r, { c, ...look }, { side, lift, round, hard: !round });
+};
+var rod = (b, pts, r, k) => pts.slice(1).forEach((p, i) => {
+  const a = pts[i], n = Math.hypot(p[0] - a[0], p[1] - a[1], p[2] - a[2]) || 1, e2 = r * 0.55 / n;
+  b.bar([a.map((v3, j) => v3 - (p[j] - v3) * e2), p.map((v3, j) => v3 + (v3 - a[j]) * e2)], r, k, 6);
+});
+var quad = (x, y, w, h, cut = 0, lean = 0) => {
+  const a = w / 2, b = h / 2, f = (u, v3) => [x + u + lean * (v3 / h), y + v3];
+  return cut ? [f(-a + cut, -b), f(a - cut, -b), f(a, -b + cut), f(a, b - cut), f(a - cut, b), f(-a + cut, b), f(-a, b - cut), f(-a, -b + cut)] : [f(-a, -b), f(a, -b), f(a, b), f(-a, b)];
+};
+var profile2 = (b, x, pts, thick, k) => {
+  const area = pts.reduce((a, p, i) => {
+    const q = pts[(i + 1) % pts.length];
+    return a + p[0] * q[1] - q[0] * p[1];
+  }, 0);
+  b.at(x, 0, 0, -H, () => b.extrude(area < 0 ? [...pts].reverse() : pts, thick, 0, 0, 0, k));
+};
+var plaque = (b, z, pts, thick, k) => {
+  const area = pts.reduce((a, p, i) => {
+    const q = pts[(i + 1) % pts.length];
+    return a + p[0] * q[1] - q[0] * p[1];
+  }, 0);
+  b.extrude(area < 0 ? [...pts].reverse() : pts, thick, 0, 0, z, k);
+};
 
-// src/world/classics.ts
-var CLASSICS = [
-  {
-    id: "gtr",
-    name: "Nissan Skyline GT-R",
-    line: "Twin-turbo six  /  R34",
-    seat: { x: -0.36, y: 0.43, z: -0.12 },
-    back: 0.6,
-    rear: { x: [0.31, -0.31], y: 0.36, z: -0.76, back: 0.62, legs: 0.5 },
-    drive: { top: 36, push: 10.5, grip: 19, down: 5e-3, sharp: 9, brake: 22, slide: 0.5, gears: 6 },
-    voice: VOICES.gtr,
-    shape: {
-      z0: -2.28,
-      z1: 2.26,
-      tuck: 0.97,
-      w: [[-2.28, 0.78], [-2.18, 0.85], [-1.8, 0.89], [-1.32, 0.915], [-0.6, 0.87], [0.7, 0.86], [1.36, 0.905], [1.8, 0.88], [2.08, 0.84], [2.2, 0.78], [2.26, 0.7]],
-      mid: [[-2.28, 0.64], [-1.32, 0.64], [0, 0.62], [1.36, 0.62], [2.26, 0.46]],
-      low: [[-2.28, 0.32], [-1.8, 0.22], [0, 0.18], [1.9, 0.15], [2.26, 0.16]],
-      sx: [[-2.28, 0.7], [-1.32, 0.79], [-0.4, 0.78], [0.7, 0.76], [1.36, 0.77], [2, 0.72], [2.2, 0.66], [2.26, 0.6]],
-      sy: [[-2.28, 0.95], [-1.8, 0.99], [-1.32, 1.005], [-0.4, 0.97], [0.7, 0.94], [1.36, 0.925], [1.9, 0.87], [2.2, 0.81], [2.26, 0.77]],
-      top: [[-2.28, 0.96], [-1.5, 1.01], [0, 0.98], [0.85, 0.965], [1.36, 0.95], [1.9, 0.89], [2.2, 0.825], [2.26, 0.78]],
-      square: [[-2.28, 4], [2.26, 3.6]],
-      front: { z: 1.36, r: 0.335, w: 0.25, x: 0.79 },
-      rear: { z: -1.32, r: 0.335, w: 0.26, x: 0.79 },
-      house: { a: 0.94, c: -1.7, w: [[-1.7, 0.58], [-1.4, 0.66], [-0.6, 0.73], [0, 0.74], [0.5, 0.73], [0.76, 0.69], [0.94, 0.56]], h: [[-1.7, 1], [-1.2, 1.2], [-0.78, 1.355], [-0.3, 1.385], [0.16, 1.35], [0.94, 0.97]], rail: [[-1.62, 0.56, 1], [-1.2, 0.56, 1.13], [-0.76, 0.555, 1.285], [-0.3, 0.565, 1.325], [0.14, 0.58, 1.29], [0.78, 0.66, 0.99]], win: [[[-0.42, 0.08, 0.88], [0.12, 0.07, 0.87], [0.3, 0.07, 0.84], [0.66, 0.06, 0.14]], [[-1.12, 0.52, 0.58], [-0.82, 0.14, 0.8], [-0.5, 0.08, 0.87]]], screen: [0.16, 0.92], rear: [-1.6, -0.8], post: 0.09, crown: 4 }
-    },
-    paint: { body: "#2f62c4", seat: "#3d3a46", dash: "#34313b", rim: "#d5d9df" },
-    wheels: wheels("#c4c8d0", { spokes: 6, thin: 0.06, size: 0.77, hub: "#8d929c" }),
-    draw(k) {
-      const { b } = k, B = "#2f62c4";
-      k.patch("n", [[0.42, 0.625], [0.41, 0.735], [0.6, 0.755], [0.81, 0.785], [0.845, 0.73], [0.81, 0.655], [0.62, 0.63]], DARK);
-      for (const [x, r] of [[0.52, 0.046], [0.67, 0.042]]) for (const s of [1, -1]) {
-        const z = k.on("n", s * x, 0.69)[2];
-        disc(b, s * x, 0.69, z + 2e-3, 1, r, LAMP, { glow: 0.85, ink: "none" }, 0.014);
-      }
-      k.patch("n", [[0.745, 0.675], [0.775, 0.76], [0.83, 0.74], [0.8, 0.68]], "#ff9a3c", { glow: 0.3, lift: 0.01 });
-      k.patch("n", [[0, 0.635], [0.35, 0.635], [0.36, 0.725], [0, 0.73]], DARK);
-      k.ink("n", [[0, 0.68], [0.35, 0.68]], { lift: 0.012 });
-      face(b, 0.11, 0.05, 0, 0.655, 2.275, "#d1352c");
-      k.patch("n", [[0, 0.22], [0.47, 0.22], [0.52, 0.43], [0, 0.44]], DARK);
-      k.patch("n", [[0, 0.25], [0.45, 0.25], [0.48, 0.4], [0, 0.41]], "#6d7280", { lift: 0.01 });
-      for (const y of [0.29, 0.33, 0.37]) k.ink("n", [[0, y], [0.46, y]], { lift: 0.014 });
-      k.patch("n", [[0.6, 0.25], [0.6, 0.36], [0.8, 0.37], [0.8, 0.27]], DARK);
-      k.patch("n", [[0.6, 0.44], [0.6, 0.5], [0.76, 0.505], [0.76, 0.455]], "#e9ddc4", { glow: 0.3 });
-      face(b, 0.4, 0.11, 0, 0.46, 2.268, "#fbf3e4");
-      k.lip("n", 0.115, 0.045, 0.045, 0.87, 0.42, BLACK);
-      k.ink("n", [[0, 0.535], [0.83, 0.55]]);
-      k.ink("t", [[0.42, 2.2], [0.5, 1.6], [0.56, 0.98]]);
-      k.ink("t", [[0, 2.2], [0.42, 2.19]]);
-      for (const x of [0.36]) k.patch("t", [[x - 0.13, 1.6], [x + 0.11, 1.6], [x + 0.13, 1.47], [x - 0.1, 1.47]], DARK);
-      k.ink("s", [[0.72, 0.93], [0.74, 0.6], [0.7, 0.22], [-0.44, 0.22], [-0.62, 0.46], [-0.6, 0.95]]);
-      k.ink("s", [[2.1, 0.66], [1.8, 0.66]]);
-      k.ink("s", [[0.92, 0.73], [-0.8, 0.75], [-1, 0.78]]);
-      k.handle(-0.42, 0.83);
-      k.patch("s", [[0.95, 0.18], [0.95, 0.25], [-0.9, 0.27], [-0.9, 0.2]], "#27529f", { ...gloss });
-      for (const w of [k.s.front, k.s.rear]) k.ink("s", Array.from({ length: 9 }, (_, i) => {
-        const a = 0.15 + 2.85 * i / 8;
-        return [w.z - Math.cos(a) * 0.455, w.r + Math.sin(a) * 0.455];
-      }));
-      k.ink("b", [[0, 0.885], [0.77, 0.875]]);
-      k.ink("b", [[0.27, 0.875], [0.27, 0.55], [0, 0.55]]);
-      k.patch("b", [[0.31, 0.595], [0.31, 0.815], [0.795, 0.815], [0.8, 0.595]], "#1f3f86", { lift: 8e-3 });
-      for (const s of [1, -1]) for (const [x, r] of [[0.665, 0.1], [0.425, 0.082]]) {
-        const z = k.on("b", s * x, 0.705)[2];
-        disc(b, s * x, 0.705, z + 4e-3, -1, r * 1.1, "#2b2933", {}, 0.01);
-        disc(b, s * x, 0.705, z - 0.012, -1, r, TAIL, { glow: 0.6 }, 0.022);
-        disc(b, s * x, 0.705, z - 0.04, -1, r * 0.62, "#c9281c", { glow: 0.4, ink: "thin" }, 6e-3);
-        disc(b, s * x, 0.705, z - 0.047, -1, r * 0.32, "#ffb09a", { glow: 0.5, ink: "none" }, 6e-3);
-      }
-      k.plateOn(0, 0.6, -2.295, 0.44, 0.125);
-      k.write("b", "SKYLINE", 0.5, 0.848, 0.038, "#f3f5f8", { gap: 0.4 });
-      k.write("b", "GT-R", -0.58, 0.848, 0.042, "#f3f5f8", { gap: 0.4 });
-      k.ink("b", [[0, 0.525], [0.85, 0.525]], { thick: true });
-      k.patch("b", [[0.6, 0.425], [0.6, 0.475], [0.8, 0.475], [0.8, 0.425]], "#ff8a3a", { glow: 0.3, lift: 0.01 });
-      k.patch("b", [[0, 0.385], [0.66, 0.385], [0.74, 0.33], [0, 0.33]], BLACK, { lift: 0.01 });
-      k.diffuser(0.82, [-0.34, -0.2, -0.07, 0.07, 0.2, 0.34]);
-      b.at(-0.56, 0.315, -2.34, 0, () => {
-        b.lathe([[0.06, 0], [0.08, 0], [0.08, 0.22], [0.06, 0.22]], 0, 0, 0, { c: STEEL, ink: "hull", ...gloss }, 16, false);
-        b.lathe([[0.066, 0.05], [0, 0.05]], 0, 0, 0, { c: DARK, ink: "none" }, 14, false);
-      }, H);
-      k.wing(-2.06, 1.3, 0.84, 0.26, 0.97, B, 0.16, 0.7, 0.1);
-      k.mirror(0.6, 1.04, 0.84, B);
+// src/world/cars/chiron.ts
+var SKY = "#3fa6ea";
+var NAVY = "#1b2748";
+var CARBON = "#2a2a36";
+var PIT = "#14131a";
+var CHROME = "#e6ebf0";
+var C = [[-0.7, 0.905], [-0.768, 0.82], [-0.79, 0.71], [-0.752, 0.575], [-0.645, 0.445], [-0.475, 0.345], [-0.24, 0.275], [0.1, 0.236], [0.9, 0.222]];
+var chiron = {
+  id: "chiron",
+  name: "Bugatti Chiron",
+  line: "W16  /  1500 hp",
+  seat: { x: 0.37, y: 0.31, z: -0.2 },
+  back: 0.78,
+  drive: { top: 44, push: 13, grip: 19, down: 6e-3, sharp: 9, brake: 24, slide: 0.2, gears: 7 },
+  voice: VOICES.chiron,
+  shape: {
+    z0: -2.27,
+    z1: 2.27,
+    tuck: 0.93,
+    w: [[-2.27, 0.88], [-2.2, 0.945], [-2.05, 0.985], [-1.8, 1.005], [-1.355, 1.02], [-0.7, 0.985], [0, 0.955], [0.8, 0.955], [1.355, 1], [1.75, 0.985], [1.98, 0.93], [2.13, 0.8], [2.23, 0.58], [2.27, 0.36]],
+    mid: [[-2.27, 0.62], [-1.355, 0.66], [0, 0.55], [1.355, 0.58], [2.27, 0.42]],
+    low: [[-2.27, 0.3], [-2, 0.24], [-1.75, 0.17], [0, 0.13], [1.8, 0.14], [2.27, 0.15]],
+    sx: [[-2.27, 0.7], [-2.15, 0.77], [-1.9, 0.81], [-1.355, 0.83], [-0.5, 0.84], [0.4, 0.8], [1.355, 0.79], [1.75, 0.75], [1.98, 0.67], [2.13, 0.54], [2.23, 0.36], [2.27, 0.22]],
+    sy: [[-2.27, 0.885], [-2.15, 0.935], [-1.9, 0.975], [-1.355, 0.995], [-0.8, 0.965], [0, 0.9], [0.8, 0.875], [1.355, 0.875], [1.7, 0.825], [1.92, 0.755], [2.08, 0.68], [2.2, 0.6], [2.27, 0.53]],
+    top: [[-2.27, 0.87], [-2.1, 0.91], [-1.8, 0.95], [-1.355, 0.98], [0, 0.95], [1, 0.9], [1.355, 0.86], [1.7, 0.805], [1.95, 0.755], [2.1, 0.715], [2.2, 0.675], [2.27, 0.625]],
+    square: [[-2.27, 2.7], [2.27, 2.5]],
+    cave: [[-0.95, 0], [-0.45, 0.035], [0.4, 0.035], [0.95, 0]],
+    front: { z: 1.355, r: 0.345, w: 0.27, x: 0.865, gap: 0.035 },
+    rear: { z: -1.355, r: 0.362, w: 0.34, x: 0.85, gap: 0.035 },
+    house: {
+      a: 1.22,
+      c: -1.86,
+      w: [[-1.86, 0.36], [-1.6, 0.56], [-1.2, 0.72], [-0.6, 0.82], [0.2, 0.815], [0.7, 0.755], [1, 0.62], [1.22, 0.32]],
+      h: [[-1.86, 0.965], [-1.5, 1.045], [-1, 1.135], [-0.5, 1.192], [-0.05, 1.212], [0.22, 1.195], [0.7, 1.055], [1.22, 0.885]],
+      rail: [[-1.8, 0.3, 0.955], [-1.4, 0.46, 1.025], [-0.95, 0.56, 1.085], [-0.5, 0.61, 1.135], [0, 0.63, 1.15], [0.25, 0.645, 1.115], [0.6, 0.68, 1.01], [0.95, 0.64, 0.905]],
+      win: [[[-0.36, 0.03, 0.86], [-0.1, 0.03, 0.9], [0.3, 0.03, 0.9], [0.6, 0.03, 0.86], [0.88, 0.03, 0.08]], [[-0.72, 0.03, 0.12], [-0.62, 0.03, 0.56], [-0.5, 0.03, 0.76], [-0.4, 0.03, 0.84]]],
+      screen: [0.18, 1.2],
+      post: 0.07,
+      crown: 2.5
     }
   },
-  {
-    id: "mustang",
-    name: "Shelby Mustang GT350",
-    line: "1967 fastback  /  V8, 306 hp",
-    seat: { x: 0.34, y: 0.44, z: -0.26 },
-    back: 0.74,
-    rear: { x: [0.29, -0.29], y: 0.36, z: -0.84, back: 0.66, legs: 0.5 },
-    drive: { top: 33, push: 9, grip: 15, down: 0, sharp: 7, brake: 17, slide: 0.8, gears: 4 },
-    voice: VOICES.mustang,
-    shape: {
-      z0: -2.3,
-      z1: 2.34,
-      tuck: 0.94,
-      w: [[-2.3, 0.8], [-2.15, 0.85], [-1.3, 0.9], [-0.5, 0.87], [0.5, 0.86], [1.42, 0.875], [2.1, 0.85], [2.27, 0.82], [2.34, 0.77]],
-      mid: [[-2.3, 0.7], [-1.3, 0.68], [0, 0.62], [1.42, 0.68], [2.34, 0.7]],
-      low: [[-2.3, 0.4], [-1.7, 0.27], [0, 0.22], [1.8, 0.26], [2.34, 0.34]],
-      sx: [[-2.3, 0.72], [-1.3, 0.81], [-0.5, 0.79], [0.5, 0.77], [1.42, 0.765], [2.1, 0.74], [2.34, 0.7]],
-      sy: [[-2.3, 0.93], [-1.9, 0.97], [-1.3, 1.005], [-0.8, 0.985], [-0.3, 0.93], [0.5, 0.94], [1.42, 0.93], [2.1, 0.885], [2.34, 0.845]],
-      top: [[-2.3, 0.96], [-1.8, 0.99], [0, 0.98], [0.7, 0.985], [1.42, 0.965], [2.1, 0.905], [2.34, 0.855]],
-      square: [[-2.3, 3], [2.34, 3]],
-      front: { z: 1.42, r: 0.335, w: 0.22, x: 0.77 },
-      rear: { z: -1.3, r: 0.34, w: 0.25, x: 0.78 },
-      house: { a: 0.76, c: -2.18, w: [[-2.18, 0.54], [-1.6, 0.63], [-0.9, 0.69], [-0.3, 0.71], [0.3, 0.71], [0.58, 0.67], [0.76, 0.54]], h: [[-2.18, 0.965], [-1.4, 1.18], [-0.7, 1.325], [-0.3, 1.345], [0.06, 1.315], [0.76, 0.995]], rail: [[-2.05, 0.53, 0.975], [-1.3, 0.55, 1.14], [-0.7, 0.555, 1.265], [-0.25, 0.565, 1.29], [0.06, 0.58, 1.25], [0.62, 0.635, 1.01]], win: [[[-0.56, 0.09, 0.87], [0, 0.08, 0.87], [0.2, 0.08, 0.84], [0.52, 0.07, 0.14]]], screen: [0.08, 0.74], rear: [-1.86, -0.8], post: 0.11, crown: 3.4 }
-    },
-    paint: { body: "#24406f", seat: "#3a3742", dash: "#34313b", rim: "#c9ced6" },
-    wheels: wheels("#b8bdc7", { spokes: 10, thin: 0.032, size: 0.72, hub: STEEL, stripe: "#e9ecef" }),
-    draw(k) {
-      const { b } = k, N2 = "#24406f", W = "#fbf3e4";
-      k.patch("t", [[0.09, 2.31], [0.31, 2.31], [0.31, 0.8], [0.09, 0.8]], W, { ...gloss });
-      k.patch("ct", [[0.09, 0.04], [0.31, 0.04], [0.31, -0.76], [0.09, -0.76]], W, { ...gloss });
-      k.patch("t", [[0.09, -2.2], [0.31, -2.2], [0.31, -2.28], [0.09, -2.28]], W, { ...gloss });
-      b.at(0, 0, 0, 0, () => b.loft([[1.66, 0, 0.28], [1.45, 0.055, 0.27], [1, 0.045, 0.25], [0.86, 0, 0.24]].map(([z, h, w]) => {
-        const y = k.top(z);
-        return [[-w, y - 0.01, z], [w, y - 0.01, z], [w * 0.86, y + h, z], [-w * 0.86, y + h, z]];
-      }), { c: N2, ink: "hull", ...gloss }));
-      for (const s of [1, -1]) b.at(s * 0.165, k.top(1.4) + 0.056, 1.22, 0, () => b.box(0.17, 6e-3, 0.48, 0, 0, 0, { c: W, ink: "none" }), 0.03);
-      b.at(0, k.top(1.55) + 0.012, 1.6, 0, () => b.box(0.4, 0.035, 0.02, 0, 0, 0, { c: DARK, ink: "thin" }), -0.4);
-      k.patch("n", [[0, 0.53], [0.56, 0.53], [0.62, 0.58], [0.62, 0.77], [0.56, 0.82], [0, 0.82]], DARK);
-      for (const y of [0.6, 0.67, 0.74]) k.ink("n", [[0, y], [0.58, y]], { lift: 0.012 });
-      k.tube("n", [[0, 0.825], [0.56, 0.825], [0.625, 0.77], [0.625, 0.58], [0.56, 0.525], [0, 0.525]], 0.01, { c: STEEL, ink: "none" });
-      for (const s of [1, -1]) {
-        disc(b, s * 0.725, 0.7, 2.335, 1, 0.098, STEEL, {}, 0.03);
-        disc(b, s * 0.725, 0.7, 2.362, 1, 0.078, LAMP, { glow: 0.6, ink: "none" }, 0.03);
-        disc(b, s * 0.12, 0.675, 2.36, 1, 0.088, STEEL, {}, 0.03);
-        disc(b, s * 0.12, 0.675, 2.388, 1, 0.07, LAMP, { glow: 0.5, ink: "none" }, 0.03);
-      }
-      k.patch("n", [[0.18, 0.37], [0.18, 0.42], [0.5, 0.42], [0.48, 0.37]], DARK);
-      b.bar([[-0.9, 0.47, 2.06], [-0.84, 0.47, 2.32], [-0.5, 0.47, 2.4], [0.5, 0.47, 2.4], [0.84, 0.47, 2.32], [0.9, 0.47, 2.06]], 0.042, { c: STEEL, ink: "hull", ...gloss }, 8);
-      b.bar([[-0.88, 0.53, -2.02], [-0.82, 0.53, -2.29], [-0.5, 0.53, -2.35], [0.5, 0.53, -2.35], [0.82, 0.53, -2.29], [0.88, 0.53, -2.02]], 0.042, { c: STEEL, ink: "hull", ...gloss }, 8);
-      k.ink("s", [[0.56, 0.93], [0.54, 0.28], [-0.6, 0.28], [-0.74, 0.52], [-0.7, 0.94]]);
-      k.ink("s", [[2.26, 0.74], [0.5, 0.7], [-0.6, 0.62]]);
-      k.ink("s", [[-0.44, 0.9], [-0.9, 0.8], [-0.96, 0.6], [-0.6, 0.62]], { round: true });
-      k.patch("s", [[-0.86, 0.8], [-1.02, 0.8], [-1, 0.56], [-0.86, 0.52]], DARK);
-      k.patch("s", [[1, 0.285], [1, 0.385], [-0.86, 0.385], [-0.86, 0.285]], W, { line: false });
-      k.patch("s", [[1, 0.315], [1, 0.335], [-0.86, 0.335], [-0.86, 0.315]], N2, { line: false, lift: 0.01 });
-      k.handle(-0.46, 0.8, STEEL);
-      k.patch("cs", [[-0.68, 1.03], [-0.72, 1.2], [-1.02, 1.13], [-1.1, 1.05]], DARK);
-      for (const z of [-0.78, -0.86, -0.94, -1.02]) k.ink("cs", [[z, 1.05], [z + 0.03, 1.17]], { lift: 0.012 });
-      k.patch("b", [[0, 0.625], [0.785, 0.625], [0.785, 0.875], [0, 0.885]], "#2b2933", { lift: 8e-3 });
-      k.tube("b", [[0, 0.885], [0.785, 0.875], [0.785, 0.625], [0, 0.62]], 8e-3, { c: STEEL, ink: "none" });
-      for (const s of [1, -1]) {
-        b.rbox(0.535, 0.15, 0.03, s * 0.475, 0.675, -2.318, 0.012, { c: "#c9281c", glow: 0.5, ink: "hull" });
-        b.box(0.5, 0.05, 6e-3, s * 0.475, 0.722, -2.335, { c: "#ff6a50", glow: 0.8, ink: "none" });
-        for (let i = 0; i < 8; i++) b.box(8e-3, 0.15, 0.01, s * (0.245 + i * 0.0655), 0.675, -2.336, { c: STEEL, ink: "none" });
-      }
-      disc(b, 0, 0.755, -2.315, -1, 0.088, STEEL, gloss, 0.045);
-      disc(b, 0, 0.755, -2.365, -1, 0.058, "#24406f", { ink: "thin" }, 8e-3);
-      k.write("b", "SHELBY", 0, 0.922, 0.044, "#f3f5f8", { gap: 1.1 });
-      k.plateOn(0, 0.385, -2.36, 0.36, 0.115);
-      for (const s of [1, -1]) {
-        b.rbox(0.06, 0.15, 0.05, s * 0.4, 0.455, -2.37, 0.02, { c: STEEL, ink: "hull" });
-        b.box(0.1, 0.05, 0.01, s * 0.58, 0.415, -2.335, { c: "#f6ecd8", glow: 0.3, ink: "thin" });
-      }
-      k.pipes([-0.5, 0.5], 0.335, -2.34, 0.052);
-      b.at(0, 0.985, -2.22, 0, () => b.rbox(1.66, 0.07, 0.2, 0, 0, 0, 0.022, { c: N2, ink: "hull", ...gloss }), 0.28);
-      for (const s of [1, -1]) b.at(s * 0.2, 1.013, -2.2, 0, () => b.box(0.22, 6e-3, 0.16, 0, 0.012, 0, { c: W, ink: "none" }), 0.28);
-      k.mirror(0.42, 1.03, 0.8, STEEL);
+  paint: { body: SKY, roof: NAVY, post: NAVY, seat: "#c07a42", dash: "#33405f", rim: STEEL, cuts: [-0.8, 1.72], tone: (z, q) => z < -0.8 || z > 1.72 && q < 0.2 ? NAVY : void 0 },
+  wheels: wheels("#3b93d6", { spokes: 5, size: 0.8, dish: 0.05, hub: NAVY, side: "#1f2c4c", ring: "#dfe6ee", arms: [[[0.14, 0, 0.1], [0.48, 0, 0.085], [0.66, -11, 0.07], [0.98, -20, 0.08]], [[0.46, 0, 0.08], [0.66, 11, 0.07], [0.98, 20, 0.08]], [[0.14, 36, 0.07], [0.6, 36, 0.055], [0.98, 36, 0.07]]] }),
+  draw(k) {
+    const { b } = k, navy = { ...gloss, line: false };
+    k.patch("s", [...C, [0.9, 0.14], [0, 0.136], [-0.84, 0.156], [-0.84, 0.97]], NAVY, { ...navy, lift: 4e-3 });
+    k.patch("s", [[1, 0.205], [1, 0.12], [0.88, 0.12], [0.88, 0.205]], NAVY, { line: false, lift: 4e-3 });
+    k.dent("s", [[-0.735, 0.895], [-0.803, 0.82], [-0.826, 0.71], [-0.787, 0.565], [-0.72, 0.485], [-0.765, 0.48], [-0.845, 0.56], [-0.885, 0.71], [-0.855, 0.84], [-0.79, 0.915]], 0.05, PIT, null, { line: false });
+    k.tube("s", C, 0.0175, { c: CHROME, ...gloss }, { round: true });
+    for (const s of [1, -1]) b.bar([[0.93, 0.06], [0.8, 0.3], [0.62, 0.44], [0.4, 0.475], [0.1, 0.482], [-0.2, 0.482], [-0.42, 0.47], [-0.56, 0.4], [-0.66, 0.25], [-0.705, 0.03]].map(([z, f]) => {
+      const p = k.cab(z, f, s);
+      return [p[0] + s * 9e-3, p[1] + 4e-3, p[2]];
+    }), 0.0155, { c: CHROME, ink: "hull", ...gloss }, 6);
+    k.ink("s", [[0.9, 0.885], [0.905, 0.6], [0.895, 0.225]], { round: true });
+    k.ink("s", [[-0.385, 0.9], [-0.4, 0.74], [-0.33, 0.52], [-0.16, 0.262]], { round: true });
+    k.ink("s", [[1, 0.3], [1.75, 0.25]]);
+    k.patch("s", [[-0.08, 0.655], [-0.24, 0.675], [-0.37, 0.655], [-0.35, 0.615], [-0.22, 0.59], [-0.1, 0.615]], "#2b7fc0", { round: true });
+    k.tube("s", [[-0.1, 0.64], [-0.34, 0.64]], 0.01, { c: CHROME });
+    k.ink("t", [[0.16, 2.08], [0.3, 1.86], [0.46, 1.5], [0.6, 1.1]], { round: true });
+    k.ink("t", [[0.36, 1.94], [0.6, 1.8], [0.8, 1.68]], { round: true });
+    k.tube("t", [[0, 2.1], [0, 1.24]], 8e-3, { c: "#2f8fd2", ink: "thin" });
+    b.bar([1.18, 0.8, 0.45, 0.18, -0.15, -0.5].map((z) => [0, k.cab(z, 1)[1] + 4e-3, z]), 0.01, { c: NAVY, ink: "none" }, 5);
+    b.loft([[-0.35, 0.016, 4e-3], [-0.62, 0.02, 0.022], [-0.95, 0.022, 0.052], [-1.35, 0.022, 0.07], [-1.66, 0.02, 0.06], [-1.9, 0.014, 0.012]].map(([z, w, h]) => {
+      const y = k.cab(Math.max(z, -1.85), 1)[1];
+      return [[-w, y - 0.06, z], [w, y - 0.06, z], [w * 0.45, y + h, z], [-w * 0.45, y + h, z]];
+    }), { c: "#5c6a8f", ink: "hull", ...gloss });
+    k.dent("ct", [[0.055, -0.72], [0.36, -0.74], [0.435, -0.84], [0.44, -1.02], [0.37, -1.36], [0.055, -1.44]], 0.17, PIT, null, { wall: "#232a42" });
+    for (const s of [1, -1]) {
+      b.at(s * 0.225, k.on("ct", 0.2, -1.1)[1] - 0.165, -1.06, 0, () => {
+        b.rbox(0.25, 0.11, 0.44, 0, 0, 0, 0.035, { c: "#c6cad3", ink: "hull", ...gloss });
+        b.rbox(0.12, 0.012, 0.24, 0, 0.108, 0.02, 5e-3, { c: "#3a3947", ink: "thin" });
+      }, 0.22);
     }
-  },
-  {
-    id: "fiat",
-    name: "Fiat 500",
-    line: "Two cylinders  /  18 hp",
-    seat: { x: 0.29, y: 0.5, z: -0.16 },
-    back: 0.68,
-    rear: { x: [0.24, -0.24], y: 0.36, z: -0.6, back: 0.56, legs: 0.44 },
-    drive: { top: 21, push: 5.5, grip: 13, down: 0, sharp: 8, brake: 14, slide: 0.15, gears: 4 },
-    voice: VOICES.fiat,
-    shape: {
-      z0: -1.5,
-      z1: 1.5,
-      tuck: 0.93,
-      w: [[-1.5, 0.3], [-1.44, 0.44], [-1.25, 0.57], [-0.93, 0.655], [-0.5, 0.665], [0.4, 0.66], [0.93, 0.65], [1.22, 0.57], [1.42, 0.43], [1.5, 0.28]],
-      mid: [[-1.5, 0.6], [0, 0.6], [1.5, 0.56]],
-      low: [[-1.5, 0.34], [-1.1, 0.25], [0, 0.23], [1.1, 0.24], [1.5, 0.32]],
-      sx: [[-1.5, 0.2], [-1.25, 0.42], [-0.8, 0.55], [0.4, 0.55], [0.93, 0.5], [1.22, 0.41], [1.42, 0.28], [1.5, 0.16]],
-      sy: [[-1.5, 0.76], [-1.25, 0.87], [-0.8, 0.94], [0.4, 0.935], [0.75, 0.925], [1, 0.895], [1.22, 0.84], [1.42, 0.74], [1.5, 0.66]],
-      top: [[-1.5, 0.79], [-1.25, 0.92], [-0.8, 1], [0.5, 1], [0.8, 0.965], [1.05, 0.91], [1.25, 0.85], [1.42, 0.765], [1.5, 0.69]],
-      square: [[-1.5, 2.3], [0, 2.8], [1.5, 2.2]],
-      front: { z: 0.93, r: 0.275, w: 0.15, x: 0.585 },
-      rear: { z: -0.93, r: 0.275, w: 0.15, x: 0.595 },
-      house: { a: 0.68, c: -1.28, w: [[-1.28, 0.34], [-1, 0.49], [-0.6, 0.57], [0, 0.585], [0.4, 0.57], [0.56, 0.53], [0.68, 0.4]], h: [[-1.28, 0.945], [-1, 1.22], [-0.62, 1.425], [-0.2, 1.475], [0.2, 1.42], [0.68, 0.985]], rail: [[-1.2, 0.36, 0.97], [-0.92, 0.43, 1.19], [-0.58, 0.465, 1.36], [-0.1, 0.48, 1.4], [0.18, 0.485, 1.355], [0.56, 0.5, 1]], win: [[[-0.28, 0.1, 0.89], [0.12, 0.09, 0.88], [0.24, 0.09, 0.84], [0.47, 0.08, 0.18]], [[-0.94, 0.36, 0.56], [-0.72, 0.13, 0.78], [-0.36, 0.1, 0.89]]], screen: [0.2, 0.665], rear: [-1.15, -0.62], post: 0.13, crown: 3 }
-    },
-    paint: { body: "#8fcbe2", seat: "#b5473a", dash: "#8fcbe2", rim: "#f3ead4" },
-    wheels: wheels("#f3ead4", { plain: "#dfe3e8", size: 0.74 }),
-    draw(k) {
-      const { b } = k;
-      k.tube("s", [[1.2, 0.6], [0.6, 0.6], [-0.6, 0.6], [-1.22, 0.6]], 0.011, { c: STEEL });
-      k.ink("s", [[0.48, 0.93], [0.46, 0.3], [-0.36, 0.3], [-0.4, 0.93]]);
-      k.handle(-0.26, 0.8, STEEL);
-      k.ink("t", [[0, 1.36], [0.18, 1.3], [0.36, 0.95], [0.42, 0.72]], { round: true });
-      k.tube("t", [[0, 1.4], [0, 0.72]], 8e-3, { c: STEEL, ink: "none" });
-      for (const s of [1, -1]) {
-        const p = k.on("n", s * 0.43, 0.7);
-        b.at(p[0], p[1], p[2] - 0.02, s * 0.22, () => {
-          b.lathe([[0.108, -0.06], [0.108, 0.035], [0.09, 0.045]], 0, 0, 0, { c: STEEL, ink: "hull", ...gloss }, 18);
-          b.lathe([[0.092, 0.038], [0.06, 0.062], [0, 0.072]], 0, 0, 0, { c: LAMP, glow: 0.6, ink: "none" }, 16);
-        }, H - 0.16);
-        const q = k.on("n", s * 0.43, 0.5);
-        b.ball(0.034, 0.034, 0.022, q[0], q[1], q[2], { c: "#ff9a3c", glow: 0.4, ink: "hull" }, 0, 6);
-        const r = k.on("b", s * 0.45, 0.6);
-        b.rbox(0.055, 0.13, 0.05, r[0], 0.54, r[2], 0.02, { c: TAIL, glow: 0.5, ink: "hull" });
-        const t = k.on("t", s * 0.3, 1.1);
-        b.ball(0.03, 0.03, 0.045, t[0], t[1] + 0.01, t[2], { c: STEEL, ink: "hull" }, 0, 6);
+    k.ink("ct", [[0.5, -0.2], [0.56, -0.8], [0.5, -1.5]], { round: true });
+    const shoe = [[0, 0.69], [0.1, 0.683], [0.175, 0.65], [0.222, 0.575], [0.236, 0.47], [0.226, 0.355], [0.2, 0.265], [0.172, 0.19], [0.135, 0.168], [0.045, 0.168], [0, 0.186]];
+    k.dent("n", shoe, 0.05, PIT, () => {
+      for (let i = -5; i < 6; i++) {
+        k.tube("n", [[i * 0.042 - 0.09, 0.16], [i * 0.042 + 0.09, 0.66]].map(([x, y]) => [Math.max(-0.215, Math.min(0.215, x)), y]), 26e-4, { c: "#5a5866", ink: "none" }, { side: 1 });
+        k.tube("n", [[i * 0.042 + 0.09, 0.16], [i * 0.042 - 0.09, 0.66]].map(([x, y]) => [Math.max(-0.215, Math.min(0.215, x)), y]), 26e-4, { c: "#5a5866", ink: "none" }, { side: 1 });
       }
-      const n = k.on("n", 0, 0.66)[2];
-      b.at(0, 0.62, n + 0.012, 0, () => {
-        b.rbox(0.12, 0.055, 0.02, 0, 0, 0, 8e-3, { c: "#c93a33", ink: "hull" });
-        for (const s of [1, -1]) b.bar([[s * 0.06, 0.03, 0], [s * 0.2, 0.035, -0.012], [s * 0.29, 0.045, -0.05]], 0.01, { c: STEEL, ink: "hull" }, 5);
-      });
-      b.bar([[-0.6, 0.37, 1.22], [-0.42, 0.37, 1.47], [0, 0.37, 1.58], [0.42, 0.37, 1.47], [0.6, 0.37, 1.22]], 0.034, { c: STEEL, ink: "hull", ...gloss }, 7);
-      b.bar([[-0.6, 0.38, -1.22], [-0.42, 0.38, -1.47], [0, 0.38, -1.58], [0.42, 0.38, -1.47], [0.6, 0.38, -1.22]], 0.034, { c: STEEL, ink: "hull", ...gloss }, 7);
-      for (const s of [1, -1]) for (const z of [1.535, -1.535]) b.rbox(0.045, 0.11, 0.045, s * 0.26, 0.32, z, 0.018, { c: STEEL, ink: "hull" });
-      k.ink("b", [[0, 0.845], [0.2, 0.835], [0.3, 0.76], [0.315, 0.46], [0, 0.445]], { thick: true });
-      for (let i = 0; i < 6; i++) k.patch("b", [[0.045, 0.715 + i * 0.019], [0.225, 0.712 + i * 0.018], [0.215, 0.722 + i * 0.018], [0.045, 0.725 + i * 0.019]], DARK, { line: false });
-      {
-        const z = k.on("b", 0, 0.57)[2];
-        k.plateOn(0, 0.505, z - 0.012, 0.31, 0.105);
-        b.rbox(0.13, 0.035, 0.05, 0, 0.63, z + 5e-3, 0.012, { c: STEEL, ink: "hull" });
-        b.box(0.09, 0.012, 0.02, 0, 0.622, z - 0.012, { c: LAMP, glow: 0.6, ink: "none" });
-      }
-      b.rbox(0.075, 0.022, 0.03, 0, 0.465, k.on("b", 0, 0.47)[2] - 0.01, 8e-3, { c: STEEL, ink: "hull" });
-      k.write("b", "FIAT 500", -0.185, 0.664, 0.027, null, { gap: 0.35 });
-      k.pipes([-0.3], 0.28, -1.5, 0.026);
-      for (const s of [1, -1]) {
-        const q = k.on("b", s * 0.45, 0.74);
-        b.ball(0.024, 0.024, 0.014, q[0], q[1] - 0.02, q[2] - 4e-3, { c: "#ff9a3c", glow: 0.5, ink: "hull" }, 0, 6);
-      }
-      k.mirror(0.4, 1.05, 0.58, STEEL);
-      k.patch("ct", [[0, 0.12], [0.36, 0.1], [0.36, -0.5], [0, -0.52]], "#5a4a42");
-      for (const z of [-0.08, -0.22, -0.36]) k.ink("ct", [[0, z], [0.36, z]], { lift: 0.012 });
-      b.bar([-0.32, -0.16, 0, 0.16, 0.32].map((x) => {
-        const p = k.on("ct", x, -0.5);
-        return [x, p[1] + 0.02, -0.51];
-      }), 0.035, { c: "#5a4a42", ink: "hull" }, 6);
+    }, { wall: "#3a3947" });
+    k.tube("n", shoe, 0.0165, { c: CHROME, ...gloss });
+    {
+      const q = k.on("n", 0, 0.6);
+      b.at(0, 0.598, q[2] + 0.012, 0, () => {
+        b.ball(0.07, 0.036, 0.012, 0, 0, 0, { c: CHROME, ink: "hull" }, 0, 8);
+        b.ball(0.062, 0.03, 0.016, 0, 0, 2e-3, { c: "#d1352c", ink: "none" }, 0, 8);
+      }, -0.25);
     }
-  },
-  {
-    id: "gwagon",
-    name: "Mercedes G-Class",
-    line: "V8 biturbo  /  585 hp",
-    seat: { x: 0.37, y: 0.86, z: -0.06 },
-    back: 0.35,
-    rear: { x: [0.43, 0, -0.43], y: 0.9, z: -0.98, back: 0.34, legs: 0.62 },
-    drive: { top: 29, push: 8, grip: 13, down: 0, sharp: 7, brake: 17, slide: 0.3, gears: 6 },
-    voice: VOICES.gwagon,
-    shape: {
-      z0: -2.12,
-      z1: 2.1,
-      tuck: 0.99,
-      w: [[-2.12, 0.84], [-2.06, 0.87], [0, 0.875], [1, 0.865], [2.02, 0.86], [2.1, 0.82]],
-      mid: [[-2.12, 0.8], [2.1, 0.78]],
-      low: [[-2.12, 0.5], [-1.8, 0.44], [0, 0.42], [1.8, 0.44], [2.1, 0.5]],
-      sx: [[-2.12, 0.82], [-2.06, 0.85], [0, 0.855], [0.78, 0.845], [2.02, 0.84], [2.1, 0.8]],
-      sy: [[-2.12, 1.2], [0.7, 1.2], [0.8, 1.125], [1.4, 1.115], [2.02, 1.09], [2.1, 1.06]],
-      top: [[-2.12, 1.2], [0.7, 1.2], [0.8, 1.14], [2.02, 1.1], [2.1, 1.065]],
-      square: [[-2.12, 9], [2.1, 9]],
-      front: { z: 1.36, r: 0.405, w: 0.27, x: 0.8, gap: 0.075 },
-      rear: { z: -1.34, r: 0.405, w: 0.27, x: 0.8, gap: 0.075 },
-      house: { a: 0.8, c: -2.09, w: [[-2.09, 0.82], [0.62, 0.83], [0.72, 0.8], [0.8, 0.72]], h: [[-2.09, 1.24], [-1.99, 1.93], [-1, 1.985], [0.2, 1.975], [0.42, 1.93], [0.8, 1.22]], rail: [[-2.08, 0.8, 1.23], [-1.99, 0.745, 1.875], [-0.8, 0.745, 1.9], [0.2, 0.745, 1.895], [0.4, 0.745, 1.85], [0.76, 0.79, 1.24]], win: [[[-0.38, 0.09, 0.87], [0.32, 0.09, 0.87], [0.4, 0.09, 0.84], [0.62, 0.09, 0.3]], [[-1.16, 0.09, 0.87], [-0.48, 0.09, 0.87]], [[-1.9, 0.09, 0.87], [-1.26, 0.09, 0.87]]], screen: [0.425, 0.79], post: 0.05, crown: 9 }
-    },
-    paint: { body: "#4f5c46", seat: "#8a5532", dash: "#34313b", rim: "#3a3843" },
-    wheels: wheels("#b8bdc7", { spokes: 5, fork: 0.26, thin: 0.055, size: 0.72, hub: STEEL }),
-    draw(k) {
-      const { b } = k, G = "#4f5c46", S2 = { c: G, ink: "hull", ...gloss };
-      for (const s of [1, -1]) {
-        b.box(0.045, 0.075, 1.72, s * 0.895, 0.8, 0.02, { c: BLACK, top: STEEL, ink: "thin", bottom: true });
-        b.box(0.045, 0.075, 0.34, s * 0.885, 0.8, -1.92, { c: BLACK, top: STEEL, ink: "thin", bottom: true });
-        for (const w of [k.s.front, k.s.rear]) {
-          const R = w.r + 0.115;
-          b.loft(Array.from({ length: 11 }, (_, i) => {
-            const a = -0.12 + (Math.PI + 0.24) * i / 10, y = (r) => w.r + Math.sin(a) * r, z = (r) => w.z - Math.cos(a) * r;
-            return [[s * 0.84, y(R + 0.035), z(R + 0.035)], [s * 0.985, y(R + 0.015), z(R + 0.015)], [s * 0.985, y(R - 0.045), z(R - 0.045)], [s * 0.84, y(R - 0.04), z(R - 0.04)]];
-          }), S2);
-        }
-        b.box(0.13, 0.05, 1.52, s * 0.92, 0.4, 0, { c: "#8d929c", top: STEEL, ink: "thin", bottom: true });
-        for (const z of [0.66, -0.43, -1.21]) k.ink("s", [[z, 0.52], [z, 1.18]]);
-        for (const z of [-0.3, -1.08]) {
-          b.rbox(0.03, 0.035, 0.17, s * 0.89, 1.03, z, 0.01, { c: STEEL, ink: "hull" });
-        }
-        for (const z of [0.62, -0.36]) for (const y of [0.72, 1.08]) b.cyl(0.018, 0.018, 0.07, s * 0.885, y, z, { c: BLACK, ink: "none" }, 6);
-        b.bar([[s * 0.775, 1.9, 0.3], [s * 0.775, 1.93, -0.8], [s * 0.775, 1.9, -1.96]], 0.016, { c: BLACK, ink: "none" }, 5);
+    k.dent("n", [[0.47, 0.665], [0.585, 0.59], [0.8, 0.585], [0.955, 0.6], [0.975, 0.665], [0.9, 0.705], [0.6, 0.7]], 0.045, "#1c2233", () => {
+      for (let i = 0; i < 4; i++) {
+        const q = quad(0.632 + i * 0.088, 0.641 + i * 3e-3, 0.07, 0.06, 9e-3);
+        k.patch("n", q, "#3c4a66", { line: false, lift: 0.01 });
+        frame(k, "n", q, 68e-4, "#fff8e6", { glow: 0.95, ink: "none", lift: 0.016 });
       }
-      b.at(0, 0, 0, 0, () => b.loft([[0.86, 0.035, 0.6], [1.2, 0.05, 0.6], [1.98, 0.035, 0.58], [2.06, 0, 0.56]].map(([z, h, w]) => {
-        const y = k.top(z);
-        return [[-w, y - 0.01, z], [w, y - 0.01, z], [w * 0.94, y + h, z], [-w * 0.94, y + h, z]];
-      }), S2));
+    });
+    k.dent("n", [[0.405, 0.395], [0.435, 0.27], [0.86, 0.262], [0.965, 0.3], [0.96, 0.395], [0.88, 0.415]], 0.09, PIT, () => k.net("n", [0.45, 0.93, 0.285, 0.385], 9, 3, "#4a4856"), { wall: "#1f3a5c" });
+    k.tube("n", [[0.4, 0.222], [0.66, 0.226], [0.84, 0.238], [0.925, 0.262]], 0.0125, { c: CHROME, ...gloss }, { round: true, lift: 0.018 });
+    k.lip("n", 0.085, 0.03, 0.035, 0.95, 0.55, "#1a2340");
+    k.ink("n", [[0.27, 0.48], [0.6, 0.5], [0.96, 0.52]], { round: true });
+    k.dent("b", [[0, 0.842], [0.4, 0.846], [0.7, 0.872], [0.875, 0.868], [0.945, 0.81], [0.958, 0.64], [0.93, 0.44], [0.85, 0.345], [0.62, 0.318], [0, 0.318]], 0.075, PIT, () => {
+      k.net("b", [0.6, 0.9, 0.4, 0.63], 11, 9, "#41404d");
+      k.net("b", [0.62, 0.88, 0.785, 0.835], 10, 2, "#41404d");
+      k.patch("b", [[0, 0.838], [0.4, 0.84], [0.53, 0.835], [0.585, 0.7], [0.56, 0.655], [0, 0.65]], CARBON, { lift: 0.012 });
+      k.patch("b", [[0, 0.6], [0.44, 0.6], [0.52, 0.47], [0.56, 0.415], [0, 0.405]], CARBON, { lift: 0.01 });
+      k.patch("b", [[0, 0.575], [0.3, 0.575], [0.33, 0.47], [0, 0.47]], "#1b1a22", { lift: 0.018 });
+      k.patch("b", [[0, 0.405], [0.6, 0.405], [0.86, 0.43], [0.8, 0.35], [0.6, 0.322], [0, 0.322]], "#23222c", { lift: 0.014 });
       for (const s of [1, -1]) {
-        b.rbox(0.13, 0.085, 0.24, s * 0.73, 1.1, 1.84, 0.03, { c: "#ff9a3c", glow: 0.35, ink: "hull" });
-        k.patch("n", [[0.52, 0.76], [0.52, 1.03], [0.8, 1.03], [0.8, 0.76]], DARK, { side: s });
-        disc(b, s * 0.66, 0.895, 2.105, 1, 0.118, STEEL, {}, 0.03);
-        disc(b, s * 0.66, 0.895, 2.13, 1, 0.096, LAMP, { glow: 0.65, ink: "none" }, 0.03);
+        k.patch("b", [[s * 0.565, 0.69], [s * 0.57, 0.76], [s * 0.8, 0.775], [s * 0.915, 0.77], [s * 0.915, 0.705]], "#c41f1a", { glow: 0.55, side: 1, lift: 0.03 });
+        for (let i = 0; i < 7; i++) k.tube("b", [[s * (0.6 + i * 0.048), 0.745], [s * (0.612 + i * 0.048), 0.772]], 7e-3, { c: "#ff7a5c", glow: 0.9, ink: "none" }, { side: 1, lift: 0.034 });
       }
-      k.patch("n", [[0, 0.76], [0.49, 0.76], [0.49, 1.04], [0, 1.04]], DARK);
-      for (const y of [0.8, 0.86, 0.92, 0.98]) b.box(0.94, 0.028, 0.03, 0, y, 2.112, { c: STEEL, ink: "thin" });
-      disc(b, 0, 0.905, 2.135, 1, 0.1, STEEL, {}, 0.03);
-      disc(b, 0, 0.905, 2.158, 1, 0.075, MESH, { ink: "none" }, 0.014);
-      for (const a of [0, 2.094, 4.189]) b.bar([[0, 0.905, 2.182], [Math.sin(a) * 0.08, 0.905 + Math.cos(a) * 0.08, 2.176]], 9e-3, { c: STEEL, ink: "none" }, 4);
-      b.rbox(1.8, 0.24, 0.3, 0, 0.44, 2.1, 0.06, S2);
-      b.box(0.92, 0.12, 0.02, 0, 0.49, 2.255, { c: DARK, ink: "thin" });
+      k.write("b", "EB", 0, 0.745, 0.06, "#eef1f5", { gap: 0.22, lift: 0.024 });
+    }, { wall: "#1a1f35" });
+    k.tube("b", [[0, 0.654], [0.52, 0.66], [0.78, 0.678], [0.915, 0.7]], 0.0185, { c: "#f1e9e6", ink: "hull", ...gloss }, { round: true, lift: -4e-3 });
+    k.tube("b", [[0, 0.654], [0.52, 0.66], [0.78, 0.678], [0.915, 0.7]], 75e-4, { c: TAIL, glow: 1, ink: "none" }, { round: true, lift: 88e-4 });
+    k.tube("b", [[0.915, 0.7], [0.934, 0.728], [0.915, 0.752], [0.8, 0.745]], 0.0105, { c: TAIL, glow: 1, ink: "none" }, { round: true, lift: 2e-3 });
+    k.plateOn(0, 0.478, -2.262, 0.46, 0.1);
+    k.tube("b", [[0, 0.318], [0.62, 0.318], [0.85, 0.345], [0.93, 0.44]], 0.01, { c: "#33426b", ...gloss }, { round: true });
+    k.diffuser(0.86, [-0.76, -0.62, -0.46, 0.46, 0.62, 0.76], 0.01, 0.29, 0.14);
+    b.at(0, 0.232, -2.245, 0, () => {
       for (const s of [1, -1]) {
-        b.box(0.26, 0.11, 0.02, s * 0.68, 0.49, 2.25, { c: DARK, ink: "thin" });
-        disc(b, s * 0.68, 0.545, 2.262, 1, 0.038, LAMP, { glow: 0.4, ink: "none" });
+        const hole = [[0.03, 0.052], [0.262, 0.052], [0.312, 6e-3], [0.235, -0.06], [0.085, -0.06]].map(([x, y]) => [s * x, y, 0]);
+        b.extrude((s > 0 ? hole : [...hole].reverse()).map((p) => [p[0], p[1]]), 0.1, 0, 0, 0.06, { c: PIT, ink: "none" });
+        rod(b, [...hole, hole[0]], 0.0135, { c: "#c2b7ad", ink: "hull", ...gloss });
       }
-      b.box(1.1, 0.05, 0.26, 0, 0.39, 2.1, { c: STEEL, bottom: true });
-      b.rbox(1.8, 0.22, 0.2, 0, 0.45, -2.12, 0.05, S2);
-      for (const s of [1, -1]) {
-        b.rbox(0.19, 0.115, 0.03, s * 0.735, 0.47, -2.225, 0.012, { c: TAIL, glow: 0.6, ink: "hull" });
-        b.box(0.055, 0.115, 6e-3, s * 0.765, 0.47, -2.243, { c: "#ff9a3c", glow: 0.5, ink: "none" });
-        b.box(0.055, 0.05, 6e-3, s * 0.7, 0.475, -2.243, { c: "#fff1dc", glow: 0.4, ink: "none" });
-        b.rbox(0.07, 0.045, 0.05, s * 0.83, 0.74, -2.115, 0.01, { c: TAIL, glow: 0.3, ink: "hull" });
-      }
-      b.polyline([[-0.72, 0.7, -2.128], [-0.72, 1.18, -2.128], [-0.7, 1.24, -2.1], [-0.655, 1.89, -2.018], [0.655, 1.89, -2.018], [0.7, 1.24, -2.1], [0.72, 1.18, -2.128], [0.72, 0.7, -2.128], [-0.72, 0.7, -2.128]]);
-      for (const y of [0.8, 1.1]) b.rbox(0.1, 0.055, 0.035, -0.745, y, -2.13, 0.012, { c: BLACK, ink: "hull" });
-      b.rbox(0.05, 0.14, 0.035, 0.62, 0.92, -2.135, 0.012, { c: BLACK, ink: "hull" });
-      k.plateOn(0.47, 0.735, -2.128, 0.36, 0.105);
-      k.write("b", "G 63", 0.55, 1.13, 0.054, "#f3f5f8", { gap: 0.35 });
-      k.write("b", "AMG", -0.57, 1.13, 0.054, "#f3f5f8", { gap: 0.35 });
-      b.box(0.86, 0.11, 0.012, 0, 0.475, -2.226, { c: BLACK, ink: "thin" });
-      b.box(1, 0.05, 0.2, 0, 0.4, -2.13, { c: STEEL, bottom: true });
-      b.at(0, 1.08, -2.13, 0, () => {
-        b.lathe([[0.345, -0.02], [0.375, 0.02], [0.375, 0.15], [0.33, 0.185], [0, 0.185]], 0, 0, 0, { c: BLACK, ink: "hull" }, 28);
-        b.lathe([[0.335, 0.165], [0.325, 0.205], [0.285, 0.215], [0, 0.218]], 0, 0, 0, { c: STEEL, ink: "hull", ...gloss }, 28);
-        b.lathe([[0.275, 0.212], [0.262, 0.224], [0, 0.228]], 0, 0, 0, S2, 28);
-        b.lathe([[0.088, 0.224], [0.082, 0.236], [0.066, 0.238]], 0, 0, 0, { c: STEEL, ink: "none" }, 18, false);
-      }, -H);
-      for (const a of [0, 2.094, 4.189]) b.bar([[0, 1.08, -2.366], [Math.sin(a) * 0.075, 1.08 + Math.cos(a) * 0.075, -2.364]], 8e-3, { c: STEEL, ink: "none" }, 4);
-      b.at(0, 1.6, -2.045, Math.PI, () => {
-        b.box(1.28, 0.42, 0.02, 0, -0.07, 0, { c: "#2b2933", ink: "thin" });
-        b.box(1.2, 0.35, 0.02, 0, -0.035, 6e-3, { c: "#55707c", ...gloss, ink: "none" });
-        for (let i = 0; i < 5; i++) b.box(1.16, 4e-3, 4e-3, 0, 0.02 + i * 0.052, 0.018, { c: "#7f97a0", ink: "none" });
-        b.bar([[0.02, -0.045, 0.022], [0.3, 0.02, 0.026], [0.56, 0.03, 0.024]], 8e-3, { c: BLACK, ink: "none" }, 4);
-        b.rbox(0.26, 0.03, 0.03, 0, 0.36, 0, 0.01, { c: TAIL, glow: 0.5, ink: "hull" });
-      }, -0.14);
-      for (const s of [1, -1]) b.bar([[s * 0.84, 0.42, -0.66], [s * 0.93, 0.4, -0.74], [s * 0.95, 0.4, -0.9]], 0.03, { c: STEEL, ink: "hull" }, 7);
-      k.pipes([], 0, 0);
-      k.mirror(0.6, 1.34, 0.9, BLACK);
+      b.extrude([[-0.075, -0.062], [0.075, -0.062], [0, 0.03]], 0.05, 0, 0, 0.02, { c: "#d5cfc8", ink: "thin" });
+    });
+    k.patch("t", [[0, -2.19], [0.52, -2.165], [0.585, -2.02], [0.53, -1.9], [0, -1.88]], BLACK, { lift: 4e-3 });
+    k.dent("t", [[0, -2.135], [0.405, -2.12], [0.425, -2.005], [0, -1.99]], 0.02, "#a9a7ab", () => {
+      for (let i = 0; i < 15; i++) k.tube("t", [[-0.39 + i * 0.0557, -2.115], [-0.39 + i * 0.0557, -2.01]], 3e-3, { c: "#6a6873", ink: "none" }, { side: 1 });
+      for (const z of [-2.085, -2.045]) k.tube("t", [[0, z], [0.4, z]], 3e-3, { c: "#6a6873", ink: "none" });
+    });
+    b.loft(Array.from({ length: 13 }, (_, i) => {
+      const u = i / 6 - 1, a = Math.abs(u), x = u * 0.95, y = 1.085 + 0.012 * a * a - 0.028 * Math.exp(-((a / 0.16) ** 2)), c = 0.15 * (1 - 0.3 * a ** 4), z = -2.1 + 0.05 * a * a;
+      return [[x, y - 0.01, z - c], [x, y - 0.012, z + c * 0.6], [x, y, z + c], [x, y + 0.014, z + c * 0.5], [x, y + 0.012, z - c]];
+    }), { c: NAVY, ink: "hull", ...gloss });
+    for (const s of [1, -1]) {
+      b.bar([[s * 0.47, 0.9, -2.03], [s * 0.47, 1, -2.05]], 0.026, { c: "#8f97a6", ink: "hull" }, 8);
+      b.bar([[s * 0.47, 0.98, -2.05], [s * 0.47, 1.075, -2.07]], 0.017, { c: CHROME, ink: "hull" }, 8);
+      b.rbox(0.05, 0.035, 0.11, s * 0.47, 1.045, -2.07, 0.012, { c: BLACK, ink: "hull" });
     }
+    for (const s of [1, -1]) b.box(0.02, 0.14, 0.7, s * 0.66, 0.69, -1.355, { c: PIT, ink: "none" });
+    k.mirror(0.64, 0.935, 0.8, SKY);
   }
-];
+};
+
+// src/world/cars/jesko.ts
+var PEARL = "#edf0f2";
+var GREEN = "#a8dc2a";
+var PIT2 = "#15141b";
+var CARBON2 = "#2c2b35";
+var GREY = "#8f939d";
+var MOUTH = [[0, 0.69], [0.5, 0.684], [0.68, 0.66], [0.765, 0.6], [0.775, 0.5], [0.72, 0.39], [0.6, 0.285], [0.5, 0.235], [0, 0.235]];
+var jesko = {
+  id: "jesko",
+  name: "Koenigsegg Jesko",
+  line: "Twin-turbo V8  /  1600 hp",
+  seat: { x: 0.36, y: 0.31, z: 0.02 },
+  back: 0.72,
+  drive: { top: 45, push: 13.5, grip: 20, down: 0.01, sharp: 10, brake: 25, slide: 0.25, gears: 9 },
+  voice: VOICES.jesko,
+  shape: {
+    z0: -2.27,
+    z1: 2.34,
+    tuck: 0.9,
+    w: [[-2.27, 0.86], [-2.15, 0.94], [-1.9, 0.99], [-1.3, 1.015], [-0.7, 0.965], [0, 0.915], [0.6, 0.93], [1.4, 0.995], [1.75, 0.97], [2, 0.89], [2.18, 0.75], [2.28, 0.56], [2.34, 0.34]],
+    mid: [[-2.27, 0.68], [-1.3, 0.66], [0, 0.52], [1.4, 0.52], [2.34, 0.38]],
+    low: [[-2.27, 0.32], [-1.8, 0.17], [0, 0.12], [1.9, 0.13], [2.34, 0.2]],
+    sx: [[-2.27, 0.68], [-1.9, 0.76], [-1.3, 0.81], [-0.7, 0.81], [0, 0.77], [0.8, 0.76], [1.4, 0.75], [1.75, 0.69], [2, 0.58], [2.18, 0.44], [2.28, 0.3], [2.34, 0.18]],
+    sy: [[-2.27, 0.8], [-2.15, 0.855], [-1.8, 0.955], [-1.3, 1], [-0.6, 0.945], [0.2, 0.865], [1, 0.845], [1.4, 0.825], [1.75, 0.735], [2, 0.61], [2.18, 0.51], [2.28, 0.44], [2.34, 0.395]],
+    top: [[-2.27, 0.775], [-2.1, 0.82], [-1.8, 0.87], [-1.3, 0.92], [0, 0.9], [1.1, 0.79], [1.4, 0.72], [1.75, 0.625], [2, 0.555], [2.2, 0.485], [2.34, 0.42]],
+    square: [[-2.27, 2.4], [2.34, 2.2]],
+    cave: [[-0.95, 0.01], [-0.45, 0.055], [0.4, 0.055], [1, 0.01]],
+    front: { z: 1.4, r: 0.35, w: 0.27, x: 0.86, gap: 0.035 },
+    rear: { z: -1.3, r: 0.368, w: 0.35, x: 0.84, gap: 0.035 },
+    house: {
+      a: 1.42,
+      c: -1.92,
+      w: [[-1.92, 0.17], [-1.4, 0.36], [-0.8, 0.57], [-0.2, 0.72], [0.4, 0.745], [0.9, 0.67], [1.2, 0.52], [1.42, 0.28]],
+      h: [[-1.92, 0.895], [-1.4, 1.005], [-0.8, 1.135], [-0.35, 1.2], [0, 1.212], [0.28, 1.185], [0.8, 1.01], [1.42, 0.765]],
+      rail: [[-1.8, 0.15, 0.9], [-1.3, 0.28, 0.99], [-0.8, 0.42, 1.085], [-0.35, 0.525, 1.14], [0, 0.56, 1.145], [0.25, 0.585, 1.12], [0.6, 0.64, 1], [1.1, 0.6, 0.825]],
+      win: [[[-0.4, 0.3, 0.42], [-0.22, 0.1, 0.84], [0.1, 0.04, 0.93], [0.5, 0.04, 0.93], [1.02, 0.04, 0.1]]],
+      screen: [0.22, 1.4],
+      post: 0.04,
+      crown: 2.5
+    }
+  },
+  paint: { body: PEARL, roof: PEARL, post: BLACK, seat: "#d9d6cf", dash: "#3a3640", rim: "#3b3a44" },
+  wheels: wheels("#83838f", { spokes: 5, size: 0.79, dish: 0.06, hub: "#55525f", side: "#1d1c24", ring: "#33323c", arms: [[[0.12, 0, 0.115], [0.55, 0, 0.075], [0.99, 0, 0.105]], [[0.14, 2.5, 0.016], [0.97, 3.4, 0.016]]] }),
+  draw(k) {
+    const { b } = k, flat = { ...gloss, line: false };
+    k.dent("s", [[0.985, 0.735], [0.855, 0.7], [0.8, 0.56], [0.8, 0.405], [0.87, 0.285], [0.985, 0.225], [1.01, 0.3], [0.945, 0.43], [0.935, 0.59]], 0.06, PIT2, () => {
+      for (const y of [0.35, 0.45, 0.55, 0.64]) k.tube("s", [[0.985, y + 0.01], [0.81, y - 0.01]], 6e-3, { c: "#4a4954", ink: "none" });
+    });
+    k.dent("s", [[-0.245, 0.655], [-0.55, 0.735], [-0.8, 0.775], [-0.865, 0.7], [-0.8, 0.56], [-0.7, 0.42], [-0.62, 0.4], [-0.52, 0.52]], 0.09, PIT2, () => {
+      k.tube("s", [[-0.5, 0.7], [-0.64, 0.42]], 0.01, { c: CARBON2, ink: "none" });
+      k.tube("s", [[-0.66, 0.74], [-0.76, 0.5]], 0.01, { c: CARBON2, ink: "none" });
+    });
+    k.tube("s", [[-0.02, 0.628], [-0.3, 0.668], [-0.55, 0.69]], 0.013, { c: "#d6dade", ...gloss }, { round: true });
+    k.patch("s", [[1, 0.1], [1, 0.175], [-0.55, 0.215], [-0.86, 0.3], [-0.86, 0.1]], CARBON2, { line: false, lift: 6e-3 });
+    for (const s of [1, -1]) b.loft([[1.02, 0.965, 0.02], [0.3, 0.985, 0.016], [-0.5, 1, 0.016], [-0.86, 1.015, 0.06]].map(([z, x, h]) => [[s * (x - 0.1), 0.088, z], [s * x, 0.088, z], [s * (x + 5e-3), 0.1 + h, z], [s * (x - 0.1), 0.105, z]]), { c: CARBON2, ink: "hull" });
+    k.tube("s", [[-0.62, 0.225], [-0.87, 0.322]], 0.012, { c: GREEN });
+    k.ink("s", [[0.79, 0.79], [0.7, 0.46], [0.5, 0.245], [-0.34, 0.245], [-0.53, 0.42], [-0.4, 0.8]], { round: false });
+    k.ink("s", [[0.79, 0.545], [0.45, 0.5], [0.05, 0.505], [-0.28, 0.6]], { round: true });
+    k.ink("s", [[1.68, 0.28], [2.05, 0.36]], { round: true });
+    k.handle(-0.3, 0.815, "#c9ced6");
+    k.patch("t", [[0, 1.63], [0.2, 1.61], [0.345, 1.52], [0.42, 1.36], [0.45, 1.18], [0, 1.18]], GREY, { ...flat, lift: 4e-3 });
+    for (const s of [1, -1]) k.patch("t", [[s * 0.05, 1.63], [s * 0.15, 1.62], [s * 0.15, 1.18], [s * 0.05, 1.18]], BLACK, { side: 1, line: false, lift: 7e-3 });
+    k.tube("t", [[0, 1.63], [0.2, 1.61], [0.345, 1.52], [0.42, 1.36]], 0.01, { c: GREEN }, { round: true });
+    k.ink("t", [[0, 2.13], [0.2, 2.09], [0.36, 1.92], [0.455, 1.62], [0.54, 1.2]], { round: true });
+    k.dent("t", [[0.535, 1.315], [0.7, 1.36], [0.675, 1.05], [0.56, 0.985]], 0.03, PIT2, () => {
+      for (let i = 0; i < 6; i++) k.tube("t", [[0.545, 1.03 + i * 0.05], [0.69, 1.065 + i * 0.052]], 75e-4, { c: "#55525f", ink: "none" });
+    });
+    k.dent("t", [[0.585, 2.005], [0.655, 1.99], [0.765, 1.8], [0.775, 1.65], [0.725, 1.62], [0.64, 1.76]], 0.018, "#22212a", () => {
+      k.tube("t", [[0.612, 1.975], [0.685, 1.79], [0.738, 1.665]], 0.0115, { c: "#fff6df", glow: 0.95, ink: "none" }, { round: true, lift: 0.01 });
+    });
+    k.dent("n", [[0, 0.332], [0.22, 0.33], [0.42, 0.352], [0.62, 0.41], [0.745, 0.425], [0.85, 0.33], [0.865, 0.205], [0.72, 0.17], [0, 0.17]], 0.16, PIT2, () => {
+      k.net("n", [0.1, 0.74, 0.2, 0.32], 9, 3, "#3a3944");
+    }, { wall: CARBON2 });
+    for (const s of [1, -1]) {
+      b.loft([[0, 0], [0.02, 0]].map(([e2]) => [[s * (0.44 + e2), 0.165, 2.2], [s * (0.44 + e2), 0.165, 2.02], [s * (0.44 + e2), 0.36, 2.02], [s * (0.44 + e2), 0.33, 2.1]]), { c: CARBON2, ink: "thin" });
+      b.at(s * 0.895, 0.345, 1.95, s * 0.5, () => {
+        b.rbox(0.085, 0.016, 0.3, 0, 0, 0, 7e-3, { c: PEARL, ink: "hull", ...gloss });
+        b.rbox(0.012, 0.1, 0.26, s * 0.04, 0, -0.01, 6e-3, { c: PEARL, ink: "hull", ...gloss });
+      }, 0.06);
+    }
+    k.lip("n", 0.085, 0.034, 0.145, 1.02, 0.55, CARBON2);
+    b.box(0.055, 0.03, 0.3, 0, 0.092, 2.36, { c: GREEN, ink: "thin" });
+    b.bar([[0, 0.11, 2.44], [0, 0.22, 2.36], [0, 0.34, 2.34]], 0.016, { c: GREEN, ink: "hull" }, 6);
+    for (const s of [1, -1]) b.rbox(0.016, 0.09, 0.2, s * 0.955, 0.085, 2.06, 6e-3, { c: GREEN, ink: "hull" });
+    b.at(0, 0.452, 2.345, 0, () => b.extrude([[-0.026, 0.03], [-0.026, -8e-3], [0, -0.036], [0.026, -8e-3], [0.026, 0.03]].reverse(), 0.012, 0, 0, 0, { c: "#e0a63a", ink: "hull" }), -0.5);
+    k.patch("ct", [[0, 0.18], [0.15, 0.17], [0.17, -0.5], [0, -0.5]], GREY, { ...flat, lift: 4e-3 });
+    k.dent("ct", [[0, -0.56], [0.21, -0.6], [0.225, -1.02], [0.165, -1.6], [0.1, -1.84], [0, -1.86]], 0.055, "#1d2026", () => {
+      for (let i = 0; i < 4; i++) {
+        const z = -1.44 - i * 0.09;
+        k.tube("ct", [[0, z], [0.13 - i * 0.012, z]], 0.012, { c: CARBON2 });
+      }
+    }, { wall: BLACK });
+    {
+      const y = k.on("ct", 0, -1.1)[1];
+      b.at(0, y - 0.11, -1.1, 0, () => {
+        b.rbox(0.27, 0.07, 0.46, 0, 0, 0, 0.025, { c: "#b9bec8", ink: "hull", ...gloss });
+        b.box(0.1, 0.012, 0.34, 0, 0.07, 0, { c: GREEN, ink: "thin" });
+      }, 0.2);
+    }
+    k.patch("cs", [[-0.37, 1.2], [-0.49, 0.8], [-1.9, 0.8], [-1.9, 1.2]], PEARL, flat);
+    k.tube("ct", [[0.21, -0.6], [0.225, -1.02], [0.165, -1.6], [0.1, -1.84]], 0.016, { c: BLACK, ...gloss }, { round: true });
+    k.patch("t", [[0, -1.95], [0.2, -1.9], [0.3, -2.255], [0, -2.26]], GREY, { ...flat, lift: 4e-3 });
+    k.patch("t", [[0, -1.9], [0.13, -1.9], [0.1, -2.11], [0, -2.13]], BLACK, { ...gloss, lift: 9e-3 });
+    k.ink("t", [[0.44, -1.3], [0.5, -1.85], [0.6, -2.25]], { round: true });
+    k.dent("b", MOUTH, 0.11, PIT2, () => {
+      for (const [y, w] of [[0.61, 0.7], [0.545, 0.72], [0.48, 0.7], [0.41, 0.64]]) k.tube("b", [[0, y - 0.02], [w * 0.6, y - 0.014], [w, y + 0.018]], 85e-4, { c: "#4d4b58", ...gloss }, { round: true, lift: 0.03 });
+      k.write("b", "JESKO", -0.46, 0.585, 0.05, "#e6e9ee", { gap: 0.24, lift: 0.044 });
+      for (const s of [1, -1]) k.patch("b", [[s * 0.32, 0.435], [s * 0.47, 0.44], [s * 0.47, 0.47], [s * 0.32, 0.465]], TAIL, { glow: 0.8, side: 1, lift: 0.038 });
+    }, { wall: "#26252e" });
+    k.tube("b", MOUTH, 0.012, { c: PEARL, ...gloss }, { round: true });
+    b.at(0, 0.585, -2.315, 0, () => {
+      const oval = Array.from({ length: 20 }, (_, i) => {
+        const a = i / 20 * Math.PI * 2, e2 = 0.62;
+        return [Math.sign(Math.cos(a)) * Math.abs(Math.cos(a)) ** e2 * 0.165, Math.sign(Math.sin(a)) * Math.abs(Math.sin(a)) ** e2 * 0.066];
+      });
+      b.extrude(oval, 0.2, 0, 0, 0.09, { c: PIT2, ink: "none" });
+      b.bar([...oval, oval[0], oval[1]].map(([x, y]) => [x, y, -0.01]), 0.021, { c: "#aab0ba", ink: "hull", ...gloss }, 7, 40);
+      b.box(0.012, 0.1, 0.02, 0, -0.05, -6e-3, { c: "#8d929c", ink: "none" });
+    });
+    k.plateOn(0, 0.44, -2.325, 0.34, 0.085);
+    k.dent("b", [[0.4, 0.735], [0.6, 0.775], [0.8, 0.855], [0.925, 0.85], [0.925, 0.79], [0.8, 0.745], [0.6, 0.722]], 0.022, "#3a1014", () => {
+      k.tube("b", [[0.45, 0.745], [0.62, 0.778], [0.8, 0.836], [0.905, 0.834], [0.895, 0.8], [0.79, 0.762], [0.62, 0.738]], 85e-4, { c: TAIL, glow: 1, ink: "none" }, { round: true, lift: 0.01 });
+    });
+    k.ink("b", [[0, 0.722], [0.42, 0.722], [0.66, 0.7], [0.93, 0.745]], { round: true });
+    rod(b, [[-0.66, 0.12, -2.22], [-0.54, 0.345, -2.32], [-0.3, 0.375, -2.36], [0.3, 0.375, -2.36], [0.54, 0.345, -2.32], [0.66, 0.12, -2.22]], 0.02, { c: CARBON2, ink: "hull", ...gloss });
+    k.diffuser(0.62, [-0.52, -0.34, -0.16, 0.16, 0.34, 0.52], 0.05, 0.34, 0.1);
+    for (const s of [1, -1]) rod(b, [[s * 0.655, 0.13, -2.235], [s * 0.625, 0.195, -2.265]], 0.024, { c: GREEN, ink: "hull" });
+    const bow = (u) => {
+      const a = Math.abs(u);
+      return [1.065 + 0.165 * a ** 1.9, -2.13 + 0.1 * a * a];
+    };
+    b.loft(Array.from({ length: 15 }, (_, i) => {
+      const u = i / 7 - 1, [y, z] = bow(u), x = u * 0.965, c = 0.165;
+      return [[x, y - 0.016, z - c], [x, y - 0.01, z + c * 0.5], [x, y, z + c], [x, y + 0.02, z + c * 0.4], [x, y + 6e-3, z - c]];
+    }), { c: PEARL, ink: "hull", ...gloss });
+    b.loft(Array.from({ length: 11 }, (_, i) => {
+      const u = (i / 5 - 1) * 0.9, [y, z] = bow(u), x = u * 0.965;
+      return [[x, y + 0.038, z - 0.235], [x, y + 0.03, z - 0.14], [x, y + 0.044, z - 0.14], [x, y + 0.054, z - 0.235]];
+    }), { c: CARBON2, ink: "hull", ...gloss });
+    for (const s of [1, -1]) {
+      b.at(s * 0.972, 1.225, -2.06, Math.PI / 2, () => b.extrude([[0.24, 0.075], [0.2, 0.145], [0.05, 0.15], [-0.26, -0.01], [-0.22, -0.085], [0.2, -0.085]].reverse(), 0.016, 0, 0, 0, { c: CARBON2, ink: "hull", ...gloss }), 0);
+      b.bar([[s * 0.3, 1.02, -1.25], [s * 0.33, 1.12, -1.55], [s * 0.36, 1.165, -1.85], [s * 0.36, bow(0.36)[0] + 0.01, -2.05]], 0.02, { c: CARBON2, ink: "hull", ...gloss }, 6, 10);
+    }
+    k.mirror(0.86, 0.965, 0.8, PEARL);
+  }
+};
+
+// src/world/cars/aventador.ts
+var Y = "#f0b429";
+var PIT3 = "#15141b";
+var CARBON3 = "#2a2932";
+var HEX = "#45434f";
+var aventador = {
+  id: "aventador",
+  name: "Lamborghini Aventador",
+  line: "V12  /  770 hp",
+  seat: { x: 0.37, y: 0.3, z: 0.1 },
+  back: 0.78,
+  drive: { top: 41, push: 12.5, grip: 19.5, down: 6e-3, sharp: 9.5, brake: 24, slide: 0.3, gears: 7 },
+  voice: VOICES.aventador,
+  shape: {
+    z0: -2.28,
+    z1: 2.47,
+    tuck: 0.9,
+    w: [[-2.28, 0.9], [-2.05, 0.97], [-1.28, 1.015], [-0.6, 0.985], [0, 0.945], [0.6, 0.935], [1.42, 0.995], [1.85, 0.97], [2.1, 0.9], [2.3, 0.7], [2.42, 0.42], [2.47, 0.22]],
+    mid: [[-2.28, 0.62], [-1.28, 0.6], [0, 0.46], [1.42, 0.5], [2.1, 0.44], [2.47, 0.36]],
+    low: [[-2.28, 0.36], [-1.75, 0.18], [0, 0.13], [2, 0.11], [2.47, 0.13]],
+    sx: [[-2.28, 0.78], [-1.28, 0.86], [-0.4, 0.83], [0.6, 0.8], [1.42, 0.83], [1.85, 0.79], [2.1, 0.7], [2.3, 0.5], [2.42, 0.28], [2.47, 0.14]],
+    sy: [[-2.28, 0.865], [-1.9, 0.915], [-1.28, 0.955], [-0.6, 0.925], [0.2, 0.845], [0.9, 0.795], [1.42, 0.765], [1.85, 0.655], [2.1, 0.575], [2.3, 0.505], [2.42, 0.465], [2.47, 0.445]],
+    top: [[-2.28, 0.875], [-1.28, 0.93], [0, 0.88], [1.15, 0.735], [1.42, 0.675], [1.85, 0.585], [2.1, 0.535], [2.3, 0.49], [2.47, 0.45]],
+    square: [[-2.28, 1.5], [0, 1.45], [2.47, 1.6]],
+    front: { z: 1.42, r: 0.345, w: 0.27, x: 0.865, gap: 0.03 },
+    rear: { z: -1.28, r: 0.365, w: 0.36, x: 0.845, gap: 0.03 },
+    house: {
+      a: 1.5,
+      c: -2,
+      w: [[-2, 0.46], [-1.2, 0.58], [-0.6, 0.71], [0, 0.77], [0.6, 0.76], [1.1, 0.68], [1.34, 0.54], [1.5, 0.3]],
+      h: [[-2, 0.905], [-1.2, 1.005], [-0.5, 1.105], [-0.05, 1.138], [0.24, 1.12], [1.5, 0.675]],
+      rail: [[-1.9, 0.44, 0.905], [-1.2, 0.5, 0.975], [-0.5, 0.565, 1.045], [0, 0.585, 1.075], [0.35, 0.62, 1.025], [1.22, 0.64, 0.745]],
+      win: [[[-0.5, 0.5, 0.62], [-0.42, 0.3, 0.76], [-0.05, 0.08, 0.89], [0.4, 0.06, 0.89], [1.06, 0.05, 0.12]]],
+      screen: [0.2, 1.47],
+      rear: [-1.72, -0.62],
+      post: 0.055,
+      crown: 5
+    }
+  },
+  paint: { body: Y, seat: "#35323c", dash: "#2f2c36", rim: "#4b4954" },
+  wheels: wheels("#55535f", { spokes: 5, size: 0.8, dish: 0.055, hub: "#c9a227", side: "#1c1b23", ring: "#3b3a44", arms: [[[0.14, -8, 0.06], [0.5, -14, 0.046], [0.99, -21, 0.06]], [[0.14, 8, 0.06], [0.5, 14, 0.046], [0.99, 21, 0.06]], [[0.62, -17, 0.03], [0.8, 0, 0.026], [0.62, 17, 0.03]]] }),
+  draw(k) {
+    const { b } = k;
+    k.dent("n", [[0, 0.262], [0.36, 0.28], [0.47, 0.145], [0.44, 0.125], [0, 0.125]], 0.12, PIT3, () => {
+      k.net("n", [0.04, 0.36, 0.155, 0.245], 5, 2, HEX);
+    }, { wall: CARBON3 });
+    k.dent("n", [[0.545, 0.165], [0.455, 0.29], [0.56, 0.345], [0.87, 0.425], [0.94, 0.345], [0.905, 0.165]], 0.12, PIT3, () => {
+      k.net("n", [0.56, 0.9, 0.195, 0.33], 6, 3, HEX);
+      k.tube("n", [[0.52, 0.3], [0.9, 0.39]], 0.01, { c: CARBON3, ink: "thin" });
+    }, { wall: CARBON3 });
+    k.lip("n", 0.075, 0.022, 0.018, 0.88, 0.42, BLACK);
+    k.ink("n", [[0, 0.415], [0.3, 0.44], [0.44, 0.5]], {});
+    k.ink("n", [[0.455, 0.29], [0.4, 0.4], [0.44, 0.5]], {});
+    b.at(0, 0.452, 2.455, 0, () => {
+      b.extrude([[0, -0.04], [0.032, 2e-3], [0.026, 0.03], [0, 0.036], [-0.026, 0.03], [-0.032, 2e-3]], 0.012, 0, 0, 0, { c: "#d8b04a", ink: "hull" });
+      b.extrude([[0, -0.028], [0.022, 2e-3], [0.018, 0.022], [-0.018, 0.022], [-0.022, 2e-3]], 6e-3, 0, 0, 7e-3, { c: BLACK, ink: "none" });
+    }, -0.85);
+    k.dent("t", [[0.465, 2.155], [0.6, 2.175], [0.74, 2.05], [0.855, 1.8], [0.8, 1.77], [0.56, 1.93]], 0.03, "#23222b", () => {
+      const L = { c: "#fff6df", glow: 1, ink: "none" }, at = { lift: 8e-3 };
+      k.tube("t", [[0.545, 2.12], [0.625, 2], [0.7, 1.895]], 0.0125, L, at);
+      k.tube("t", [[0.625, 2], [0.7, 2.045]], 0.0125, L, at);
+      k.tube("t", [[0.7, 1.895], [0.79, 1.835]], 0.0125, L, at);
+      for (const [x, z] of [[0.535, 2.005], [0.765, 1.955]]) {
+        const p = k.on("t", x, z);
+        for (const s of [1, -1]) b.ball(0.036, 0.014, 0.036, s * x, p[1] - 0.02, p[2], { c: "#aebccb", ink: "thin", glow: 0.15 }, 0, 8);
+      }
+    });
+    k.ink("t", [[0, 2.44], [0.16, 2.2], [0.465, 2.155]], {});
+    k.ink("t", [[0.2, 2.19], [0.36, 1.7], [0.44, 1.4]], {});
+    k.ink("t", [[0.855, 1.8], [0.8, 1.45], [0.74, 1.18]], {});
+    k.dent("t", [[0.6, 1.245], [0.755, 1.2], [0.735, 1.135], [0.62, 1.175]], 0.02, PIT3);
+    k.dent("s", [[-0.19, 0.3], [-0.345, 0.33], [-0.56, 0.56], [-0.755, 0.835], [-0.56, 0.815], [-0.4, 0.62]], 0.1, PIT3, () => {
+      k.tube("s", [[-0.66, 0.8], [-0.3, 0.33]], 0.01, { c: HEX, ink: "none" });
+      k.tube("s", [[-0.57, 0.78], [-0.25, 0.33]], 8e-3, { c: HEX, ink: "none" });
+    }, { wall: "#3a2f22" });
+    k.ink("s", [[-0.56, 0.815], [0.2, 0.745], [1.02, 0.7]], {});
+    k.ink("s", [[-0.19, 0.3], [0.35, 0.285], [0.88, 0.4], [1.04, 0.52]], {});
+    k.ink("s", [[0.9, 0.76], [0.9, 0.5], [0.78, 0.22], [-0.1, 0.205], [-0.345, 0.33]], {});
+    k.ink("s", [[-0.16, 0.865], [-0.2, 0.78], [-0.42, 0.6]], {});
+    k.patch("s", [[1, 0.09], [1, 0.15], [-0.8, 0.165], [-0.86, 0.3], [-0.9, 0.1]], BLACK, { line: false, lift: 6e-3 });
+    k.dent("s", [[-0.84, 0.25], [-0.68, 0.215], [-0.52, 0.215], [-0.6, 0.3], [-0.78, 0.38]], 0.03, PIT3);
+    k.ink("s", [[-0.755, 0.835], [-1.5, 0.825], [-2.26, 0.745]], {});
+    k.patch("s", [[2.16, 0.44], [2, 0.47], [1.985, 0.49], [2.15, 0.462]], "#ffb347", { glow: 0.4 });
+    k.dent("cs", [[-0.58, 0.955], [-0.6, 1.02], [-1.1, 0.965], [-1.3, 0.92]], 0.03, PIT3, () => {
+      for (let i = 0; i < 3; i++) k.tube("cs", [[-0.66 - i * 0.16, 1 - i * 0.014], [-0.7 - i * 0.16, 0.93]], 0.01, { c: HEX, ink: "none" });
+    });
+    for (let i = 0; i < 5; i++) {
+      const z = -0.8 - i * 0.195, w = 0.44 - i * 0.016, y = k.cab(z, 1)[1];
+      b.loft([[-1, 0], [0, 0.012], [1, 0]].map(([u, h]) => [[u * w, y + 4e-3 + h, z - 0.085], [u * w, y - 6e-3 + h, z + 0.055], [u * w, y + 0.01 + h, z + 0.055], [u * w, y + 0.02 + h, z - 0.085]]), { c: CARBON3, ink: "hull", ...gloss });
+    }
+    k.ink("ct", [[0.5, -1.95], [0.56, -1.2], [0.6, -0.5]], {});
+    k.dent("b", [[0.42, 0.765], [0.56, 0.812], [0.905, 0.815], [0.935, 0.74], [0.89, 0.675], [0.62, 0.69]], 0.03, "#2a1d22", () => {
+      const L = { c: TAIL, glow: 1, ink: "none" }, at = { lift: 8e-3 };
+      for (const o of [0, 0.125, 0.25]) {
+        const x = 0.545 + o;
+        k.tube("b", [[x, 0.745], [x + 0.055, 0.745]], 0.0125, L, at);
+        k.tube("b", [[x + 0.115, 0.792], [x + 0.055, 0.745], [x + 0.115, 0.7]], 0.0125, L, at);
+      }
+    });
+    k.dent("b", [[0.395, 0.635], [0.45, 0.655], [0.88, 0.635], [0.925, 0.59], [0.905, 0.47], [0.33, 0.47], [0.32, 0.5]], 0.1, PIT3, () => {
+      for (let i = 0; i < 5; i++) for (let j = 0; j < 11; j++) {
+        const x = 0.36 + j * 0.052 + i % 2 * 0.026, y = 0.492 + i * 0.033;
+        if (x < 0.89 && (x > 0.4 || y < 0.6)) k.tube("b", [[x, y], [x + 0.026, y + 0.014], [x + 0.026, y + 0.033]], 36e-4, { c: HEX, ink: "none" }, { lift: 0.01 });
+      }
+    }, { wall: CARBON3 });
+    k.write("b", "LAMBORGHINI", 0, 0.775, 0.032, "#dfe3e8", { gap: 0.34, lift: 8e-3 });
+    k.plateOn(0, 0.6, -2.298, 0.42, 0.105);
+    k.ink("b", [[0, 0.838], [0.43, 0.838], [0.6, 0.86]], {});
+    k.ink("b", [[0, 0.44], [0.3, 0.44], [0.95, 0.485]], {});
+    k.dent("b", [[0, 0.375], [0.33, 0.375], [0.56, 0.3], [0.9, 0.285], [0.9, 0.2], [0, 0.2]], 0.1, PIT3, () => {
+      k.net("b", [0.26, 0.52, 0.22, 0.33], 7, 3, HEX);
+    }, { wall: CARBON3 });
+    rod(b, [[-0.82, 0.28, -2.24], [-0.56, 0.3, -2.3], [-0.33, 0.378, -2.315], [0.33, 0.378, -2.315], [0.56, 0.3, -2.3], [0.82, 0.28, -2.24]], 0.016, { c: CARBON3, ink: "hull", ...gloss });
+    k.diffuser(0.8, [-0.66, -0.48, 0.48, 0.66], 0.02, 0.24, 0.09);
+    {
+      const six = [[-0.205, 0.29], [-0.155, 0.35], [0.155, 0.35], [0.205, 0.29], [0.16, 0.228], [-0.16, 0.228]];
+      plaque(b, -2.235, six, 0.14, { c: PIT3, ink: "none" });
+      rod(b, [...six, six[0]].map(([x, y]) => [x, y, -2.318]), 0.0125, { c: "#dfe3e8", ink: "hull", ...gloss });
+      b.box(0.014, 0.11, 0.02, 0, 0.235, -2.305, { c: "#6d6a78", ink: "none" });
+    }
+    k.mirror(1, 0.865, 0.78, Y);
+  }
+};
+
+// src/world/cars/f40.ts
+var R = "#d8301f";
+var PIT4 = "#16151c";
+var f40 = {
+  id: "f40",
+  name: "Ferrari F40",
+  line: "Twin-turbo V8  /  478 hp",
+  seat: { x: 0.36, y: 0.3, z: 0.04 },
+  back: 0.74,
+  drive: { top: 39, push: 11.5, grip: 17, down: 5e-3, sharp: 8.5, brake: 21, slide: 0.55, gears: 5 },
+  voice: VOICES.f40,
+  shape: {
+    z0: -2.08,
+    z1: 2.25,
+    tuck: 0.97,
+    w: [[-2.08, 0.965], [-1.22, 0.985], [-0.5, 0.955], [0.4, 0.915], [1.24, 0.95], [1.85, 0.925], [2.08, 0.87], [2.2, 0.76], [2.25, 0.62]],
+    mid: [[-2.08, 0.55], [-1.22, 0.55], [0, 0.47], [1.24, 0.48], [2.25, 0.36]],
+    low: [[-2.08, 0.24], [-1.6, 0.17], [0, 0.13], [1.9, 0.13], [2.25, 0.14]],
+    sx: [[-2.08, 0.87], [-1.22, 0.87], [-0.5, 0.82], [0.4, 0.79], [1.24, 0.82], [1.85, 0.8], [2.08, 0.74], [2.2, 0.64], [2.25, 0.52]],
+    sy: [[-2.08, 0.875], [-1.6, 0.905], [-1.22, 0.905], [-0.6, 0.875], [0, 0.825], [0.8, 0.795], [1.24, 0.775], [1.6, 0.69], [1.95, 0.585], [2.15, 0.515], [2.25, 0.475]],
+    top: [[-2.08, 0.875], [-1.22, 0.9], [0, 0.85], [1.05, 0.755], [1.24, 0.715], [1.6, 0.635], [1.95, 0.56], [2.25, 0.485]],
+    square: [[-2.08, 3.6], [0, 2.8], [2.25, 2.6]],
+    front: { z: 1.24, r: 0.325, w: 0.25, x: 0.815, gap: 0.032 },
+    rear: { z: -1.22, r: 0.345, w: 0.34, x: 0.805, gap: 0.032 },
+    house: {
+      a: 1.24,
+      c: -1.9,
+      w: [[-1.9, 0.62], [-1.1, 0.69], [-0.3, 0.745], [0.4, 0.74], [0.85, 0.69], [1.08, 0.58], [1.24, 0.38]],
+      h: [[-1.9, 0.89], [-1, 1.015], [-0.36, 1.115], [-0.05, 1.13], [0.2, 1.11], [1.24, 0.745]],
+      rail: [[-1.82, 0.58, 0.895], [-0.85, 0.59, 1], [-0.38, 0.595, 1.068], [0, 0.6, 1.08], [0.22, 0.615, 1.05], [1, 0.655, 0.8]],
+      win: [[[-0.26, 0.07, 0.86], [0.2, 0.05, 0.88], [0.45, 0.05, 0.84], [0.9, 0.05, 0.12]], [[-0.98, 0.2, 0.28], [-0.7, 0.1, 0.66], [-0.35, 0.07, 0.85]]],
+      screen: [0.22, 1.22],
+      rear: [-1.74, -0.46],
+      post: 0.085,
+      crown: 4
+    }
+  },
+  paint: { body: R, seat: "#c2352b", dash: "#4a4650", rim: "#d8d4c8" },
+  wheels: wheels("#dcd8cd", { spokes: 5, size: 0.78, dish: 0.075, hub: "#55525f", side: "#8d8a80", ring: "#f1eee6", arms: [[[0.1, 0, 0.17], [0.34, 0, 0.155], [0.62, 0, 0.105], [0.9, 0, 0.06], [0.99, 0, 0.055]]] }),
+  draw(k) {
+    const { b } = k;
+    k.tube("s", [[2.2, 0.415], [1.6, 0.415]], 95e-4, { c: BLACK, ink: "none" }, { lift: -2e-3 });
+    k.tube("s", [[0.88, 0.415], [-0.85, 0.425]], 95e-4, { c: BLACK, ink: "none" }, { lift: -2e-3 });
+    k.tube("s", [[-1.6, 0.44], [-2.06, 0.445]], 95e-4, { c: BLACK, ink: "none" }, { lift: -2e-3 });
+    k.tube("n", [[0, 0.412], [0.5, 0.412], [0.88, 0.415]], 95e-4, { c: BLACK, ink: "none" }, { lift: -2e-3 });
+    k.dent("s", [[0.885, 0.67], [0.815, 0.69], [0.795, 0.6], [0.8, 0.44], [0.87, 0.44]], 0.05, PIT4, () => {
+      for (let i = 0; i < 5; i++) k.tube("s", [[0.87, 0.47 + i * 0.042], [0.81, 0.48 + i * 0.042]], 75e-4, { c: R, ink: "none" });
+    });
+    k.dent("s", [[0.87, 0.385], [0.805, 0.385], [0.805, 0.215], [0.885, 0.215]], 0.05, PIT4);
+    k.dent("s", [[-0.1, 0.745], [-0.44, 0.775], [-0.545, 0.765], [-0.5, 0.69], [-0.38, 0.64]], 0.07, "#3a1512", null, { wall: "#9c2016" });
+    k.dent("s", [[-0.27, 0.36], [-0.66, 0.385], [-0.735, 0.375], [-0.7, 0.26], [-0.52, 0.25]], 0.07, "#3a1512", null, { wall: "#9c2016" });
+    k.ink("s", [[0.79, 0.79], [0.765, 0.5], [0.745, 0.175], [-0.3, 0.175], [-0.315, 0.4], [-0.3, 0.85]], {});
+    k.ink("s", [[-0.62, 0.86], [-0.8, 0.6], [-0.84, 0.43]], {});
+    k.handle(-0.16, 0.805, DARK);
+    for (let i = 0; i < 4; i++) k.dent("s", [[-1.7 - i * 0.07, 0.715], [-1.735 - i * 0.07, 0.715], [-1.725 - i * 0.07, 0.505], [-1.69 - i * 0.07, 0.505]], 0.03, PIT4, null, { wall: "#7d1a12" });
+    for (const s of [1, -1]) {
+      const p = k.on("s", 1.02, 0.7);
+      b.at(s * (p[0] + 6e-3), 0.7, 1.02, s * Math.PI / 2, () => {
+        b.extrude([[0, -0.045], [0.03, -0.012], [0.03, 0.038], [-0.03, 0.038], [-0.03, -0.012]], 8e-3, 0, 0, 0, { c: "#f2c53d", ink: "hull" });
+        b.box(0.018, 0.044, 6e-3, 0, -0.02, 6e-3, { c: BLACK, ink: "none" });
+      });
+    }
+    k.dent("t", [[0.505, 2.11], [0.735, 2.055], [0.795, 1.85], [0.525, 1.87]], 0.035, "#2b2a33", () => {
+      for (const [x, z, c] of [[0.58, 1.985, "#cfd8de"], [0.685, 1.955, "#e8896a"]]) {
+        const p = k.on("t", x, z);
+        for (const s of [1, -1]) {
+          b.rbox(0.085, 0.02, 0.11, s * x, p[1] - 0.05, z, 9e-3, { c, ink: "thin", glow: 0.25 });
+          b.ball(0.026, 0.012, 0.03, s * x, p[1] - 0.026, z, { c: LAMP, glow: 0.7, ink: "none" }, 0, 6);
+        }
+      }
+    });
+    k.ink("t", [[0.44, 1.8], [0.8, 1.77], [0.775, 1.4], [0.45, 1.43], [0.44, 1.8]], {});
+    k.ink("t", [[0.4, 2.2], [0.385, 1.5], [0.56, 1.08]], {});
+    k.dent("t", [[0.265, 1.345], [0.37, 1.19], [0.235, 1.19]], 0.035, PIT4, null, { wall: "#9c2016" });
+    k.dent("n", [[0, 0.29], [0.42, 0.296], [0.52, 0.345], [0.5, 0.215], [0.44, 0.188], [0, 0.18]], 0.1, PIT4, () => k.net("n", [0.02, 0.44, 0.205, 0.275], 8, 2, "#3a3944"), { wall: "#5c150f" });
+    k.dent("n", [[0.6, 0.345], [0.8, 0.35], [0.82, 0.25], [0.69, 0.225], [0.6, 0.24]], 0.09, PIT4, null, { wall: "#5c150f" });
+    k.lip("n", 0.105, 0.03, 0.055, 0.8, 0.3, BLACK);
+    b.box(0.045, 0.06, 0.01, 0, 0.42, 2.262, { c: "#f2c53d", ink: "thin" });
+    b.box(0.014, 0.034, 6e-3, 0, 0.434, 2.268, { c: BLACK, ink: "none" });
+    k.patch("ct", [[0, -0.58], [0.515, -0.58], [0.54, -1.7], [0, -1.7]], "#9fa8b5", { ...gloss, lift: 6e-3 });
+    for (let i = 0; i < 6; i++) {
+      const z = -0.74 - i * 0.165;
+      k.dent("ct", [[0.055, z], [0.44, z - 0.012], [0.445, z - 0.07], [0.055, z - 0.058]], 0.03, PIT4, null, { wall: "#6b7380" });
+    }
+    k.tube("ct", [[0, -0.58], [0, -1.7]], 0.012, { c: "#c9d0d8", ink: "thin" });
+    k.dent("b", [[0, 0.8], [0.84, 0.8], [0.885, 0.77], [0.89, 0.515], [0.85, 0.48], [0, 0.48]], 0.045, PIT4, () => k.net("b", [0.02, 0.44, 0.505, 0.78], 13, 9, MESH, 6e-3), { wall: "#7d1a12" });
+    for (const s of [1, -1]) for (const [x, c, d] of [[0.54, TAIL, "#ff9a86"], [0.755, "#ff7a35", "#fff0d8"]]) {
+      disc(b, s * x, 0.64, -2.035, -1, 0.106, "#2b2a33", {}, 0.012);
+      disc(b, s * x, 0.64, -2.052, -1, 0.092, c, { glow: 0.6 }, 0.03);
+      disc(b, s * x, 0.64, -2.088, -1, 0.036, d, { glow: 0.5, ink: "none" }, 8e-3);
+    }
+    k.plateOn(0, 0.61, -2.075, 0.46, 0.115);
+    k.write("b", "FERRARI", 0, 0.838, 0.032, STEEL, { gap: 0.4, lift: 8e-3 });
+    k.tube("b", [[0, 0.445], [0.93, 0.445]], 95e-4, { c: BLACK, ink: "none" }, { lift: -2e-3 });
+    k.dent("b", [[0, 0.345], [0.12, 0.345], [0.165, 0.3], [0.165, 0.265], [0.12, 0.222], [0, 0.222]], 0.1, PIT4);
+    k.pipes([-0.092, 0, 0.092], 0.284, -2.05, 0.043, "#a9afba");
+    k.dent("b", [[0.665, 0.395], [0.8, 0.395], [0.8, 0.325], [0.665, 0.325]], 0.015, "#a81d16", () => k.tube("b", [[0.68, 0.36], [0.785, 0.36]], 0.01, { c: TAIL, glow: 0.6, ink: "none" }));
+    k.patch("b", [[0.3, 0.2], [0.4, 0.29], [0.7, 0.29], [0.84, 0.2]], DARK, { line: false });
+    for (const s of [1, -1]) profile2(b, s * 0.905, [[-1.4, 0.88], [-1.62, 0.96], [-1.735, 1.115], [-2.1, 1.125], [-2.085, 0.86]], 0.055, { c: R, ink: "hull", ...gloss });
+    b.at(0, 1.118, -1.915, 0, () => b.rbox(1.86, 0.036, 0.36, 0, -0.018, 0, 0.016, { c: R, ink: "hull", bottom: true, ...gloss }), -0.02);
+    for (let i = 0; i < 3; i++) k.ink("t", [[0.3, -1.96 - i * 0.035], [0.72, -1.945 - i * 0.035]], {});
+    k.mirror(0.82, 0.9, 0.8, R);
+  }
+};
+
+// src/world/cars/p1.ts
+var O = "#f0801f";
+var COAL = "#24232c";
+var PIT5 = "#141319";
+var HEX2 = "#3d3b47";
+var p1 = {
+  id: "p1",
+  name: "McLaren P1",
+  line: "Hybrid V8  /  916 hp",
+  seat: { x: 0.35, y: 0.31, z: 0.06 },
+  back: 0.72,
+  drive: { top: 42, push: 13, grip: 20.5, down: 9e-3, sharp: 10, brake: 26, slide: 0.2, gears: 7 },
+  voice: VOICES.p1,
+  shape: {
+    z0: -2.21,
+    z1: 2.33,
+    tuck: 0.88,
+    w: [[-2.21, 0.74], [-2.1, 0.85], [-1.8, 0.945], [-1.27, 0.985], [-0.6, 0.915], [0.1, 0.86], [0.8, 0.89], [1.38, 0.975], [1.75, 0.945], [2.02, 0.84], [2.2, 0.64], [2.29, 0.42], [2.33, 0.24]],
+    mid: [[-2.21, 0.66], [-1.27, 0.66], [0, 0.48], [1.38, 0.56], [2.33, 0.34]],
+    low: [[-2.21, 0.34], [-1.75, 0.19], [0, 0.12], [1.9, 0.12], [2.33, 0.16]],
+    sx: [[-2.21, 0.6], [-1.9, 0.7], [-1.27, 0.78], [-0.6, 0.745], [0.1, 0.72], [0.8, 0.71], [1.38, 0.73], [1.75, 0.67], [2.02, 0.56], [2.2, 0.4], [2.29, 0.24], [2.33, 0.12]],
+    sy: [[-2.21, 0.9], [-2, 0.965], [-1.7, 1.005], [-1.27, 1], [-0.5, 0.905], [0.2, 0.825], [0.9, 0.815], [1.38, 0.825], [1.75, 0.745], [2.02, 0.625], [2.2, 0.525], [2.29, 0.47], [2.33, 0.44]],
+    top: [[-2.21, 0.8], [-1.9, 0.85], [-1.27, 0.905], [0, 0.87], [1.2, 0.745], [1.38, 0.695], [1.75, 0.625], [2.02, 0.565], [2.2, 0.51], [2.33, 0.455]],
+    square: [[-2.21, 2.1], [2.33, 2]],
+    cave: [[-1, 0.01], [-0.4, 0.09], [0.3, 0.09], [1, 0.02]],
+    front: { z: 1.38, r: 0.34, w: 0.26, x: 0.85, gap: 0.032 },
+    rear: { z: -1.27, r: 0.36, w: 0.34, x: 0.82, gap: 0.032 },
+    house: {
+      a: 1.36,
+      c: -1.92,
+      w: [[-1.92, 0.15], [-1.3, 0.36], [-0.6, 0.6], [0, 0.7], [0.5, 0.7], [0.9, 0.62], [1.16, 0.46], [1.36, 0.22]],
+      h: [[-1.92, 0.88], [-1.3, 1], [-0.7, 1.115], [-0.25, 1.178], [0.02, 1.186], [0.26, 1.162], [0.8, 0.975], [1.36, 0.735]],
+      rail: [[-1.7, 0.16, 0.9], [-1, 0.33, 1.03], [-0.4, 0.49, 1.115], [-0.05, 0.54, 1.128], [0.2, 0.565, 1.1], [0.55, 0.61, 0.985], [1.04, 0.55, 0.815]],
+      win: [[[-0.9, 0.5, 0.58], [-0.66, 0.28, 0.82], [-0.1, 0.06, 0.91], [0.45, 0.04, 0.91], [0.98, 0.04, 0.12]]],
+      screen: [0.22, 1.34],
+      post: 0.045,
+      crown: 2.3
+    }
+  },
+  paint: { body: O, roof: COAL, post: BLACK, seat: "#2f2c36", dash: "#34313b", rim: "#4b4954" },
+  wheels: wheels("#6b6975", { spokes: 5, size: 0.8, dish: 0.055, hub: "#3b3a44", side: "#1e1d25", ring: "#3b3a44", arms: [[[0.14, -6, 0.05], [0.99, -12, 0.034]], [[0.14, 6, 0.05], [0.99, 12, 0.034]], [[0.14, 30, 0.05], [0.99, 24, 0.034]], [[0.14, 42, 0.05], [0.99, 48, 0.034]]] }),
+  draw(k) {
+    const { b } = k;
+    k.patch("s", [[-0.64, 0.8], [-0.575, 0.59], [-0.42, 0.37], [-0.16, 0.225], [0.2, 0.18], [0.7, 0.175], [0.815, 0.3], [0.9, 0.415], [1.01, 0.435], [0.8, 0.58], [0.47, 0.68], [0, 0.745]], COAL, { ...gloss, lift: 8e-3 });
+    k.dent("s", [[-0.25, 0.7], [-0.6, 0.765], [-0.555, 0.6], [-0.4, 0.385], [-0.25, 0.44]], 0.08, PIT5, () => k.tube("s", [[-0.4, 0.72], [-0.34, 0.42]], 0.01, { c: HEX2, ink: "none" }));
+    k.ink("s", [[0.72, 0.6], [0.2, 0.42], [-0.2, 0.3]], { round: true, lift: 0.014 });
+    k.ink("s", [[0.86, 0.44], [0.5, 0.64], [-0.2, 0.715]], { round: true, lift: 0.014 });
+    k.ink("s", [[-0.3, 0.88], [-0.36, 0.735]], {});
+    k.ink("s", [[0.9, 0.79], [0.84, 0.56]], {});
+    k.patch("s", [[1.01, 0.1], [1.01, 0.165], [-0.5, 0.165], [-0.88, 0.215], [-0.88, 0.1]], BLACK, { line: false, lift: 6e-3 });
+    for (const s of [1, -1]) b.loft([[1, 0.88], [0.2, 0.9], [-0.6, 0.93], [-0.9, 0.96]].map(([z, x]) => [[s * (x - 0.12), 0.085, z], [s * x, 0.085, z], [s * x, 0.11, z], [s * (x - 0.12), 0.12, z]]), { c: BLACK, ink: "hull" });
+    k.dent("s", [[1.8, 0.56], [1.865, 0.6], [1.96, 0.47], [1.96, 0.25], [1.87, 0.2], [1.8, 0.36]], 0.05, PIT5, null, { wall: COAL });
+    k.dent("n", [[0, 0.4], [0.25, 0.405], [0.42, 0.425], [0.6, 0.48], [0.735, 0.535], [0.7, 0.42], [0.61, 0.29], [0.56, 0.185], [0.5, 0.16], [0, 0.16]], 0.07, PIT5, () => {
+      k.net("n", [0.05, 0.62, 0.3, 0.385], 9, 2, HEX2);
+      k.patch("n", [[0, 0.29], [0.46, 0.3], [0.56, 0.25], [0.5, 0.17], [0, 0.17]], COAL, { ...gloss, lift: 0.03 });
+      k.tube("n", [[0, 0.295], [0.46, 0.305], [0.64, 0.41]], 9e-3, { c: "#55525f", ink: "none" }, { lift: 0.034 });
+    }, { wall: COAL });
+    k.dent("n", [[0.765, 0.52], [0.85, 0.58], [0.905, 0.48], [0.9, 0.25], [0.82, 0.165], [0.745, 0.165], [0.8, 0.3]], 0.06, PIT5, null, { wall: COAL });
+    k.lip("n", 0.08, 0.028, 0.045, 0.92, 0.5, COAL);
+    for (const s of [1, -1]) {
+      b.at(s * 0.03, 0.485, 2.318, 0, () => b.extrude(s > 0 ? [[-0.052, -0.012], [2e-3, 0.018], [0.03, 0.01], [0.022, -6e-3], [-0.018, -4e-3]] : [], 6e-3, 0, 0, 0, { c: DARK, ink: "none" }), -0.9);
+    }
+    k.dent("t", [[0.43, 2.13], [0.56, 2.085], [0.7, 1.975], [0.835, 1.77], [0.855, 1.64], [0.8, 1.6], [0.69, 1.69], [0.56, 1.88]], 0.03, "#25242c", () => {
+      k.tube("t", [[0.47, 2.09], [0.59, 2.03], [0.71, 1.92], [0.815, 1.74], [0.825, 1.66]], 0.0135, { c: "#fff6df", glow: 1, ink: "none" }, { round: true, lift: 8e-3 });
+      {
+        const p = k.on("t", 0.69, 1.82);
+        for (const s of [1, -1]) b.ball(0.05, 0.022, 0.05, s * 0.69, p[1] - 0.018, p[2], { c: "#b9cbd6", ink: "thin", glow: 0.2 }, 0, 8);
+      }
+    });
+    k.dent("t", [[0.085, 1.7], [0.17, 1.745], [0.235, 1.69], [0.255, 1.53], [0.18, 1.48], [0.11, 1.56]], 0.035, "#b35510", null, { wall: "#c96615", line: false });
+    k.ink("t", [[0.17, 2.27], [0.26, 1.95], [0.36, 1.6], [0.46, 1.24]], { round: true });
+    k.ink("t", [[0.4, 2.15], [0.34, 2.02], [0.36, 1.6]], { round: true });
+    k.patch("ct", [[0.535, 0.2], [0.585, 0.2], [0.56, -0.1], [0.52, -0.42], [0.42, -0.95], [0.29, -1.5], [0.17, -1.86], [0.105, -1.88], [0.215, -1.5], [0.335, -0.95], [0.445, -0.42], [0.49, -0.1]], O, { ...gloss, lift: 6e-3 });
+    k.dent("ct", [[0, -0.66], [0.24, -0.72], [0.17, -1.3], [0.08, -1.66], [0, -1.7]], 0.05, PIT5, () => {
+      for (let i = 0; i < 4; i++) k.tube("ct", [[0, -0.86 - i * 0.17], [0.19 - i * 0.028, -0.86 - i * 0.17]], 0.012, { c: HEX2 });
+    });
+    {
+      const y = k.cab(-0.16, 1)[1];
+      b.loft([[0.06, 0.105, 0.012], [-0.02, 0.125, 0.062], [-0.16, 0.12, 0.07], [-0.36, 0.085, 0.04], [-0.58, 0.045, 0.01]].map(([z, w, h]) => {
+        const yy = k.cab(z, 1)[1];
+        return [[-w, yy - 0.03, z], [w, yy - 0.03, z], [w * 0.72, yy + h, z], [-w * 0.72, yy + h, z]];
+      }), { c: COAL, ink: "hull", ...gloss });
+      b.box(0.15, 0.034, 0.012, 0, y + 0.012, 0.026, { c: PIT5, ink: "none" });
+    }
+    k.ink("t", [[0.3, -1.3], [0.36, -1.75], [0.5, -2.15]], { round: true });
+    k.dent("b", [[0, 0.77], [0.3, 0.772], [0.46, 0.8], [0.6, 0.885], [0.72, 0.93], [0.835, 0.89], [0.89, 0.76], [0.875, 0.6], [0.82, 0.46], [0, 0.46]], 0.1, PIT5, () => {
+      k.net("b", [0.26, 0.8, 0.5, 0.74], 15, 8, HEX2, 6e-3);
+      k.net("b", [0.6, 0.8, 0.76, 0.87], 5, 4, HEX2, 6e-3);
+    }, { wall: "#7a3c0c" });
+    k.tube("b", [[0.36, 0.782], [0.48, 0.808], [0.61, 0.89], [0.72, 0.93], [0.835, 0.888], [0.888, 0.76], [0.872, 0.6], [0.826, 0.48]], 0.0115, { c: TAIL, glow: 1, ink: "none" }, { round: true, lift: 4e-3 });
+    {
+      const frame2 = [[-0.155, 0.595], [0.155, 0.595], [0.215, 0.735], [-0.215, 0.735]];
+      plaque(b, -2.225, frame2, 0.1, { c: PIT5, ink: "none" });
+      rod(b, [...frame2, frame2[0]].map(([x, y]) => [x, y, -2.285]), 0.0155, { c: "#cfc6ba", ink: "hull", ...gloss });
+    }
+    b.loft([[-1, -2.1], [-0.82, -2.25], [-0.45, -2.3], [0.45, -2.3], [0.82, -2.25], [1, -2.1]].map(([u, z]) => {
+      const x = u * 0.88;
+      return [[x, 0.345, z + 0.16], [x, 0.345, z + 0.02], [x, 0.4, z - 5e-3], [x, 0.52, z], [x, 0.52, z + 0.16]];
+    }), { c: COAL, ink: "hull", ...gloss });
+    k.plateOn(0, 0.435, -2.318, 0.42, 0.1);
+    for (const s of [1, -1]) {
+      rod(b, [[s * 0.46, 0.47, -2.312], [s * 0.7, 0.48, -2.282], [s * 0.755, 0.38, -2.258]], 85e-4, { c: TAIL, glow: 0.9, ink: "none" });
+      profile2(b, s * 0.34, [[-1.95, 0.1], [-2.3, 0.1], [-2.36, 0.22], [-2.28, 0.36], [-1.95, 0.36]], 0.024, { c: BLACK, ink: "hull" });
+      profile2(b, s * 0.62, [[-1.95, 0.1], [-2.26, 0.1], [-2.32, 0.22], [-2.24, 0.36], [-1.95, 0.36]], 0.024, { c: BLACK, ink: "hull" });
+      rod(b, [[s * 0.34, 0.335, -2.33], [s * 0.62, 0.335, -2.3]], 0.016, { c: COAL, ink: "hull" });
+    }
+    k.diffuser(0.8, [-0.76, -0.48, -0.18, 0.18, 0.48, 0.76], 0, 0.3, 0.1);
+    b.loft(Array.from({ length: 15 }, (_, i) => {
+      const u = i / 7 - 1, a = Math.abs(u), x = u * 0.8, y = 1.135 + 0.03 * (1 - a * a) - 0.06 * a ** 6, c = 0.175 * (1 - 0.28 * a ** 4), z = -2.04 + 0.03 * a;
+      return [[x, y - 6e-3, z - c], [x, y - 0.022, z + c * 0.4], [x, y - 0.01, z + c], [x, y + 0.016, z + c * 0.5], [x, y + 0.018, z - c]];
+    }), { c: O, ink: "hull", ...gloss });
+    for (const s of [1, -1]) {
+      b.bar([[s * 0.42, 0.84, -1.9], [s * 0.42, 1, -1.97]], 0.028, { c: "#5f5d69", ink: "hull" }, 8);
+      b.bar([[s * 0.42, 0.98, -1.96], [s * 0.42, 1.13, -2.02]], 0.017, { c: "#d6dade", ink: "hull" }, 8);
+    }
+    k.mirror(0.9, 0.905, 0.76, COAL);
+  }
+};
+
+// src/world/cars/gt3.ts
+var G = "#5fb338";
+var PIT6 = "#16151c";
+var CARBON4 = "#2b2a34";
+var gt3 = {
+  id: "911",
+  name: "Porsche 911 GT3",
+  line: "Flat six  /  510 hp",
+  seat: { x: 0.35, y: 0.36, z: -0.08 },
+  back: 0.62,
+  drive: { top: 38, push: 11, grip: 20, down: 8e-3, sharp: 10, brake: 25, slide: 0.35, gears: 7 },
+  voice: VOICES["911"],
+  shape: {
+    z0: -2.3,
+    z1: 2.25,
+    tuck: 0.95,
+    w: [[-2.3, 0.62], [-2.22, 0.77], [-2.05, 0.87], [-1.7, 0.925], [-1.22, 0.945], [-0.7, 0.905], [-0.2, 0.87], [0.6, 0.865], [1.24, 0.915], [1.7, 0.88], [1.98, 0.785], [2.14, 0.62], [2.21, 0.44], [2.25, 0.26]],
+    mid: [[-2.3, 0.58], [-1.22, 0.62], [0, 0.56], [1.24, 0.58], [2.25, 0.42]],
+    low: [[-2.3, 0.3], [-1.8, 0.2], [0, 0.16], [1.8, 0.15], [2.25, 0.17]],
+    sx: [[-2.3, 0.44], [-2.05, 0.6], [-1.7, 0.69], [-1.22, 0.745], [-0.4, 0.76], [0.5, 0.73], [1.24, 0.68], [1.7, 0.625], [1.98, 0.535], [2.14, 0.41], [2.21, 0.28], [2.25, 0.14]],
+    sy: [[-2.3, 0.735], [-2.15, 0.815], [-1.95, 0.885], [-1.6, 0.955], [-1.22, 0.98], [-0.6, 0.955], [0.2, 0.91], [0.8, 0.89], [1.24, 0.885], [1.6, 0.835], [1.85, 0.74], [2.05, 0.63], [2.18, 0.55], [2.25, 0.495]],
+    top: [[-2.3, 0.745], [-2.15, 0.815], [-1.95, 0.87], [-1.6, 0.93], [0, 0.92], [0.95, 0.865], [1.24, 0.805], [1.6, 0.735], [1.98, 0.635], [2.15, 0.57], [2.25, 0.51]],
+    square: [[-2.3, 2.3], [2.25, 2.2]],
+    front: { z: 1.24, r: 0.335, w: 0.25, x: 0.795, gap: 0.03 },
+    rear: { z: -1.22, r: 0.355, w: 0.32, x: 0.785, gap: 0.03 },
+    house: {
+      a: 1.04,
+      c: -2.02,
+      w: [[-2.02, 0.3], [-1.5, 0.49], [-1, 0.62], [-0.4, 0.705], [0.2, 0.705], [0.6, 0.65], [0.88, 0.52], [1.04, 0.3]],
+      h: [[-2.02, 0.855], [-1.5, 1.01], [-1, 1.16], [-0.5, 1.258], [-0.14, 1.279], [0.12, 1.252], [1.04, 0.86]],
+      rail: [[-1.9, 0.34, 0.87], [-1.35, 0.46, 0.985], [-0.95, 0.51, 1.09], [-0.5, 0.54, 1.195], [-0.1, 0.555, 1.215], [0.14, 0.575, 1.17], [0.8, 0.6, 0.915]],
+      win: [[[-0.38, 0.05, 0.89], [0.05, 0.04, 0.9], [0.35, 0.04, 0.86], [0.7, 0.04, 0.1]], [[-1.28, 0.36, 0.44], [-1.05, 0.16, 0.74], [-0.8, 0.1, 0.84], [-0.44, 0.05, 0.88]]],
+      screen: [0.11, 1.02],
+      rear: [-1.34, -0.5],
+      post: 0.075,
+      crown: 2.8
+    }
+  },
+  paint: { body: G, seat: "#3a3742", dash: "#34313b", rim: "#e9ecef" },
+  wheels: wheels("#5d5b67", { spokes: 5, size: 0.8, dish: 0.05, hub: "#c9ced6", side: "#1e1d25", ring: "#45434f", arms: [[[0.14, 0, 0.085], [0.44, 0, 0.07], [0.99, -13, 0.048]], [[0.42, 0, 0.066], [0.99, 13, 0.048]], [[0.14, 36, 0.06], [0.99, 31, 0.036]], [[0.14, 36, 0.06], [0.99, 41, 0.036]]] }),
+  draw(k) {
+    const { b } = k;
+    for (const s of [1, -1]) {
+      const p = k.on("t", s * 0.63, 1.8);
+      b.at(p[0], p[1] - 0.062, p[2] + 0.016, s * 0.34, () => {
+        b.lathe([[0.158, -0.09], [0.158, 0.01], [0.141, 0.03]], 0, 0, 0, { c: G, ...gloss, ink: "hull" }, 22);
+        b.lathe([[0.141, 0.022], [0.114, 0.046], [0, 0.062]], 0, 0, 0, { c: "#56626c", ...gloss, ink: "none" }, 20);
+        b.lathe([[0.141, 0.024], [0.126, 0.038], [0.12, 0.036]], 0, 0, 0, { c: "#dfe6ea", ink: "none" }, 20, false);
+        for (const [x, z] of [[-0.038, -0.036], [0.038, -0.036], [-0.038, 0.036], [0.038, 0.036]]) b.ball(0.022, 0.014, 0.022, x, 0.06, z, { c: "#ffffff", glow: 1, ink: "none" }, 0, 6);
+      }, H - 0.84);
+    }
+    k.dent("n", [[0, 0.36], [0.42, 0.362], [0.52, 0.4], [0.735, 0.408], [0.69, 0.33], [0.64, 0.205], [0, 0.19]], 0.1, PIT6, () => {
+      k.net("n", [0.02, 0.58, 0.215, 0.335], 14, 5, MESH, 6e-3);
+      k.tube("n", [[0.44, 0.2], [0.5, 0.385]], 0.011, { c: CARBON4, ink: "thin" });
+    }, { wall: CARBON4 });
+    k.patch("n", [[0, 0.19], [0.645, 0.205], [0.715, 0.33], [0.8, 0.3], [0.84, 0.15], [0, 0.125]], CARBON4, { line: false, lift: 6e-3 });
+    k.lip("n", 0.1, 0.03, 0.065, 0.84, 0.42, BLACK);
+    k.dent("n", [[0.51, 0.462], [0.78, 0.47], [0.83, 0.505], [0.8, 0.44], [0.52, 0.435]], 0.02, PIT6, () => k.tube("n", [[0.53, 0.45], [0.79, 0.458]], 75e-4, { c: "#fff6df", glow: 0.9, ink: "none" }));
+    k.dent("t", [[0.095, 2.03], [0.345, 1.975], [0.365, 1.915], [0.095, 1.965]], 0.025, PIT6);
+    k.ink("t", [[0, 2.15], [0.34, 2.08], [0.46, 1.9], [0.53, 1.45], [0.57, 1.04]], { round: true });
+    disc(b, 0, 0.588, 2.12, 1, 0.03, "#d8b04a", {}, 0.01);
+    k.ink("n", [[0.7, 0.43], [0.9, 0.47]], {});
+    k.ink("s", [[0.72, 0.895], [0.7, 0.55], [0.655, 0.215], [-0.34, 0.215], [-0.5, 0.46], [-0.5, 0.7], [-0.44, 0.935]], {});
+    k.handle(-0.28, 0.775, "#4b9a2a");
+    k.ink("s", [[1.05, 0.8], [0.93, 0.8], [0.93, 0.69], [1.05, 0.69], [1.05, 0.8]], {});
+    k.patch("s", [[0.8, 0.145], [0.8, 0.215], [-0.6, 0.245], [-0.8, 0.38], [-0.84, 0.145]], CARBON4, { line: false, lift: 6e-3 });
+    k.patch("s", [[0.69, 0.3], [-0.3, 0.355], [-0.42, 0.33], [-0.3, 0.29], [0.67, 0.262]], CARBON4, { lift: 5e-3, line: false });
+    k.patch("s", [[1.7, 0.52], [1.93, 0.5], [1.98, 0.525], [1.72, 0.545]], BLACK, { line: false });
+    k.ink("s", [[-1.68, 0.46], [-2.16, 0.44]], {});
+    k.patch("ct", [[0, -1.38], [0.44, -1.375], [0.35, -1.8], [0.29, -1.97], [0, -1.98]], CARBON4, { ...gloss, lift: 5e-3 });
+    for (let i = 0; i < 5; i++) for (const s of [1, -1]) {
+      const x = s * (0.165 + i * 0.04);
+      b.bar([[x, k.on("ct", x, -1.46)[1] + 0.014, -1.46], [x * 0.9, k.on("ct", x * 0.9, -1.78)[1] + 0.014, -1.78]], 0.011, { c: "#4a4854", ink: "none" }, 5);
+    }
+    k.ink("ct", [[0, -1.46], [0.13, -1.46], [0.12, -1.8], [0, -1.8]], { lift: 0.01 });
+    b.loft(Array.from({ length: 11 }, (_, i) => {
+      const u = i / 5 - 1, a = Math.abs(u), x = u * 0.72, y = 0.885 - 0.055 * a ** 2.4, z = -2.315 + 0.2 * a ** 2.6;
+      return [[x, y - 0.075, z + 0.06], [x, y - 0.012, z], [x, y + 6e-3, z + 0.012], [x, y - 0.012, z + 0.3], [x, y - 0.1, z + 0.3]];
+    }), { c: G, ink: "hull", ...gloss });
+    b.at(0, 0.852, -2.3, 0, () => b.rbox(0.62, 0.034, 0.03, 0, -0.017, 0, 0.012, { c: PIT6, ink: "thin" }), -0.35);
+    k.dent("b", [[0, 0.772], [0.46, 0.772], [0.7, 0.79], [0.835, 0.775], [0.835, 0.735], [0.7, 0.69], [0.46, 0.7], [0, 0.7]], 0.022, PIT6, () => {
+      k.write("b", "PORSCHE", 0, 0.735, 0.03, "#565461", { gap: 0.9, lift: 4e-3 });
+    });
+    k.tube("b", [[0, 0.762], [0.46, 0.762], [0.69, 0.776], [0.815, 0.762]], 0.0105, { c: TAIL, glow: 1, ink: "none" }, { lift: -8e-3 });
+    k.tube("b", [[0.5, 0.735], [0.7, 0.738], [0.815, 0.75]], 0.01, { c: TAIL, glow: 0.9, ink: "none" }, { lift: -0.01 });
+    k.tube("b", [[0.52, 0.712], [0.69, 0.708], [0.79, 0.728]], 8e-3, { c: "#c41f1a", glow: 0.6, ink: "none" }, { lift: -0.01 });
+    k.write("b", "GT3", 0, 0.655, 0.034, DARK, { gap: 0.28 });
+    k.plateOn(0, 0.52, -2.312, 0.42, 0.105);
+    k.ink("b", [[0.255, 0.455], [0.285, 0.585], [0, 0.59]], {});
+    k.dent("b", [[0.48, 0.425], [0.78, 0.445], [0.79, 0.41], [0.5, 0.385]], 0.015, "#a81d16", () => k.tube("b", [[0.51, 0.407], [0.77, 0.427]], 9e-3, { c: TAIL, glow: 0.6, ink: "none" }));
+    k.ink("b", [[0.44, 0.44], [0.62, 0.47], [0.86, 0.52]], { round: true });
+    k.dent("b", [[0, 0.372], [0.44, 0.368], [0.56, 0.32], [0.84, 0.33], [0.86, 0.215], [0, 0.215]], 0.05, PIT6, () => k.net("b", [0.17, 0.42, 0.25, 0.35], 7, 3, MESH, 6e-3), { wall: CARBON4 });
+    k.pipes([-0.078, 0.078], 0.3, -2.325, 0.062, "#8d929c");
+    k.diffuser(0.78, [-0.6, -0.44, -0.28, 0.28, 0.44, 0.6], 0.03, 0.27, 0.11);
+    for (const s of [1, -1]) b.rbox(0.32, 0.03, 0.1, s * 0.7, 0.205, -2.165, 0.01, { c: CARBON4, ink: "hull" });
+    b.at(0, 1.185, -2.14, 0, () => {
+      b.rbox(1.58, 0.026, 0.27, 0, 0, 0, 0.011, { c: G, ink: "hull", bottom: true, ...gloss });
+      b.rbox(1.58, 0.02, 0.05, 0, 0.016, -0.125, 8e-3, { c: CARBON4, ink: "hull" });
+    }, 0.1);
+    for (const s of [1, -1]) {
+      profile2(b, s * 0.805, [[-1.985, 1.195], [-2.285, 1.235], [-2.285, 1.13], [-2.18, 1.085], [-1.985, 1.13]], 0.03, { c: CARBON4, ink: "hull", ...gloss });
+      profile2(b, s * 0.41, [[-1.8, 0.86], [-1.915, 0.86], [-1.93, 1.14], [-2, 1.235], [-2.13, 1.25], [-2.16, 1.205], [-2.12, 1.29], [-1.98, 1.282], [-1.845, 1.17]], 0.028, { c: CARBON4, ink: "hull" });
+    }
+    k.mirror(0.66, 0.985, 0.775, G);
+  }
+};
+
+// src/world/cars/gtr.ts
+var B = "#2f62c4";
+var PIT7 = "#15141b";
+var CARBON5 = "#2b2a34";
+var gtr = {
+  id: "gtr",
+  name: "Nissan Skyline GT-R",
+  line: "Twin-turbo six  /  R34",
+  seat: { x: -0.36, y: 0.43, z: -0.12 },
+  back: 0.6,
+  rear: { x: [0.31, -0.31], y: 0.36, z: -0.76, back: 0.62, legs: 0.5 },
+  drive: { top: 36, push: 10.5, grip: 19, down: 5e-3, sharp: 9, brake: 22, slide: 0.5, gears: 6 },
+  voice: VOICES.gtr,
+  shape: {
+    z0: -2.3,
+    z1: 2.27,
+    tuck: 0.965,
+    w: [[-2.3, 0.8], [-2.2, 0.86], [-1.85, 0.895], [-1.32, 0.925], [-0.85, 0.875], [-0.5, 0.858], [0.7, 0.858], [1, 0.88], [1.36, 0.92], [1.8, 0.895], [2.08, 0.855], [2.21, 0.79], [2.27, 0.7]],
+    mid: [[-2.3, 0.66], [-1.32, 0.64], [0, 0.62], [1.36, 0.62], [2.27, 0.5]],
+    low: [[-2.3, 0.24], [-1.8, 0.2], [0, 0.18], [1.9, 0.14], [2.27, 0.14]],
+    sx: [[-2.3, 0.7], [-1.32, 0.79], [-0.4, 0.78], [0.7, 0.76], [1.36, 0.775], [2, 0.72], [2.21, 0.655], [2.27, 0.58]],
+    sy: [[-2.3, 0.935], [-1.8, 0.985], [-1.32, 1], [-0.4, 0.965], [0.7, 0.935], [1.36, 0.91], [1.9, 0.84], [2.15, 0.775], [2.27, 0.735]],
+    top: [[-2.3, 0.955], [-1.5, 1.01], [0, 0.98], [0.85, 0.96], [1.36, 0.935], [1.9, 0.865], [2.15, 0.795], [2.27, 0.745]],
+    square: [[-2.3, 3.8], [2.27, 3.5]],
+    front: { z: 1.36, r: 0.335, w: 0.25, x: 0.795, gap: 0.035 },
+    rear: { z: -1.32, r: 0.335, w: 0.26, x: 0.795, gap: 0.035 },
+    house: {
+      a: 0.96,
+      c: -1.72,
+      w: [[-1.72, 0.58], [-1.4, 0.66], [-0.6, 0.73], [0, 0.74], [0.5, 0.73], [0.76, 0.69], [0.96, 0.56]],
+      h: [[-1.72, 1], [-1.2, 1.185], [-0.78, 1.325], [-0.3, 1.358], [0.16, 1.325], [0.96, 0.965]],
+      rail: [[-1.62, 0.56, 1], [-1.2, 0.56, 1.115], [-0.76, 0.555, 1.26], [-0.3, 0.565, 1.298], [0.14, 0.58, 1.265], [0.8, 0.66, 0.985]],
+      win: [[[-0.5, 0.07, 0.89], [0.12, 0.06, 0.88], [0.3, 0.06, 0.85], [0.68, 0.06, 0.14]], [[-1.14, 0.4, 0.48], [-0.86, 0.12, 0.82], [-0.56, 0.07, 0.88]]],
+      screen: [0.16, 0.94],
+      rear: [-1.62, -0.8],
+      post: 0.07,
+      crown: 4
+    }
+  },
+  paint: { body: B, seat: "#3d3a46", dash: "#34313b", rim: "#d5d9df" },
+  wheels: wheels("#a9acb6", { spokes: 6, size: 0.8, dish: 0.055, hub: "#55525f", side: "#6b6975", ring: "#c9ced6", arms: [[[0.12, 0, 0.1], [0.45, 3, 0.06], [0.99, 9, 0.082]]] }),
+  draw(k) {
+    const { b } = k;
+    k.dent("n", [[0.405, 0.61], [0.395, 0.705], [0.5, 0.725], [0.79, 0.762], [0.85, 0.735], [0.845, 0.64], [0.78, 0.6], [0.56, 0.59]], 0.045, "#2a2932", () => {
+      for (const [x, r, c] of [[0.52, 0.048, "#f4f8fb"], [0.655, 0.05, "#dfe9f0"]]) for (const s of [1, -1]) {
+        const z = k.on("n", s * x, 0.66)[2];
+        disc(b, s * x, 0.662, z - 0.04, 1, r, c, { glow: 0.8, ink: "thin" }, 0.016);
+      }
+      k.patch("n", [[0.735, 0.625], [0.74, 0.735], [0.825, 0.73], [0.82, 0.65]], "#ff9a3c", { glow: 0.3, lift: 6e-3 });
+    });
+    k.dent("n", [[0, 0.565], [0.345, 0.565], [0.352, 0.665], [0, 0.668]], 0.05, PIT7, () => k.net("n", [0.01, 0.33, 0.575, 0.655], 11, 3, MESH, 6e-3));
+    face(b, 0.105, 0.052, 0, 0.59, 2.262, "#d1352c");
+    b.box(0.034, 0.03, 0.01, 0.018, 0.601, 2.279, { c: "#f3f5f8", ink: "none" });
+    b.box(0.034, 0.03, 0.01, -0.02, 0.601, 2.279, { c: "#f3f5f8", ink: "none" });
+    k.ink("n", [[0, 0.7], [0.36, 0.7], [0.392, 0.56], [0.55, 0.545]], {});
+    k.dent("n", [[0, 0.195], [0.37, 0.195], [0.385, 0.405], [0, 0.41]], 0.09, PIT7, () => {
+      k.patch("n", [[0, 0.21], [0.34, 0.21], [0.35, 0.39], [0, 0.39]], "#6d7280", { lift: 6e-3, line: false });
+      for (const y of [0.24, 0.27, 0.3, 0.33, 0.36]) k.tube("n", [[0, y], [0.35, y]], 35e-4, { c: "#4a4f5c", ink: "none" }, { lift: 0.012 });
+    }, { wall: "#1f3f86" });
+    k.dent("n", [[0.56, 0.405], [0.56, 0.47], [0.69, 0.473], [0.69, 0.41]], 0.02, "#e9ddc4", null, { line: true });
+    k.dent("n", [[0.5, 0.255], [0.48, 0.335], [0.78, 0.345], [0.8, 0.275]], 0.06, PIT7, () => k.net("n", [0.51, 0.77, 0.27, 0.33], 6, 2, MESH, 6e-3), { wall: "#1f3f86" });
+    k.dent("n", [[0.52, 0.15], [0.52, 0.185], [0.78, 0.195], [0.8, 0.165]], 0.04, PIT7, null, { wall: "#1f3f86" });
+    k.ink("n", [[0.44, 0.505], [0.84, 0.515]], {});
+    k.plateOn(0, 0.37, 2.285, 0.38, 0.1, "ABRASH", "#fbf3e4");
+    k.lip("n", 0.105, 0.03, 0.06, 0.87, 0.42, CARBON5);
+    for (const s of [1, -1]) b.rbox(0.02, 0.11, 0.22, s * 0.895, 0.11, 1.9, 6e-3, { c: CARBON5, ink: "hull" });
+    k.ink("t", [[0.4, 2.23], [0.44, 1.9], [0.5, 1.4], [0.56, 0.99]], {});
+    k.ink("t", [[0.13, 2.2], [0.3, 1.6], [0.4, 1.02]], {});
+    k.ink("t", [[0, 2.235], [0.4, 2.225]], {});
+    k.dent("t", [[0.2, 1.545], [0.335, 1.525], [0.35, 1.455], [0.225, 1.43]], 0.03, PIT7, null, { side: 1, wall: "#1f3f86" });
+    k.ink("s", [[0.745, 0.93], [0.755, 0.6], [0.71, 0.235], [-0.42, 0.235], [-0.62, 0.46], [-0.64, 0.955]], {});
+    k.ink("s", [[2.1, 0.535], [1.82, 0.53]], {});
+    k.ink("s", [[0.9, 0.705], [-0.62, 0.72]], {});
+    k.ink("s", [[-0.64, 0.76], [-0.86, 0.8], [-1.05, 0.86]], { round: true });
+    k.ink("s", [[-0.62, 0.48], [-0.84, 0.6]], {});
+    k.handle(-0.42, 0.815, B);
+    k.patch("s", [[1.25, 0.76], [1.19, 0.76], [1.19, 0.795], [1.25, 0.795]], "#ffb347", { glow: 0.35 });
+    k.ink("s", [[-1.62, 0.79], [-1.76, 0.79], [-1.76, 0.9], [-1.62, 0.9], [-1.62, 0.79]], {});
+    for (const s of [1, -1]) b.loft([[0.95, 0.87, 0], [0.3, 0.885, 0], [-0.5, 0.885, 0], [-0.93, 0.895, 0.035]].map(([z, x, h]) => [[s * (x - 0.07), 0.125, z], [s * (x + 0.012), 0.13, z], [s * (x + 4e-3), 0.215 + h, z], [s * (x - 0.05), 0.245 + h, z]]), { c: B, ink: "hull", ...gloss });
+    for (const w of [k.s.front, k.s.rear]) k.ink("s", Array.from({ length: 9 }, (_, i) => {
+      const a = 0.35 + 2.45 * i / 8;
+      return [w.z - Math.cos(a) * 0.45, w.r + Math.sin(a) * 0.45];
+    }), {});
+    k.ink("s", [[-1.7, 0.47], [-2.25, 0.47]], {});
+    for (const s of [1, -1]) for (const [x, r, c, d] of [[0.7, 0.108, "#c9281c", TAIL], [0.478, 0.088, "#c9281c", "#ff9a3c"]]) {
+      const z = k.on("b", s * x, 0.715)[2];
+      disc(b, s * x, 0.715, z + 0.01, -1, r * 1.13, "#23222b", { ink: "hull" }, 0.012);
+      disc(b, s * x, 0.715, z - 6e-3, -1, r, c, { glow: 0.45, ink: "none" }, 0.026);
+      disc(b, s * x, 0.715, z - 0.034, -1, r * 0.6, d, { glow: 0.75, ink: "thin" }, 0.01);
+      disc(b, s * x, 0.715, z - 0.046, -1, r * 0.22, "#ffd0b8", { glow: 0.6, ink: "none" }, 6e-3);
+    }
+    k.ink("b", [[0, 0.895], [0.66, 0.89], [0.8, 0.86]], {});
+    k.ink("b", [[0.355, 0.885], [0.35, 0.64], [0.33, 0.585], [0, 0.585]], {});
+    k.ink("b", [[0, 0.54], [0.86, 0.545]], { thick: true });
+    disc(b, 0, 0.735, -2.312, -1, 0.042, STEEL, {}, 0.012);
+    disc(b, 0, 0.735, -2.326, -1, 0.026, B, { ink: "none" }, 6e-3);
+    disc(b, -0.235, 0.76, -2.308, -1, 0.016, STEEL, {}, 8e-3);
+    k.write("b", "GT", -0.255, 0.7, 0.03, "#eef1f5", { gap: 0.25, lift: 6e-3 });
+    k.write("b", "R", -0.262, 0.66, 0.042, "#e8402f", { gap: 0.25, lift: 6e-3 });
+    k.write("b", "SKYLINE", 0.56, 0.52, 0.024, "#dfe6ee", { gap: 0.4, lift: 6e-3 });
+    k.plateOn(0, 0.375, -2.312, 0.4, 0.125);
+    k.dent("b", [[0.235, 0.4], [0.235, 0.465], [0.4, 0.465], [0.4, 0.4]], 0.012, "#f6ecd8", null, { side: 1 });
+    k.dent("b", [[-0.235, 0.4], [-0.235, 0.465], [-0.4, 0.465], [-0.4, 0.4]], 0.012, TAIL, null, { side: 1 });
+    b.box(0.16, 0.022, 0.01, 0, 0.918, -2.305, { c: "#c9281c", glow: 0.5, ink: "thin" });
+    k.ink("b", [[0, 0.31], [0.56, 0.31], [0.66, 0.27], [0.86, 0.28]], {});
+    k.dent("b", [[0, 0.275], [0.32, 0.275], [0.4, 0.205], [0, 0.205]], 0.06, PIT7, null, { wall: "#1f3f86" });
+    k.diffuser(0.5, [-0.34, -0.2, -0.07, 0.07, 0.2, 0.34], 0, 0.24, 0.1);
+    for (const s of [1, -1]) b.loft([[-1.72, 0], [-2.16, 0], [-2.34, -0.1]].map(([z, d]) => [[s * (0.72 + d * 0.2), 0.115, z], [s * (0.905 + d), 0.115, z], [s * (0.9 + d), 0.225, z], [s * (0.72 + d * 0.2), 0.225, z]]), { c: B, ink: "hull", ...gloss });
+    b.at(0.5, 0.265, -2.36, 0, () => {
+      b.lathe([[0.05, 0], [0.066, 0], [0.066, 0.24], [0.05, 0.24]], 0, 0, 0, { c: STEEL, ink: "hull", ...gloss }, 16, false);
+      b.lathe([[0.054, 0.05], [0, 0.05]], 0, 0, 0, { c: DARK, ink: "none" }, 14, false);
+    }, H);
+    b.loft(Array.from({ length: 13 }, (_, i) => {
+      const u = i / 6 - 1, a = Math.abs(u), x = u * 0.8, y = 1.205 + 0.012 * (1 - a * a), c = 0.135, z = -2.1 + 0.02 * a * a;
+      return [[x, y - 4e-3, z - c], [x, y - 0.018, z + c * 0.4], [x, y - 0.01, z + c], [x, y + 0.012, z + c * 0.5], [x, y + 0.022, z - c]];
+    }), { c: B, ink: "hull", ...gloss });
+    b.rbox(1.5, 0.018, 0.1, 0, 1.165, -2.125, 7e-3, { c: CARBON5, ink: "hull" });
+    for (const s of [1, -1]) {
+      profile2(b, s * 0.805, [[-1.93, 1.155], [-2.28, 1.175], [-2.3, 1.265], [-2, 1.235], [-1.93, 1.2]], 0.026, { c: B, ink: "hull", ...gloss });
+      profile2(b, s * 0.52, [[-1.86, 0.96], [-2.2, 0.95], [-2.175, 1.06], [-2.19, 1.195], [-2.02, 1.195], [-1.98, 1.06]], 0.045, { c: B, ink: "hull", ...gloss });
+    }
+    k.mirror(0.64, 1.02, 0.83, B);
+  }
+};
+
+// src/world/cars/mustang.ts
+var N2 = "#24406f";
+var W = "#fbf3e4";
+var PIT8 = "#16151c";
+var CHROME2 = "#dfe4ea";
+var mustang = {
+  id: "mustang",
+  name: "Shelby Mustang GT350",
+  line: "1967 fastback  /  V8, 306 hp",
+  seat: { x: 0.34, y: 0.44, z: -0.26 },
+  back: 0.74,
+  rear: { x: [0.29, -0.29], y: 0.36, z: -0.84, back: 0.66, legs: 0.5 },
+  drive: { top: 33, push: 9, grip: 15, down: 0, sharp: 7, brake: 17, slide: 0.8, gears: 4 },
+  voice: VOICES.mustang,
+  shape: {
+    z0: -2.27,
+    z1: 2.28,
+    tuck: 0.93,
+    w: [[-2.27, 0.82], [-2.12, 0.86], [-1.32, 0.905], [-0.6, 0.875], [0.5, 0.865], [1.42, 0.885], [2, 0.875], [2.2, 0.845], [2.28, 0.81]],
+    mid: [[-2.27, 0.7], [-1.32, 0.68], [0, 0.62], [1.42, 0.66], [2.28, 0.64]],
+    low: [[-2.27, 0.42], [-1.7, 0.29], [0, 0.22], [1.8, 0.25], [2.28, 0.36]],
+    sx: [[-2.27, 0.74], [-1.32, 0.815], [-0.5, 0.795], [0.5, 0.775], [1.42, 0.775], [2, 0.76], [2.28, 0.715]],
+    sy: [[-2.27, 0.965], [-1.9, 0.975], [-1.32, 1], [-0.8, 0.965], [-0.3, 0.895], [0.5, 0.905], [1.42, 0.895], [2, 0.835], [2.28, 0.775]],
+    top: [[-2.27, 0.98], [-1.8, 1], [0, 0.95], [0.7, 0.945], [1.42, 0.925], [2, 0.865], [2.28, 0.795]],
+    square: [[-2.27, 3], [2.28, 3]],
+    front: { z: 1.42, r: 0.335, w: 0.22, x: 0.775, gap: 0.045 },
+    rear: { z: -1.32, r: 0.34, w: 0.25, x: 0.785, gap: 0.045 },
+    house: {
+      a: 0.72,
+      c: -2.16,
+      w: [[-2.16, 0.54], [-1.6, 0.64], [-0.9, 0.7], [-0.3, 0.715], [0.25, 0.71], [0.54, 0.67], [0.72, 0.54]],
+      h: [[-2.16, 0.985], [-1.6, 1.085], [-1.1, 1.205], [-0.6, 1.29], [-0.25, 1.308], [0.02, 1.285], [0.72, 0.95]],
+      rail: [[-2.05, 0.53, 0.995], [-1.4, 0.56, 1.085], [-0.8, 0.575, 1.215], [-0.3, 0.58, 1.255], [0.04, 0.59, 1.225], [0.58, 0.635, 0.965]],
+      win: [[[-0.58, 0.07, 0.89], [0, 0.06, 0.89], [0.16, 0.06, 0.86], [0.48, 0.06, 0.14]]],
+      screen: [0.04, 0.7],
+      rear: [-1.72, -0.72],
+      post: 0.1,
+      crown: 3.4
+    }
+  },
+  paint: { body: N2, seat: "#3a3742", dash: "#34313b", rim: "#c9ced6" },
+  wheels: wheels("#cfd4db", { spokes: 10, size: 0.74, dish: 0.06, hub: STEEL, side: "#8d929c", ring: "#eef1f5", arms: [[[0.18, 0, 0.05], [0.6, 0, 0.042], [0.99, 0, 0.066]]] }),
+  draw(k) {
+    const { b } = k, chrome = { c: CHROME2, ink: "hull", ...gloss }, white = { ...gloss, line: false };
+    k.patch("t", [[0.075, 2.275], [0.315, 2.27], [0.315, 0.7], [0.075, 0.7]], W, { ...white, lift: 4e-3 });
+    k.patch("ct", [[0.075, 0.03], [0.315, 0.03], [0.315, -0.68], [0.075, -0.68]], W, { ...white, lift: 4e-3 });
+    k.patch("ct", [[0.075, -1.75], [0.315, -1.75], [0.315, -2.13], [0.075, -2.14]], W, { ...white, lift: 4e-3 });
+    {
+      const S2 = [[1.72, 6e-3, 0.27], [1.62, 0.052, 0.3], [1.3, 0.06, 0.31], [0.98, 0.04, 0.3], [0.76, 2e-3, 0.28]], at = (z) => k.top(z);
+      b.loft(S2.map(([z, h, w]) => {
+        const y = at(z);
+        return [[-w, y - 0.012, z], [w, y - 0.012, z], [w * 0.88, y + h, z], [-w * 0.88, y + h, z]];
+      }), { c: N2, ink: "hull", ...gloss });
+      for (const s of [1, -1]) b.skin(S2.map(([z, h, w]) => {
+        const y = at(z) + h + 6e-3;
+        return [[s * 0.075, y, z], [s * w * 0.88, y, z]];
+      }), S2.map(() => [[0, 1, 0], [0, 1, 0]]), { ink: "none", fx: FX.GLOSS }, () => W);
+      b.at(0, at(1.68) + 0.02, 1.7, 0, () => b.box(0.46, 0.026, 0.02, 0, 0, 0, { c: PIT8, ink: "thin" }), -0.9);
+    }
+    k.ink("t", [[0.53, 2.2], [0.52, 1.5], [0.56, 0.76]], {});
+    for (const s of [1, -1]) {
+      const p = k.on("t", s * 0.47, 1.98);
+      b.ball(0.022, 0.012, 0.022, p[0], p[1] + 6e-3, p[2], chrome, 0, 6);
+    }
+    k.dent("n", [[0, 0.545], [0.54, 0.545], [0.59, 0.6], [0.6, 0.735], [0.56, 0.76], [0, 0.775]], 0.11, PIT8, () => {
+      for (let i = 0; i < 6; i++) k.tube("n", [[0, 0.57 + i * 0.034], [0.57, 0.57 + i * 0.032]], 45e-4, { c: "#4a4854", ink: "none" });
+      for (let i = 1; i < 9; i++) k.tube("n", [[i * 0.066, 0.555], [i * 0.066, 0.76]], 35e-4, { c: "#3d3b47", ink: "none" });
+    }, { wall: "#1b2f54" });
+    k.tube("n", [[0, 0.782], [0.565, 0.768], [0.612, 0.735], [0.602, 0.595], [0.545, 0.536], [0, 0.536]], 75e-4, { c: CHROME2, ink: "none", ...gloss });
+    for (const s of [1, -1]) {
+      disc(b, s * 0.72, 0.668, 2.215, 1, 0.112, N2, { ...gloss }, 0.075);
+      disc(b, s * 0.72, 0.668, 2.285, 1, 0.096, CHROME2, gloss, 0.016);
+      disc(b, s * 0.72, 0.668, 2.298, 1, 0.08, LAMP, { glow: 0.6, ink: "none" }, 0.03);
+      disc(b, s * 0.108, 0.655, 2.245, 1, 0.092, CHROME2, gloss, 0.035);
+      disc(b, s * 0.108, 0.655, 2.282, 1, 0.076, LAMP, { glow: 0.55, ink: "none" }, 0.026);
+    }
+    b.bar([[-0.905, 0.475, 1.96], [-0.895, 0.47, 2.2], [-0.8, 0.465, 2.34], [-0.4, 0.462, 2.385], [0, 0.462, 2.395], [0.4, 0.462, 2.385], [0.8, 0.465, 2.34], [0.895, 0.47, 2.2], [0.905, 0.475, 1.96]], 0.04, chrome, 8, 22);
+    k.dent("n", [[0.14, 0.385], [0.155, 0.425], [0.52, 0.425], [0.5, 0.385]], 0.03, PIT8);
+    for (const s of [1, -1]) disc(b, s * 0.665, 0.405, 2.262, 1, 0.038, "#ffb347", { glow: 0.35 }, 0.014);
+    k.ink("s", [[0.52, 0.905], [0.525, 0.28], [-0.6, 0.28], [-0.69, 0.46], [-0.655, 0.9]], {});
+    k.ink("s", [[2.2, 0.665], [1.3, 0.72], [0.5, 0.69], [-0.45, 0.64], [-0.64, 0.66]], { round: true });
+    k.ink("s", [[-0.64, 0.82], [-0.95, 0.83], [-1.05, 0.7], [-0.9, 0.54], [-0.66, 0.52]], { round: true });
+    k.dent("s", [[-0.68, 0.8], [-0.93, 0.805], [-0.96, 0.74], [-0.9, 0.555], [-0.69, 0.545]], 0.055, PIT8, () => {
+      for (let i = 0; i < 4; i++) k.tube("s", [[-0.69, 0.595 + i * 0.055], [-0.93, 0.6 + i * 0.056]], 8e-3, { c: "#1b2f54" });
+    }, { wall: "#1b2f54" });
+    k.dent("cs", [[-0.76, 1.055], [-0.79, 1.185], [-0.905, 1.165], [-0.965, 1.045]], 0.03, PIT8, () => {
+      for (let i = 0; i < 3; i++) k.tube("cs", [[-0.8 - i * 0.045, 1.06], [-0.815 - i * 0.045, 1.17]], 7e-3, { c: "#1b2f54", ink: "none" });
+    }, { wall: "#1b2f54" });
+    k.patch("s", [[1, 0.295], [1, 0.39], [-0.89, 0.39], [-0.89, 0.295]], W, { line: false, lift: 4e-3 });
+    k.patch("s", [[1, 0.325], [1, 0.345], [-0.89, 0.345], [-0.89, 0.325]], N2, { line: false, lift: 8e-3 });
+    k.tube("s", [[1, 0.25], [-0.9, 0.262]], 0.016, { c: CHROME2, ...gloss });
+    k.handle(-0.48, 0.795, CHROME2);
+    for (const w of [k.s.front, k.s.rear]) k.tube("s", Array.from({ length: 11 }, (_, i) => {
+      const a = 0.12 + 2.9 * i / 10, R4 = w.r + 0.052;
+      return [w.z - Math.cos(a) * R4, w.r + Math.sin(a) * R4];
+    }), 75e-4, { c: CHROME2, ink: "none", ...gloss }, { round: true });
+    b.loft(Array.from({ length: 11 }, (_, i) => {
+      const u = i / 5 - 1, a = Math.abs(u), x = u * 0.815, y = 1.04 - 0.045 * a ** 3, z = -2.325 + 0.02 * a * a;
+      return [[x, 0.905, z + 0.055], [x, y - 0.012, z], [x, y, z + 0.014], [x, y - 0.05, z + 0.26], [x, 0.905, z + 0.26]];
+    }), { c: N2, ink: "hull", ...gloss });
+    for (const s of [1, -1]) b.skin([[-2.332, 1.04], [-2.31, 1.054], [-2.06, 1.004]].map(([z, y]) => [[s * 0.075, y, z], [s * 0.315, y - 2e-3, z]]), [0, 1, 2].map(() => [[0, 1, 0], [0, 1, 0]]), { ink: "none", fx: FX.GLOSS }, () => W);
+    k.dent("b", [[0, 0.6], [0.78, 0.6], [0.8, 0.64], [0.8, 0.815], [0.77, 0.85], [0, 0.855]], 0.035, "#23222b", null, { wall: "#1b2f54" });
+    for (const s of [1, -1]) {
+      const L = [[0.185, 0.645], [0.72, 0.645], [0.755, 0.69], [0.74, 0.815], [0.215, 0.815], [0.185, 0.775]].map(([x, y]) => [s * x, y, -2.262]);
+      b.rbox(0.53, 0.15, 0.03, s * 0.47, 0.655, -2.245, 0.012, { c: "#c9281c", glow: 0.5, ink: "thin" });
+      b.box(0.48, 0.046, 6e-3, s * 0.47, 0.7, -2.262, { c: "#ff6a50", glow: 0.85, ink: "none" });
+      for (let i = 1; i < 3; i++) b.box(6e-3, 0.15, 0.01, s * (0.205 + i * 0.177), 0.655, -2.262, { c: "#7d1a12", ink: "none" });
+      rod(b, [...L, L[0]], 0.0105, { c: CHROME2, ink: "hull", ...gloss });
+    }
+    disc(b, 0, 0.73, -2.262, -1, 0.078, CHROME2, gloss, 0.045);
+    disc(b, 0, 0.73, -2.31, -1, 0.052, N2, { ink: "thin" }, 8e-3);
+    k.write("b", "SHELBY", 0.52, 0.92, 0.028, CHROME2, { gap: 0.5, lift: 0.06 });
+    b.bar([[-0.915, 0.555, -1.98], [-0.905, 0.55, -2.22], [-0.8, 0.545, -2.345], [-0.4, 0.542, -2.375], [0.4, 0.542, -2.375], [0.8, 0.545, -2.345], [0.905, 0.55, -2.22], [0.915, 0.555, -1.98]], 0.042, chrome, 8, 22);
+    k.plateOn(0, 0.395, -2.345, 0.36, 0.105);
+    for (const s of [1, -1]) b.rbox(0.05, 0.145, 0.05, s * 0.36, 0.47, -2.4, 0.018, chrome);
+    k.pipes([-0.52, 0.52], 0.335, -2.27, 0.046, "#c9ced6");
+    for (const s of [1, -1]) b.bar([[s * 0.52, 0.335, -2.2], [s * 0.5, 0.33, -1.75]], 0.036, { c: "#8d929c", ink: "hull" }, 8);
+    k.mirror(0.4, 0.985, 0.81, CHROME2);
+  }
+};
+
+// src/world/cars/formula.ts
+var P = "#f27a22";
+var C2 = "#26252e";
+var SKY2 = "#3a9bdc";
+var PIT9 = "#131218";
+var shiny = { ink: "hull", ...gloss };
+var blade = (b, from, to, n, f, c) => b.loft(Array.from({ length: n + 1 }, (_, i) => {
+  const x = from + (to - from) * i / n, q = f(x), t = q.lean ?? 0.25;
+  return [[x, q.y + q.c * t, q.z - q.c], [x, q.y - 0.01, q.z + q.c * 0.5], [x, q.y, q.z + q.c], [x, q.y + 0.016, q.z + q.c * 0.5], [x, q.y + q.c * t + 0.014, q.z - q.c]];
+}), { c, ...shiny });
+var formula = {
+  id: "formula",
+  name: "Formula Racer",
+  line: "Hybrid V6  /  1000 hp",
+  open: true,
+  seat: { x: 0, y: 0.2, z: 0.05 },
+  back: 0.72,
+  hands: 0.36,
+  drive: { top: 47, push: 16.5, grip: 27, down: 0.021, sharp: 14, brake: 34, slide: 0.1, gears: 8 },
+  voice: VOICES.formula,
+  shape: {
+    z0: -2.02,
+    z1: 2.62,
+    tuck: 0.72,
+    w: [[-2.02, 0.13], [-1.6, 0.2], [-1.2, 0.36], [-0.8, 0.58], [-0.35, 0.7], [0.05, 0.715], [0.34, 0.66], [0.48, 0.4], [0.7, 0.315], [1.4, 0.235], [2.2, 0.15], [2.62, 0.095]],
+    mid: [[-2.02, 0.36], [-1.2, 0.34], [-0.6, 0.42], [0.1, 0.5], [0.6, 0.44], [1.4, 0.42], [2.62, 0.24]],
+    low: [[-2.02, 0.24], [-1, 0.11], [0.4, 0.11], [0.9, 0.18], [1.5, 0.27], [2.2, 0.22], [2.62, 0.165]],
+    top: [[-2.02, 0.48], [-1.5, 0.56], [-1, 0.62], [-0.6, 0.7], [-0.38, 0.7], [0.62, 0.665], [1.2, 0.6], [1.9, 0.47], [2.4, 0.345], [2.62, 0.275]],
+    square: [[-2.02, 2.4], [-0.4, 3], [0.3, 3.4], [0.6, 3], [2.62, 2.5]],
+    front: { z: 1.7, r: 0.345, w: 0.3, x: 0.815, gap: -1 },
+    rear: { z: -1.56, r: 0.355, w: 0.4, x: 0.79, gap: -1 },
+    cabin: { a: 0.62, f: 0.6, r: -0.38, c: -0.4, h: [[-0.4, 0.5], [0.6, 0.5]], w: [[-0.4, 0.25], [-0.1, 0.3], [0.3, 0.29], [0.62, 0.18]], square: 3, side: 0.5, post: 0.05, back: C2 }
+  },
+  paint: { body: P, seat: "#2f2c36", dash: "#2b2933", rim: "#3f3d47", cuts: [0.5, -0.95], tone: (z, q) => z > 0.5 ? q < 0.4 ? C2 : void 0 : z < -0.95 ? q < 0.5 ? C2 : void 0 : q < 0.58 ? C2 : void 0 },
+  wheels(k, axle) {
+    wheels("#2a2933", { plain: "#23222b", size: 0.7, ring: "#3f3d47" })(k, axle);
+    const w = axle === "rear" ? k.s.rear : k.s.front, R4 = w.r * 0.7, W5 = w.w / 2;
+    for (const s of axle === "rear" ? [1, -1] : [axle === "fl" ? 1 : -1]) k.b.at(s * w.x, w.r, w.z, 0, () => {
+      for (const [r0, r1, c] of [[0.93, 0.78, "#2f6fd0"], [0.76, 0.62, "#f2c53d"], [0.6, 0.46, "#3fae5c"], [0.44, 0.3, "#e0453a"]]) k.b.lathe([[R4 * r0, W5 + 4e-3], [R4 * (r0 + r1) / 2, W5 + 0.01], [R4 * r1, W5 + 4e-3]], 0, 0, 0, { c, ink: "none" }, 22, false);
+      k.b.lathe([[0.03, W5 - 0.01], [0.028, W5 + 0.022], [0, W5 + 0.026]], 0, 0, 0, { c: "#c9ced6", ink: "thin" }, 8);
+      k.b.lathe([[w.r * 0.955, W5 - 2e-3], [w.r * 0.9, W5 + 4e-3], [w.r * 0.885, W5 + 3e-3]], 0, 0, 0, { c: "#f2c53d", ink: "none" }, 24, false);
+    }, 0, -s * H);
+  },
+  draw(k) {
+    const { b, s } = k, F7 = s.front, R4 = s.rear;
+    const bend = (x) => Math.min(1, Math.abs(x) / 0.9), hump = (u) => Math.sin(Math.min(1, Math.max(0, (u - 0.05) / 0.75)) * Math.PI * 0.72);
+    blade(b, -0.9, 0.9, 18, (x) => ({ y: 0.085 + 0.03 * hump(bend(x)), z: 2.6 - 0.24 * bend(x) ** 1.3, c: 0.085, lean: 0.12 }), C2);
+    for (const q of [1, -1]) for (const [e2, c] of [P, C2, P].entries()) blade(b, q > 0 ? 0.11 : -0.9, q > 0 ? 0.9 : -0.11, 10, (x) => {
+      const u = bend(x);
+      return { y: 0.115 + (e2 + 1) * 0.05 * (0.55 + 0.75 * hump(u)) - 0.012, z: 2.535 - (e2 + 1) * 0.105 - 0.24 * u ** 1.3, c: 0.068, lean: 0.55 };
+    }, c);
+    for (const q of [1, -1]) {
+      profile2(b, q * 0.915, [[2.48, 0.06], [1.99, 0.06], [1.94, 0.2], [2, 0.39], [2.17, 0.34], [2.45, 0.15]], 0.018, { c: P, ...shiny });
+      b.at(q * 0.945, 0.12, 2.14, 0, () => b.rbox(0.05, 0.012, 0.26, 0, 0, 0, 5e-3, { c: C2, ink: "hull" }), 0.12);
+    }
+    k.patch("t", [[0, 2.615], [0.08, 2.59], [0.105, 2.36], [0, 2.3]], C2, { ...gloss, lift: 4e-3 });
+    k.tube("t", [[0.105, 2.36], [0, 2.3]], 7e-3, { c: SKY2, ink: "none" });
+    {
+      const p = k.on("t", 0, 1.5);
+      b.bar([[0, p[1], 1.5], [0, p[1] + 0.11, 1.48]], 6e-3, { c: BLACK, ink: "none" }, 4);
+    }
+    for (const q of [1, -1]) b.bar([[q * 0.1, k.on("t", 0.1, 1.95)[1], 1.95], [q * 0.17, k.on("t", 0.16, 1.2)[1], 1.2], [q * 0.22, k.on("t", 0.21, 0.78)[1], 0.78]], 8e-3, { c: SKY2, ink: "none" }, 4, 10);
+    for (const q of [1, -1]) {
+      const x = q * (F7.x - F7.w / 2 - 0.022), A = Array.from({ length: 8 }, (_, i) => 0.55 + 1.35 * i / 7);
+      b.loft(A.map((a) => {
+        const c = Math.cos(a), d = Math.sin(a), r0 = F7.r - 0.11, r1 = F7.r + 0.03;
+        return [[x - 8e-3, F7.r + d * r0, F7.z - c * r0], [x + 8e-3, F7.r + d * r0, F7.z - c * r0], [x + 8e-3, F7.r + d * r1, F7.z - c * r1], [x - 8e-3, F7.r + d * r1, F7.z - c * r1]];
+      }), { c: C2, ink: "hull" });
+      b.bar(A.map((a) => [x + q * 0.02, F7.r + Math.sin(a) * (F7.r + 0.03), F7.z - Math.cos(a) * (F7.r + 0.03)]), 0.011, { c: P, ink: "hull" }, 5, 12);
+      for (const [w, y0, y1] of [[F7, 0.31, 0.47], [R4, 0.3, 0.48]]) {
+        for (const [y, dz] of [[y0, 0.22], [y0, -0.2], [y1, 0.18], [y1, -0.18]]) b.bar([[q * 0.14, y, w.z + dz], [q * (w.x - 0.16), y - 0.02, w.z + dz * 0.15]], 0.0155, { c: BLACK, ink: "hull" }, 5);
+        b.bar([[q * 0.15, y0 - 0.02, w.z - 0.05], [q * (w.x - 0.17), y1 - 0.03, w.z]], 0.012, { c: BLACK, ink: "none" }, 5);
+        b.at(q * (w.x - w.w / 2 - 0.01), w.r, w.z, 0, () => b.lathe([[w.r * 0.62, -0.04], [w.r * 0.62, 0.05], [0, 0.05]], 0, 0, 0, { c: C2, ink: "hull" }, 14), 0, q * H);
+      }
+    }
+    for (const q of [1, -1]) {
+      b.at(q * 0.505, 0.575, 0.415, q * 0.22, () => {
+        b.rbox(0.34, 0.125, 0.1, 0, -0.05, 0, 0.045, { c: C2, ...shiny });
+        b.rbox(0.28, 0.075, 0.02, 0, -0.025, 0.046, 0.03, { c: PIT9, ink: "thin" });
+      }, 0.1);
+      k.patch("s", [[0.2, 0.6], [-0.1, 0.625], [-0.55, 0.575], [-0.9, 0.43], [-0.55, 0.47], [-0.05, 0.5], [0.2, 0.52]], P, { ...gloss, side: q, lift: 6e-3 });
+      k.tube("s", [[0.22, 0.505], [-0.05, 0.487], [-0.55, 0.456], [-0.92, 0.415]], 7e-3, { c: SKY2, ink: "none" }, { side: q, round: true });
+      b.loft([[0.98, 0.3, 0.42, 0.1], [0.6, 0.36, 0.66, 0.085], [0.1, 0.4, 0.8, 0.075], [-0.6, 0.4, 0.82, 0.075], [-1.05, 0.36, 0.72, 0.08], [-1.3, 0.3, 0.54, 0.09]].map(([z, x0, x1, y]) => [[q * x0, y, z], [q * x1, y, z], [q * x1, y + 0.02, z], [q * x0, y + 0.035, z]]), { c: C2, ink: "hull" });
+      b.bar([[q * 0.44, 0.125, 0.96], [q * 0.67, 0.165, 0.58], [q * 0.81, 0.145, 0.1], [q * 0.83, 0.13, -0.55], [q * 0.73, 0.135, -1.02]], 0.012, { c: "#55525f", ink: "hull" }, 5, 16);
+      for (const x of [0.44, 0.52, 0.6]) profile2(b, q * x, [[0.92 - (x - 0.44) * 1.5, 0.09], [0.5, 0.09], [0.5, 0.26], [0.8 - (x - 0.44) * 1.5, 0.22]], 0.01, { c: C2, ink: "thin" });
+      for (const [x, w0] of [[0.16, 1], [0.3, 0.96], [0.43, 0.9]]) profile2(b, q * x, [[-1.6, 0.08], [-2.14 * w0, 0.2], [-2.16 * w0, 0.36], [-1.66, 0.3]], 0.012, { c: C2, ink: "thin" });
+    }
+    b.skin([[-1.5, 0.09], [-1.8, 0.16], [-2.14, 0.33]].map(([z, y]) => [-0.46, -0.2, 0.2, 0.46].map((x) => [x, y, z])), [0, 1, 2].map(() => [0, 1, 2, 3].map(() => [0, -0.9, -0.4])), { ink: "none" }, () => PIT9);
+    b.rbox(0.92, 0.02, 0.03, 0, 0.33, -2.14, 8e-3, { c: C2, ink: "hull" });
+    b.loft([[-0.55, 0.17, 0.66, 0.13, 1.02], [-0.68, 0.18, 0.62, 0.112, 1.01], [-0.95, 0.165, 0.58, 0.07, 0.925], [-1.35, 0.115, 0.5, 0.03, 0.8], [-1.72, 0.07, 0.44, 0.013, 0.7]].map(([z, w0, y0, w1, y1]) => [[-w0, y0, z], [w0, y0, z], [w0 * 0.96, (y0 + y1) / 2, z], [w1, y1 - 0.02, z], [w1 * 0.6, y1, z], [-w1 * 0.6, y1, z], [-w1, y1 - 0.02, z], [-w0 * 0.96, (y0 + y1) / 2, z]]), { c: P, ...shiny });
+    b.at(0, 0.9, -0.542, 0, () => {
+      b.rbox(0.205, 0.15, 0.05, 0, -0.045, 0, 0.06, { c: C2, ink: "hull" });
+      b.rbox(0.15, 0.1, 0.02, 0, -0.022, 0.022, 0.045, { c: PIT9, ink: "none" });
+    });
+    for (const q of [1, -1]) b.loft([[-0.6, 0.7, 0.9], [-1, 0.66, 0.83], [-1.4, 0.59, 0.72]].map(([z, y0, y1]) => {
+      const t = (-0.6 - z) / 0.8, x0 = 0.186 - 0.07 * t, x1 = 0.15 - 0.085 * t;
+      return [[q * (x0 - 0.02), y0, z], [q * (x0 + 0.02), y0, z], [q * (x1 + 0.024), y1, z], [q * (x1 - 0.02), y1, z]];
+    }), { c: C2, ink: "none", ...gloss });
+    profile2(b, 0, [[-1.05, 0.86], [-1.78, 0.64], [-1.84, 0.74], [-1.7, 0.835], [-1.2, 0.93]], 0.012, { c: C2, ink: "hull" });
+    b.rbox(0.03, 0.07, 0.05, 0, 1.015, -0.64, 8e-3, { c: BLACK, ink: "hull" });
+    b.rbox(0.24, 0.035, 0.055, 0, 1.075, -0.64, 0.012, { c: "#e8e24a", ink: "hull" });
+    b.bar([[-0.33, 0.665, -0.34], [-0.345, 0.93, -0.12], [-0.245, 1.015, 0.24], [0, 1.02, 0.49], [0.245, 1.015, 0.24], [0.345, 0.93, -0.12], [0.33, 0.665, -0.34]], 0.034, { c: P, ...shiny }, 7, 24);
+    b.bar([[0, 1.005, 0.49], [0, 0.85, 0.6], [0, 0.655, 0.74]], 0.024, { c: C2, ink: "hull" }, 6);
+    for (const q of [1, -1]) b.rbox(0.05, 0.08, 0.46, q * 0.325, 0.645, -0.1, 0.024, { c: C2, ink: "hull" });
+    for (const q of [1, -1]) {
+      b.bar([[q * 0.3, 0.66, 0.45], [q * 0.52, 0.74, 0.48]], 0.012, { c: BLACK, ink: "none" }, 4);
+      b.bar([[q * 0.62, 0.56, 0.4], [q * 0.62, 0.7, 0.47]], 0.01, { c: BLACK, ink: "none" }, 4);
+      b.rbox(0.2, 0.085, 0.06, q * 0.6, 0.695, 0.48, 0.025, { c: C2, ink: "hull" });
+      b.box(0.176, 0.066, 4e-3, q * 0.6, 0.7045, 0.449, { c: "#cfe6ea", ink: "thin" });
+      k.glasses.push({ x: q * 0.6, y: 0.7375, z: 0.4455, w: 0.17, h: 0.06, yaw: 0 });
+    }
+    const roll = (x) => Math.abs(x) / 0.5;
+    blade(b, -0.5, 0.5, 16, (x) => ({ y: 0.905 + 0.03 * roll(x) ** 2 - 0.2 * Math.max(0, roll(x) - 0.8) ** 1.5 * 5, z: -2, c: 0.125, lean: 0.2 }), C2);
+    blade(b, -0.49, 0.49, 14, (x) => ({ y: 0.985 - 0.22 * Math.max(0, roll(x) - 0.84) ** 1.5 * 5, z: -2.175, c: 0.08, lean: 0.85 }), P);
+    for (const q of [1, -1]) {
+      profile2(b, q * 0.505, [[-1.8, 0.87], [-1.86, 0.56], [-2.02, 0.3], [-2.16, 0.3], [-2.3, 0.56], [-2.31, 0.985], [-2.18, 1.03], [-1.92, 0.955]], 0.018, { c: P, ...shiny });
+      b.box(0.014, 0.3, 0.012, q * 0.505, 0.6, -2.312, { c: TAIL, glow: 1, ink: "none" });
+    }
+    blade(b, -0.49, 0.49, 8, () => ({ y: 0.48, z: -2.06, c: 0.075, lean: 0.5 }), C2);
+    blade(b, -0.49, 0.49, 8, () => ({ y: 0.4, z: -1.96, c: 0.075, lean: 0.35 }), C2);
+    b.bar([[0, 0.58, -1.86], [0, 0.8, -1.97], [0, 0.965, -2.1]], 0.018, { c: C2, ink: "hull" }, 6);
+    k.pipes([0], 0.56, -2.04, 0.062, "#aab0bb");
+    b.rbox(0.16, 0.16, 0.3, 0, 0.245, -2.05, 0.03, { c: C2, ink: "hull" });
+    b.box(0.085, 0.11, 0.02, 0, 0.27, -2.205, { c: TAIL, glow: 0.9, ink: "thin" });
+  }
+};
+
+// src/world/cars/fiat.ts
+var AZURE = "#8fcbe2";
+var CHROME3 = "#e3e7ec";
+var ROOF = "#3f3a42";
+var PIT10 = "#1a1920";
+var fiat = {
+  id: "fiat",
+  name: "Fiat 500",
+  line: "Two cylinders  /  18 hp",
+  seat: { x: 0.29, y: 0.5, z: -0.16 },
+  back: 0.68,
+  rear: { x: [0.24, -0.24], y: 0.36, z: -0.6, back: 0.56, legs: 0.44 },
+  drive: { top: 21, push: 5.5, grip: 13, down: 0, sharp: 8, brake: 14, slide: 0.15, gears: 4 },
+  voice: VOICES.fiat,
+  shape: {
+    z0: -1.47,
+    z1: 1.43,
+    tuck: 0.93,
+    w: [[-1.47, 0.36], [-1.42, 0.49], [-1.25, 0.6], [-0.92, 0.67], [-0.5, 0.65], [0.4, 0.645], [0.92, 0.665], [1.18, 0.625], [1.33, 0.53], [1.4, 0.42], [1.43, 0.28]],
+    mid: [[-1.47, 0.58], [0, 0.6], [1.43, 0.56]],
+    low: [[-1.47, 0.33], [-1.1, 0.26], [0, 0.22], [1.1, 0.25], [1.43, 0.33]],
+    sx: [[-1.47, 0.25], [-1.25, 0.45], [-0.8, 0.55], [0.4, 0.55], [0.92, 0.525], [1.18, 0.47], [1.33, 0.375], [1.4, 0.28], [1.43, 0.17]],
+    sy: [[-1.47, 0.735], [-1.36, 0.825], [-1.1, 0.905], [-0.8, 0.93], [0.4, 0.925], [0.75, 0.91], [0.95, 0.88], [1.15, 0.825], [1.3, 0.745], [1.4, 0.665], [1.43, 0.62]],
+    top: [[-1.47, 0.76], [-1.36, 0.855], [-1.1, 0.96], [-0.8, 1], [0.5, 1], [0.75, 0.965], [0.95, 0.925], [1.15, 0.865], [1.3, 0.79], [1.4, 0.705], [1.43, 0.655]],
+    square: [[-1.47, 2.5], [0, 2.8], [1.43, 2.4]],
+    front: { z: 0.92, r: 0.275, w: 0.145, x: 0.59, gap: 0.03 },
+    rear: { z: -0.92, r: 0.275, w: 0.145, x: 0.6, gap: 0.03 },
+    house: {
+      a: 0.66,
+      c: -1.34,
+      w: [[-1.34, 0.34], [-1.05, 0.49], [-0.6, 0.575], [0, 0.585], [0.38, 0.57], [0.54, 0.535], [0.66, 0.42]],
+      h: [[-1.34, 0.875], [-1.15, 1.085], [-0.95, 1.25], [-0.62, 1.405], [-0.25, 1.452], [0.18, 1.405], [0.66, 0.975]],
+      rail: [[-1.28, 0.36, 0.9], [-1, 0.43, 1.12], [-0.64, 0.47, 1.325], [-0.2, 0.485, 1.38], [0.16, 0.49, 1.34], [0.54, 0.505, 0.995]],
+      win: [[[-0.3, 0.07, 0.89], [0.12, 0.06, 0.89], [0.22, 0.06, 0.86], [0.46, 0.06, 0.18]], [[-1.02, 0.16, 0.24], [-0.92, 0.1, 0.62], [-0.72, 0.08, 0.83], [-0.4, 0.07, 0.9]]],
+      screen: [0.18, 0.645],
+      rear: [-1.1, -0.66],
+      post: 0.12,
+      crown: 2.9
+    }
+  },
+  paint: { body: AZURE, seat: "#b5473a", dash: AZURE, rim: "#f3ead4" },
+  wheels: (k, axle) => wheels("#eef0f2", { plain: "#dfe3e8", size: 0.7, ring: "#f3ead4" })(k, axle),
+  draw(k) {
+    const { b } = k, chrome = { c: CHROME3, ink: "hull", ...gloss };
+    k.ink("s", [[1.25, 0.745], [0.64, 0.8], [-0.34, 0.815], [-1.2, 0.77]], { round: true });
+    k.ink("s", [[0.6, 0.585], [0.1, 0.56], [-0.5, 0.59]], { round: true });
+    k.ink("s", [[0.52, 0.925], [0.56, 0.7], [0.535, 0.33], [0.47, 0.285], [-0.3, 0.285], [-0.345, 0.34], [-0.35, 0.925]], {});
+    k.handle(-0.235, 0.8, CHROME3);
+    k.tube("s", [[0.62, 0.262], [-0.6, 0.262]], 0.012, { c: CHROME3, ...gloss });
+    for (const w of [k.s.front, k.s.rear]) k.tube("s", Array.from({ length: 11 }, (_, i) => {
+      const a = 0.05 + 2.95 * i / 10, R4 = w.r + 0.04;
+      return [w.z - Math.cos(a) * R4, w.r + Math.sin(a) * R4];
+    }), 0.014, { c: AZURE, ink: "thin", ...gloss }, { round: true });
+    for (const s of [1, -1]) {
+      const p = k.on("s", 1.12, 0.7);
+      b.ball(0.013, 0.024, 0.03, s * (p[0] + 4e-3), p[1], p[2], { c: "#ff9a3c", glow: 0.4, ink: "hull" }, 0, 6);
+    }
+    k.ink("t", [[0, 1.37], [0.22, 1.34], [0.38, 1.23], [0.46, 1.02], [0.5, 0.68]], { round: true });
+    k.tube("t", [[0, 1.36], [0, 0.67]], 85e-4, { c: AZURE, ink: "thin", ...gloss });
+    k.tube("t", [[0, 1.375], [0, 1.24]], 0.01, { c: CHROME3, ...gloss });
+    for (const s of [1, -1]) {
+      const p = k.on("n", s * 0.435, 0.665);
+      b.at(p[0], p[1], p[2] - 0.028, s * 0.16, () => {
+        b.lathe([[0.122, -0.05], [0.118, 0.03], [0.104, 0.036]], 0, 0, 0, { c: AZURE, ink: "hull", ...gloss }, 20);
+        b.lathe([[0.106, 0.02], [0.104, 0.052], [0.09, 0.06]], 0, 0, 0, { c: CHROME3, ink: "hull", ...gloss }, 20);
+        b.lathe([[0.092, 0.05], [0.06, 0.076], [0, 0.086]], 0, 0, 0, { c: LAMP, glow: 0.6, ink: "none" }, 18);
+      }, H - 0.12);
+      const q = k.on("n", s * 0.475, 0.47);
+      disc(b, q[0], q[1], q[2] - 4e-3, 1, 0.045, CHROME3, gloss, 0.014);
+      disc(b, q[0], q[1], q[2] + 0.01, 1, 0.035, "#fff6e0", { glow: 0.5, ink: "none" }, 0.016);
+    }
+    {
+      const n = k.on("n", 0, 0.625)[2];
+      b.at(0, 0.6, n + 0.012, 0, () => {
+        b.rbox(0.115, 0.062, 0.02, 0, 0, 0, 0.01, chrome);
+        b.rbox(0.06, 0.046, 8e-3, 0, 8e-3, 0.01, 6e-3, { c: "#c93a33", ink: "thin" });
+        for (const s of [1, -1]) b.bar([[s * 0.056, 0.034, 0], [s * 0.15, 0.036, -8e-3], [s * 0.25, 0.038, -0.03]], 85e-4, chrome, 5);
+      });
+    }
+    for (const d of [1, -1]) {
+      const y = d > 0 ? 0.36 : 0.375;
+      b.loft([[-0.655, d * 1.16], [-0.6, d * 1.36], [-0.42, d * 1.485], [-0.2, d * 1.525], [0, d * 1.535], [0.2, d * 1.525], [0.42, d * 1.485], [0.6, d * 1.36], [0.655, d * 1.16]].map(([x, z]) => [[x, y, z - d * 0.022], [x, y + 6e-3, z + d * 0.012], [x, y + 0.076, z + d * 0.012], [x, y + 0.082, z - d * 0.022]]), chrome);
+      for (const s of [1, -1]) b.bar([[s * 0.3, y - 0.035, d * 1.515], [s * 0.285, y + 0.03, d * 1.56], [s * 0.265, y + 0.15, d * 1.54], [s * 0.235, y + 0.175, d * 1.53], ...d > 0 ? [[0, y + 0.18, d * 1.545]] : [[s * 0.235, y + 0.176, d * 1.5]]], 0.0125, chrome, 7, 12);
+      for (const s of [1, -1]) b.bar([[s * 0.665, y + 0.03, d * 1.2], [s * 0.685, y + 0.165, d * 1.16], [s * 0.665, y + 0.19, d * 1.1], [s * 0.64, y + 0.18, d * 1.02]], 0.0115, chrome, 6, 10);
+    }
+    k.ink("b", [[0, 0.83], [0.38, 0.825], [0.47, 0.76], [0.5, 0.4], [0, 0.39]], { round: false });
+    for (const s of [1, -1]) for (let i = 0; i < 6; i++) k.dent("b", [[s * 0.135, 0.705 + i * 0.0185], [s * 0.355, 0.702 + i * 0.0175], [s * 0.353, 0.711 + i * 0.0175], [s * 0.135, 0.714 + i * 0.0185]], 0.012, PIT10, null, { side: 1, line: false });
+    for (let i = 0; i < 14; i++) k.dent("ct", [[0.012 + i * 0.0235, -1.165], [0.024 + i * 0.0235, -1.165], [0.024 + i * 0.023, -1.215], [0.012 + i * 0.023, -1.215]], 0.012, PIT10, null, { line: false });
+    {
+      const z = k.on("b", 0, 0.56)[2];
+      k.plateOn(0, 0.53, z - 0.014, 0.32, 0.125);
+      b.rbox(0.18, 0.05, 0.06, 0, 0.652, z - 4e-3, 0.02, { c: "#2b2933", ink: "hull", ...gloss });
+      b.box(0.12, 8e-3, 0.02, 0, 0.646, z - 0.02, { c: LAMP, glow: 0.6, ink: "none" });
+      b.rbox(0.032, 0.05, 0.03, 0, 0.775, k.on("b", 0, 0.8)[2] - 4e-3, 0.01, chrome);
+    }
+    for (const s of [1, -1]) {
+      const r = k.on("b", s * 0.44, 0.57);
+      b.at(r[0] + s * 0.012, 0, r[2] - 4e-3, s * 0.55, () => {
+        b.rbox(0.082, 0.19, 0.046, 0, 0.47, 0, 0.014, chrome);
+        b.box(0.062, 0.098, 0.012, 0, 0.48, -0.022, { c: "#e0352a", glow: 0.6, ink: "none" });
+        b.box(0.062, 0.072, 0.012, 0, 0.58, -0.022, { c: "#ff9a3c", glow: 0.55, ink: "none" });
+      });
+    }
+    k.write("b", "FIAT 500", 0.295, 0.672, 0.028, CHROME3, { gap: 0.3, lift: 6e-3 });
+    k.pipes([-0.3], 0.285, -1.46, 0.024);
+    k.patch("ct", [[0, 0.13], [0.385, 0.11], [0.395, -0.46], [0, -0.49]], ROOF, { lift: 6e-3 });
+    for (const z of [-0.04, -0.18, -0.32]) k.ink("ct", [[0, z], [0.385, z - 6e-3]], { lift: 0.012 });
+    b.bar([-0.38, -0.19, 0, 0.19, 0.38].map((x) => {
+      const p = k.on("ct", x, -0.47);
+      return [x, p[1] + 0.024, -0.48];
+    }), 0.034, { c: ROOF, ink: "hull" }, 7);
+    for (const s of [1, -1]) rod(b, [[s * 0.385, k.on("ct", 0.385, 0.1)[1] + 0.012, 0.11], [s * 0.395, k.on("ct", 0.395, -0.44)[1] + 0.012, -0.45]], 0.01, chrome);
+    for (const s of [1, -1]) rod(b, [[s * 0.1, k.cab(0.63, 1)[1] + 0.016, 0.655], [s * 0.26, k.cab(0.44, 0.9)[1] + 0.02, 0.475]], 6e-3, { c: BLACK, ink: "none" });
+    k.mirror(0.42, 1.015, 0.575, CHROME3);
+  }
+};
+
+// src/world/cars/gwagon.ts
+var G2 = "#4f5c46";
+var PIT11 = "#17161d";
+var CHROME4 = "#dfe3e8";
+var CARBON6 = "#2b2933";
+var DEEP = "#3c4636";
+var gwagon = {
+  id: "gwagon",
+  name: "Mercedes G-Class",
+  line: "V8 biturbo  /  585 hp",
+  seat: { x: 0.37, y: 0.86, z: -0.06 },
+  back: 0.35,
+  hands: 0.46,
+  rear: { x: [0.43, 0, -0.43], y: 0.9, z: -0.98, back: 0.34, legs: 0.62 },
+  drive: { top: 29, push: 8, grip: 13, down: 0, sharp: 7, brake: 17, slide: 0.3, gears: 6 },
+  voice: VOICES.gwagon,
+  shape: {
+    z0: -2.2,
+    z1: 2.2,
+    tuck: 0.985,
+    w: [[-2.2, 0.835], [-2.14, 0.87], [0, 0.88], [1, 0.87], [2.1, 0.86], [2.17, 0.845], [2.2, 0.81]],
+    mid: [[-2.2, 0.8], [2.2, 0.78]],
+    low: [[-2.2, 0.52], [-1.8, 0.46], [0, 0.43], [1.8, 0.46], [2.2, 0.52]],
+    sx: [[-2.2, 0.815], [-2.14, 0.85], [0, 0.86], [0.84, 0.85], [2.1, 0.835], [2.2, 0.795]],
+    sy: [[-2.2, 1.215], [0.8, 1.215], [0.9, 1.15], [1.5, 1.135], [2.1, 1.1], [2.2, 1.06]],
+    top: [[-2.2, 1.22], [0.8, 1.22], [0.9, 1.165], [2.1, 1.11], [2.2, 1.065]],
+    square: [[-2.2, 9], [2.2, 8]],
+    front: { z: 1.46, r: 0.405, w: 0.28, x: 0.815, gap: 0.07 },
+    rear: { z: -1.43, r: 0.405, w: 0.28, x: 0.815, gap: 0.07 },
+    house: {
+      a: 0.9,
+      c: -2.17,
+      w: [[-2.17, 0.825], [0.7, 0.835], [0.82, 0.8], [0.9, 0.72]],
+      h: [[-2.17, 1.25], [-2.08, 1.93], [-1, 1.985], [0.22, 1.975], [0.48, 1.93], [0.9, 1.235]],
+      rail: [[-2.16, 0.805, 1.245], [-2.08, 0.75, 1.875], [-0.8, 0.75, 1.905], [0.22, 0.75, 1.9], [0.45, 0.75, 1.855], [0.86, 0.79, 1.255]],
+      win: [[[-0.2, 0.05, 0.86], [0.38, 0.05, 0.86], [0.46, 0.05, 0.83], [0.7, 0.05, 0.22]], [[-1.04, 0.05, 0.86], [-0.36, 0.05, 0.86]], [[-1.98, 0.05, 0.86], [-1.2, 0.05, 0.86]]],
+      screen: [0.475, 0.89],
+      post: 0.07,
+      crown: 9
+    }
+  },
+  paint: { body: G2, seat: "#8a5532", dash: "#34313b", rim: "#3a3843" },
+  wheels: wheels("#5b5965", { spokes: 5, size: 0.745, dish: 0.055, hub: CHROME4, side: "#23222b", ring: "#b9bdc6", arms: [[[0.14, -9, 0.06], [0.55, -14, 0.046], [0.99, -9, 0.06]], [[0.14, 9, 0.06], [0.55, 14, 0.046], [0.99, 9, 0.06]], [[0.14, 36, 0.05], [0.5, 32, 0.034], [0.99, 25, 0.05]], [[0.5, 40, 0.034], [0.99, 47, 0.05]]] }),
+  draw(k) {
+    const { b } = k, S2 = { c: G2, ink: "hull", ...gloss }, chrome = { c: CHROME4, ink: "hull", ...gloss };
+    for (const s of [1, -1]) {
+      for (const [z0, z1, x] of [[0.98, 2.06, 0.882], [-0.19, 0.76, 0.897], [-1.02, -0.21, 0.897], [-2.12, -1.04, 0.893]]) {
+        b.box(0.032, 0.062, z1 - z0, s * x, 0.9, (z0 + z1) / 2, { c: CARBON6, ink: "thin", bottom: true });
+        b.box(0.034, 0.014, z1 - z0 - 0.02, s * (x + 3e-3), 0.924, (z0 + z1) / 2, { c: CHROME4, ink: "none" });
+      }
+      for (const w of [k.s.front, k.s.rear]) {
+        const R4 = w.r + 0.105;
+        b.loft(Array.from({ length: 13 }, (_, i) => {
+          const a = -0.16 + (Math.PI + 0.32) * i / 12, e2 = 0.16 * Math.abs(Math.sin(a * 2)), y = (r) => w.r + Math.sin(a) * (r + e2 * 0.1), z = (r) => w.z - Math.cos(a) * (r + e2 * 0.35);
+          return [[s * 0.84, y(R4 + 0.05), z(R4 + 0.05)], [s * 0.975, y(R4 + 0.03), z(R4 + 0.03)], [s * 0.99, y(R4 - 5e-3), z(R4 - 5e-3)], [s * 0.985, y(R4 - 0.045), z(R4 - 0.045)], [s * 0.84, y(R4 - 0.04), z(R4 - 0.04)]];
+        }), S2);
+      }
+      b.loft([[-0.86, 0.405], [0.86, 0.405]].map(([z, y]) => [[s * 0.86, y - 0.02, z], [s * 1, y - 0.02, z], [s * 1.005, y + 0.018, z], [s * 0.86, y + 0.04, z]]), { c: "#8d929c", top: CHROME4, ink: "hull" });
+      for (let i = 0; i < 3; i++) b.box(0.014, 4e-3, 1.6, s * (0.915 + i * 0.03), 0.428, 0, { c: BLACK, ink: "none" });
+      for (const z of [0.77, -0.2, -1.03]) k.ink("s", [[z, 0.5], [z, 1.205]], {});
+      k.ink("s", [[0.77, 0.56], [-1, 0.56]], {});
+      for (const z of [-0.1, -0.94]) {
+        b.rbox(0.03, 0.055, 0.06, s * 0.89, 0.955, z - 0.02, 0.012, { c: CARBON6, ink: "thin" });
+        b.rbox(0.034, 0.03, 0.17, s * 0.905, 0.97, z + 0.03, 0.012, { ...S2 });
+      }
+      for (const z of [0.745, -0.225]) for (const y of [0.7, 1.1]) b.cyl(0.019, 0.019, 0.075, s * 0.892, y, z, { c: G2, ink: "thin" }, 7);
+      b.loft([[0.44, 1.875], [0.2, 1.93], [-0.8, 1.945], [-2.07, 1.905]].map(([z, y]) => [[s * 0.735, y - 0.03, z], [s * 0.785, y - 0.03, z], [s * 0.78, y + 5e-3, z], [s * 0.735, y + 0.012, z]]), { c: CARBON6, ink: "hull" });
+      for (const x of [0.915, 0.965]) b.at(s * x, 0.36, -0.8, 0, () => {
+        b.lathe([[0.024, 0], [0.03, 0], [0.03, 0.12], [0.024, 0.12]], 0, 0, 0, chrome, 12, false);
+        b.lathe([[0.026, 0.02], [0, 0.02]], 0, 0, 0, { c: DARK, ink: "none" }, 10, false);
+      }, 0, -s * H);
+      b.box(6e-3, 0.03, 0.08, s * 0.88, 1.005, 0.93, { c: CHROME4, ink: "none" });
+      k.ink("s", [[-1.5, 1], [-1.8, 1], [-1.8, 1.15], [-1.5, 1.15], [-1.5, 1]], {});
+    }
+    b.loft([[0.95, 0.02, 0.5], [1.3, 0.048, 0.52], [1.95, 0.04, 0.5], [2.13, 4e-3, 0.46]].map(([z, h, w]) => {
+      const y = k.top(z);
+      return [[-w, y - 0.01, z], [w, y - 0.01, z], [w * 0.9, y + h, z], [-w * 0.9, y + h, z]];
+    }), S2);
+    k.ink("t", [[0.74, 2.14], [0.74, 0.95]], {});
+    k.tube("t", [[0.63, 2.08], [0.63, 1]], 0.012, { c: G2, ...gloss });
+    for (const s of [1, -1]) {
+      b.loft([[2.13, 0, 0.05], [2.06, 0.065, 0.062], [1.94, 0.078, 0.064], [1.84, 0.02, 0.055]].map(([z, h, w]) => [[s * 0.765 - w, 1.085, z], [s * 0.765 + w, 1.085, z], [s * 0.765 + w * 0.8, 1.1 + h, z], [s * 0.765 - w * 0.8, 1.1 + h, z]]), { c: "#eef1f4", ink: "hull", ...gloss });
+      b.box(0.085, 0.018, 0.1, s * 0.765, 1.118, 2.02, { c: "#ffb347", glow: 0.4, ink: "none" });
+    }
+    k.dent("n", [[0, 0.75], [0.47, 0.75], [0.505, 0.79], [0.505, 1.01], [0.47, 1.035], [0, 1.035]], 0.05, PIT11, () => {
+      for (const y of [0.8, 0.85, 0.9, 0.95]) k.tube("n", [[0, y], [0.49, y]], 6e-3, { c: "#34323d", ink: "none" });
+    }, { wall: DEEP });
+    {
+      const r = 0.0105;
+      rod(b, [[-0.47, 0.745, 2.205], [0.47, 0.745, 2.205], [0.507, 0.785, 2.205], [0.507, 1.012, 2.205], [0.47, 1.04, 2.205], [-0.47, 1.04, 2.205], [-0.507, 1.012, 2.205], [-0.507, 0.785, 2.205], [-0.47, 0.745, 2.205]], r, chrome);
+    }
+    for (let i = -7; i < 8; i++) if (Math.abs(i) > 1) b.rbox(0.019, 0.265, 0.028, i * 0.0625, 0.76, 2.195, 7e-3, chrome);
+    disc(b, 0, 0.893, 2.205, 1, 0.128, CHROME4, gloss, 0.02);
+    disc(b, 0, 0.893, 2.222, 1, 0.106, "#23222b", { ink: "none" }, 0.01);
+    for (const a of [0, 2.094, 4.189]) {
+      const u = Math.sin(a), v3 = Math.cos(a);
+      plaque(b, 2.24, [[u * 0.112, 0.893 + v3 * 0.112], [v3 * 0.022, 0.893 - u * 0.022], [-v3 * 0.022, 0.893 + u * 0.022]], 0.012, { c: CHROME4, ink: "none" });
+    }
+    for (const s of [1, -1]) {
+      disc(b, s * 0.695, 0.893, 2.185, 1, 0.15, G2, gloss, 0.02);
+      disc(b, s * 0.695, 0.893, 2.203, 1, 0.128, "#23222b", {}, 0.02);
+      disc(b, s * 0.695, 0.893, 2.222, 1, 0.112, "#fff8e8", { glow: 1, ink: "none" }, 0.012);
+      disc(b, s * 0.695, 0.893, 2.238, 1, 0.09, "#39404a", { ink: "none" }, 0.01);
+      disc(b, s * 0.695, 0.893, 2.25, 1, 0.046, "#eaf1f6", { glow: 0.75, ink: "thin" }, 0.018);
+      b.box(0.15, 0.012, 0.01, s * 0.695, 0.887, 2.256, { c: "#fff8e8", glow: 0.9, ink: "none" });
+    }
+    k.ink("n", [[0, 0.715], [0.84, 0.715]], {});
+    b.loft([[-0.955, 2.02], [-0.955, 2.16], [-0.86, 2.3], [-0.45, 2.345], [0.45, 2.345], [0.86, 2.3], [0.955, 2.16], [0.955, 2.02]].map(([x, z]) => [[x, 0.345, z - 0.16], [x, 0.345, z - 0.02], [x, 0.4, z + 5e-3], [x, 0.64, z + 5e-3], [x, 0.69, z - 0.03], [x, 0.69, z - 0.16]]), S2);
+    b.box(0.78, 0.15, 0.014, 0, 0.415, 2.352, { c: PIT11, ink: "hull" });
+    for (let i = 0; i < 12; i++) for (const d of [1, -1]) b.bar([[-0.36 + i * 0.0655 - d * 0.03, 0.425, 2.361], [-0.36 + i * 0.0655 + d * 0.03, 0.555, 2.361]], 35e-4, { c: MESH, ink: "none" }, 4);
+    b.rbox(0.46, 0.11, 0.016, 0, 0.535, 2.362, 8e-3, { c: "#fbf3e4", ink: "thin" });
+    for (let i = -2; i < 3; i++) b.box(0.038, 0.056, 4e-3, i * 0.072, 0.562, 2.372, { c: DARK, ink: "none" });
+    for (const s of [1, -1]) {
+      b.box(0.085, 0.225, 0.02, s * 0.475, 0.42, 2.345, chrome);
+      b.at(s * 0.735, 0, 2.325, s * 0.11, () => {
+        b.box(0.33, 0.205, 0.014, 0, 0.385, 0, { c: PIT11, ink: "hull" });
+        for (const y of [0.435, 0.505]) b.box(0.32, 0.02, 0.03, 0, y, 6e-3, { c: CARBON6, ink: "thin" });
+        b.box(0.045, 0.055, 0.02, 0.135, 0.455, 0.01, { c: "#fff1dc", glow: 0.5, ink: "thin" });
+      });
+    }
+    b.loft([[-0.64, 2.28], [-0.56, 2.335], [0.56, 2.335], [0.64, 2.28]].map(([x, z]) => [[x, 0.305, z - 0.1], [x, 0.305, z], [x, 0.352, z + 0.02], [x, 0.36, z - 0.1]]), chrome);
+    b.loft([[-0.955, -1.98], [-0.955, -2.16], [-0.88, -2.265], [0.88, -2.265], [0.955, -2.16], [0.955, -1.98]].map(([x, z]) => [[x, 0.365, z + 0.16], [x, 0.365, z + 0.02], [x, 0.41, z - 5e-3], [x, 0.61, z - 5e-3], [x, 0.655, z + 0.03], [x, 0.655, z + 0.16]]), S2);
+    for (const s of [1, -1]) {
+      const L = [[-0.125, -0.055], [0.125, -0.055], [0.125, 0.055], [-0.125, 0.055]].map(([x, y]) => [s * 0.705 + x, 0.765 + y, -2.222]);
+      b.rbox(0.27, 0.13, 0.03, s * 0.705, 0.7, -2.205, 0.02, { c: "#5a1512", ink: "hull" });
+      rod(b, [...L, L[0]], 0.0125, { c: TAIL, glow: 1, ink: "none" });
+      b.box(0.12, 0.02, 8e-3, s * 0.705, 0.755, -2.222, { c: "#fff1dc", glow: 0.4, ink: "none" });
+      b.box(0.22, 0.03, 0.01, s * 0.73, 0.56, -2.27, { c: "#c9281c", glow: 0.5, ink: "thin" });
+      b.box(0.08, 0.165, 0.016, s * 0.44, 0.445, -2.268, chrome);
+    }
+    k.plateOn(0, 0.53, -2.276, 0.46, 0.11);
+    b.box(1.1, 0.045, 0.14, 0, 0.33, -2.2, { c: "#8d929c", ink: "thin", bottom: true });
+    b.polyline([[-0.66, 0.7, -2.212], [-0.66, 1.22, -2.212], [-0.64, 1.27, -2.185], [-0.6, 1.885, -2.1], [0.66, 1.885, -2.1], [0.7, 1.27, -2.185], [0.72, 1.22, -2.212], [0.72, 0.7, -2.212], [-0.66, 0.7, -2.212]]);
+    for (const y of [0.88, 1.14]) b.rbox(0.12, 0.05, 0.035, -0.7, y, -2.212, 0.012, { ...S2 });
+    b.rbox(0.105, 0.085, 0.024, 0.59, 0.905, -2.212, 0.012, { c: CARBON6, ink: "hull" });
+    b.box(0.07, 0.022, 0.012, 0.59, 0.955, -2.228, chrome);
+    k.write("b", "AMG", 0.575, 1.11, 0.05, CHROME4, { gap: 0.32 });
+    k.write("b", "G 63", -0.575, 1.11, 0.05, CHROME4, { gap: 0.32 });
+    b.at(0.04, 1.2, -2.2, 0, () => {
+      b.lathe([[0.355, -0.02], [0.395, 0.02], [0.4, 0.15], [0.375, 0.195], [0, 0.195]], 0, 0, 0, { c: "#25242d", ink: "hull", ...gloss }, 30);
+      b.lathe([[0.385, 0.135], [0.392, 0.165], [0.372, 0.205], [0.345, 0.2]], 0, 0, 0, chrome, 30, false);
+      b.lathe([[0.35, 0.196], [0.335, 0.212], [0, 0.218]], 0, 0, 0, { ...S2, ink: "thin" }, 30);
+      b.lathe([[0.07, 0.214], [0.064, 0.226], [0.052, 0.228]], 0, 0, 0, { c: CHROME4, ink: "none" }, 18, false);
+    }, -H);
+    for (const a of [0, 2.094, 4.189]) b.bar([[0.04, 1.2, -2.425], [0.04 + Math.sin(a) * 0.06, 1.2 + Math.cos(a) * 0.06, -2.423]], 75e-4, { c: CHROME4, ink: "none" }, 4);
+    b.at(0, 1.6, -2.13, Math.PI, () => {
+      b.rbox(1.2, 0.44, 0.02, 0, -0.1, 0, 0.01, { c: CARBON6, ink: "thin" });
+      b.rbox(1.12, 0.37, 0.02, 0, -0.065, 6e-3, 9e-3, { c: "#55707c", ...gloss, ink: "none" });
+      for (let i = 0; i < 5; i++) b.box(1.08, 4e-3, 4e-3, 0, -0.01 + i * 0.055, 0.018, { c: "#7f97a0", ink: "none" });
+      b.rbox(0.44, 0.028, 0.03, 0, 0.3, 0.012, 0.01, { c: TAIL, glow: 0.55, ink: "hull" });
+    }, -0.125);
+    k.mirror(0.66, 1.355, 0.9, BLACK);
+  }
+};
 
 // src/world/carModels.ts
-var CARS = [
-  ...SUPERCARS,
-  ...CLASSICS.slice(0, 2),
-  {
-    id: "formula",
-    name: "Formula Racer",
-    line: "Hybrid V6  /  1000 hp",
-    open: true,
-    seat: { x: 0, y: 0.2, z: -0.1 },
-    back: 0.72,
-    hands: { y: 0.39, z: 0.36 },
-    drive: { top: 47, push: 16.5, grip: 27, down: 0.021, sharp: 14, brake: 34, slide: 0.1, gears: 8 },
-    voice: VOICES.formula,
-    shape: {
-      z0: -2,
-      z1: 2.55,
-      tuck: 0.82,
-      w: [[-2, 0.18], [-1.5, 0.3], [-0.9, 0.62], [-0.3, 0.72], [0.25, 0.62], [0.6, 0.36], [1.4, 0.24], [2.55, 0.12]],
-      mid: [[-2, 0.34], [-0.9, 0.36], [0, 0.38], [1.2, 0.4], [2.55, 0.3]],
-      low: [[-2, 0.22], [-0.5, 0.1], [0.5, 0.1], [1.4, 0.24], [2.55, 0.22]],
-      top: [[-2, 0.56], [-1.2, 0.76], [-0.6, 0.84], [-0.3, 0.7], [0.6, 0.66], [1.2, 0.6], [2.55, 0.38]],
-      square: [[-2, 2.6], [-0.4, 3.4], [1, 3], [2.55, 2.6]],
-      front: { z: 1.62, r: 0.34, w: 0.32, x: 0.82, gap: -1 },
-      rear: { z: -1.52, r: 0.355, w: 0.42, x: 0.8, gap: -1 },
-      cabin: { a: 0.62, f: 0.6, r: -0.38, c: -0.4, h: [[-0.4, 0.5], [0.6, 0.5]], w: [[-0.4, 0.25], [-0.1, 0.3], [0.3, 0.29], [0.62, 0.18]], square: 3, side: 0.5, post: 0.05, back: "#1f2f5e" }
-    },
-    paint: { body: "#ef6a2c", seat: "#2f2c36", dash: "#2b2933", rim: "#3f3d47", tone: (z, q) => q < 0.42 && z < 0.7 || z < -1 ? "#1f2f5e" : void 0 },
-    wheels: wheels("#4a4852", { spokes: 9, thin: 0.03, hub: "#ef6a2c", tyre: "#2a2831" }),
-    draw(k) {
-      const { b, s } = k, bk = "#1f2f5e";
-      b.loft([[[-0.13, 0.68, -0.42], [0.13, 0.68, -0.42], [0.12, 1.02, -0.5], [-0.12, 1.02, -0.5]], [[-0.1, 0.66, -0.9], [0.1, 0.66, -0.9], [0.07, 0.98, -0.9], [-0.07, 0.98, -0.9]], [[-0.03, 0.5, -1.9], [0.03, 0.5, -1.9], [0.015, 0.72, -1.9], [-0.015, 0.72, -1.9]]], { c: "#ef6a2c", fx: FX.GLOSS, ink: "hull" });
-      b.bar([[-0.32, 0.66, -0.32], [-0.33, 0.96, -0.1], [-0.2, 1.03, 0.3], [0, 1.01, 0.5], [0.2, 1.03, 0.3], [0.33, 0.96, -0.1], [0.32, 0.66, -0.32]], 0.028, { c: BLACK, ink: "hull" }, 7);
-      b.bar([[0, 1.01, 0.5], [0, 0.84, 0.6], [0, 0.64, 0.68]], 0.024, { c: BLACK, ink: "hull" }, 6);
-      for (const [y, d, w, c, o] of [[0.1, 0.44, 0.94, bk, 2.52], [0.19, 0.2, 0.92, "#ef6a2c", 2.4], [0.27, 0.16, 0.9, bk, 2.28]]) b.at(0, y, o, 0, () => b.rbox(w * 2, 0.028, d, 0, 0, 0, 0.012, { c, ink: "hull", bottom: true }), -0.1);
-      for (const q of [1, -1]) {
-        b.box(0.025, 0.28, 0.62, q * 0.95, 0.08, 2.42, { c: "#ef6a2c" });
-        b.box(0.028, 0.62, 0.66, q * 0.52, 0.42, -2.02, { c: bk });
-        b.box(0.03, 0.55, 0.1, q * 0.1, 0.45, -1.98, { c: BLACK, ink: "thin" });
-        for (const [w, y0, y1] of [[s.front, 0.3, 0.46], [s.rear, 0.3, 0.5]]) for (const [y, dz] of [[y0, 0.18], [y0, -0.18], [y1, 0.16], [y1, -0.16]]) b.bar([[q * 0.16, y, w.z + dz], [q * (w.x - 0.18), y - 0.02, w.z + dz * 0.2]], 0.016, { c: BLACK, ink: "none" }, 5);
-        b.box(0.42, 0.025, 1.7, q * 0.55, 0.075, -0.35, { c: BLACK, ink: "thin" });
-        b.at(q * 0.5, 0.3, 0.34, 0, () => b.rbox(0.34, 0.28, 0.05, 0, 0, 0, 0.04, { c: DARK, ink: "hull" }));
-        b.bar([[q * 0.3, 0.66, 0.45], [q * 0.52, 0.74, 0.48]], 0.012, { c: BLACK, ink: "none" }, 4);
-        b.rbox(0.2, 0.085, 0.06, q * 0.6, 0.695, 0.48, 0.025, { c: "#ef6a2c", ink: "hull" });
-        b.box(0.176, 0.066, 4e-3, q * 0.6, 0.7045, 0.449, { c: "#cfe6ea", ink: "thin" });
-        k.glasses.push({ x: q * 0.6, y: 0.7375, z: 0.4455, w: 0.17, h: 0.06, yaw: 0 });
-        b.box(0.012, 0.34, 0.01, q * 0.52, 0.6, -2.352, { c: TAIL, glow: 1, ink: "none" });
-        b.box(0.34, 0.05, 0.28, q * 0.3, 0.17, -1.98, { c: "#1f2230", ink: "thin", bottom: true });
-        for (const x of [0.16, 0.28, 0.4]) b.box(0.016, 0.17, 0.3, q * x, 0.15, -2.02, { c: "#3d3b47", ink: "thin" });
-      }
-      for (const [y, d, z, t] of [[0.98, 0.3, -2.02, 0.2], [1.05, 0.18, -2.18, 0.5]]) b.at(0, y, z, 0, () => b.rbox(1.04, 0.03, d, 0, 0, 0, 0.012, { c: "#ef6a2c", ink: "hull", bottom: true }), t);
-      b.at(0, 0.62, -2.06, 0, () => b.rbox(1.02, 0.024, 0.14, 0, 0, 0, 0.01, { c: bk, ink: "hull", bottom: true }), 0.28);
-      k.pipes([0], 0.5, -2.06, 0.075, "#aab0bb");
-      b.box(0.11, 0.2, 0.03, 0, 0.25, -2.2, { c: TAIL, glow: 0.8, ink: "thin" });
-      for (const q of [1, -1]) k.area([[2.4, 0.93, 0.999], [0.8, 0.93, 0.999]], "#fbf3e4", { line: false }, [q]);
-    }
-  },
-  ...CLASSICS.slice(2)
-];
+var CARS = [chiron, jesko, aventador, f40, p1, gt3, gtr, mustang, formula, fiat, gwagon];
 
-// src/world/bikeFrame.ts
+// src/world/letters.ts
+var LETTERS = { A: ["00 03 14 23 20", "02 22"], B: ["00 04 14 23 12 02", "12 21 20 00"], C: ["24 04 00 20"], D: ["00 04 14 23 21 10 00"], E: ["24 04 00 20", "02 12"], F: ["00 04 24", "02 12"], G: ["24 04 00 20 22 12"], H: ["00 04", "20 24", "02 22"], I: ["10 14"], K: ["00 04", "24 02 20"], L: ["04 00 20"], M: ["00 04 12 24 20"], N: ["00 04 20 24"], O: ["00 04 24 20 00"], P: ["00 04 24 22 02"], R: ["00 04 24 22 02", "12 20"], S: ["24 04 02 22 20 00"], T: ["10 14", "04 24"], U: ["04 00 20 24"], V: ["04 10 24"], X: ["00 24", "04 20"], "0": ["00 04 24 20 00"], "1": ["10 14"], "2": ["04 24 22 02 00 20"], "7": ["04 24 10"], "8": ["00 04 24 20 00", "02 22"], "9": ["22 02 04 24 20 00"], J: ["24 20 00 01"], Q: ["00 04 24 20 00", "11 20"], W: ["04 00 12 20 24"], Z: ["04 24 00 20"], "3": ["04 24 20 00", "02 22"], "4": ["20 24 01 21"], "6": ["24 04 00 20 22 02"], Y: ["04 12 24", "12 10"], "5": ["24 04 02 22 20 00"], "-": ["02 22"] };
+
+// src/world/mesh2d.ts
 import * as THREE3 from "three";
-var STEM = new THREE3.Vector3(0, 0.86, 0.41);
-var RAKE = new THREE3.Vector3(0, 0.56, -0.3).normalize();
-var WHEELS = { front: { z: 0.74, r: 0.3 }, rear: { z: -0.7, r: 0.32 } };
-var STAND = new THREE3.Vector3(0.12, 0.25, -0.1);
-var SADDLE = { y: 0.815, z: -0.27 };
-var GRIP = { x: 0.335, y: 0.905, z: 0.235 };
-var PEG = { x: 0.215, y: 0.37, z: -0.3 };
-var PILLION = { y: 0.925, z: -0.61 };
-var SUPER = { stem: STEM, rake: RAKE, ...WHEELS, stand: STAND, saddle: SADDLE, grip: GRIP, peg: PEG, pillion: PILLION, lean: 0.72, hang: 0.9 };
-function frameOf(o) {
-  const y = 0.84;
-  return { ...o, stand: new THREE3.Vector3(...o.stand), rake: new THREE3.Vector3(0, 1, -o.slant).normalize(), stem: new THREE3.Vector3(0, y, o.front.z - (y - o.front.r) * o.slant - 0.03) };
+function mesh2d(shape, L = 0.075) {
+  const q = [];
+  shape.forEach((a, i) => {
+    const b = shape[(i + 1) % shape.length], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / L));
+    for (let j = 0; j < n; j++) q.push([a[0] + (b[0] - a[0]) * j / n, a[1] + (b[1] - a[1]) * j / n]);
+  });
+  let tri = THREE3.ShapeUtils.triangulateShape(q.map((v3) => new THREE3.Vector2(v3[0], v3[1])), []);
+  const V = q.slice(), cut = /* @__PURE__ */ new Map(), half = (a, b) => {
+    const key = a < b ? a + "," + b : b + "," + a;
+    let m = cut.get(key);
+    if (m === void 0) {
+      cut.set(key, m = V.length);
+      V.push([(V[a][0] + V[b][0]) / 2, (V[a][1] + V[b][1]) / 2]);
+    }
+    return m;
+  }, long = (a, b) => Math.hypot(V[a][0] - V[b][0], V[a][1] - V[b][1]) > L * 1.7;
+  for (let r = 0; r < 4; r++) {
+    const out = [];
+    for (const t of tri) {
+      const e2 = [long(t[0], t[1]), long(t[1], t[2]), long(t[2], t[0])], n = +e2[0] + +e2[1] + +e2[2];
+      if (!n) {
+        out.push(t);
+        continue;
+      }
+      if (n === 3) {
+        const a = half(t[0], t[1]), b = half(t[1], t[2]), d = half(t[2], t[0]);
+        out.push([t[0], a, d], [a, t[1], b], [d, b, t[2]], [a, b, d]);
+        continue;
+      }
+      const o = n === 1 ? e2.indexOf(true) : (e2.indexOf(false) + 1) % 3, A = t[o], B3 = t[(o + 1) % 3], C5 = t[(o + 2) % 3], m = half(A, B3);
+      if (n === 1) out.push([A, m, C5], [m, B3, C5]);
+      else {
+        const h = half(B3, C5);
+        out.push([m, B3, h], [A, m, h], [A, h, C5]);
+      }
+    }
+    tri = out;
+  }
+  return { V, rim: q.length, tri };
 }
-var v = new THREE3.Vector3();
-
-// src/world/superbike.ts
-var PART = { BODY: 0, BARS: 1, FRONT: 2, REAR: 3, STAND: 4 };
+var soft = (p) => p.flatMap((b, i) => {
+  const n = p.length, a = p[(i + n - 1) % n], c = p[(i + 1) % n], d = p[(i + 2) % n];
+  return [0, 0.25, 0.5, 0.75].map((t) => [0, 1].map((k) => 0.5 * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t * t + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * t * t * t)));
+});
 
 // src/world/bikeKit.ts
 var BLACK2 = "#23222b";
 var DARK2 = "#33313c";
-var CARBON = "#302f3a";
+var CARBON7 = "#302f3a";
 var STEEL2 = "#8b91a0";
-var CHROME = "#ccd1da";
+var CHROME5 = "#ccd1da";
 var IRON = "#5a5f6d";
 var GOLD = "#d9a441";
 var LAMP2 = "#fff3cf";
@@ -2377,9 +3065,195 @@ var bare = (c, o = {}) => ({ c, ink: "none", ...o });
 var shine = (c, o = {}) => ({ c, ink: "hull", fx: FX.GLOSS, ...o });
 var H2 = Math.PI / 2;
 var across = (b, x0, x1, y, z, r, k, r1 = r, seg = 14) => b.at(x0, y, z, 0, () => b.cyl(r, r1, Math.abs(x1 - x0), 0, 0, 0, k, seg), 0, -Math.sign(x1 - x0) * H2);
-var body = (b, rows, k, cap) => b.loft(rows.map(([z, p]) => [...p.map((q) => [q[0], q[1], z + (q[2] ?? 0)]), ...p.slice(1, -1).reverse().map((q) => [-q[0], q[1], z + (q[2] ?? 0)])]), k, cap);
-var pod = (b, rows, k, full = 0.55, cap) => body(b, rows.map(([z, t, w, l]) => [z, [[0, t], [w * 0.52, t - (t - l) * 0.05], [w * 0.9, t - (t - l) * 0.24], [w, t - (t - l) * full], [w * 0.8, l + (t - l) * 0.12], [0, l]]]), k, cap);
-var blade = (b, s, rows, k, thick = 0.022) => b.loft(rows.map(([z, top, bot, x, out]) => [[s * x, top, z], [s * (x + out), top + (bot - top) * 0.38, z], [s * (x + out * 0.7), top + (bot - top) * 0.75, z], [s * (x - 0.012), bot, z], [s * (x - thick - 0.012), bot, z], [s * (x - thick), top, z]]), k);
+var AXES = { s: [2, 1, 0, 1], n: [0, 1, 2, 1], b: [0, 1, 2, -1], t: [0, 2, 1, 1] };
+var unit = (v3) => {
+  const l = Math.hypot(v3[0], v3[1], v3[2]) || 1;
+  return v3.map((q) => q / l);
+};
+var Form = class {
+  P;
+  N;
+  constructor(rows, along = 3, round = 2, axis = 2) {
+    const half = rows.map(([z, p]) => p.map((q) => axis === 2 ? [q[0], q[1], z + (q[2] ?? 0)] : [q[0], z + (q[2] ?? 0), q[1]])), m = half.length, n = half[0].length, out = [];
+    const slope = (j, i, k) => {
+      if (!j || j === m - 1) {
+        const a2 = j ? j - 1 : 0;
+        return half[a2 + 1][i][k] - half[a2][i][k];
+      }
+      const a = half[j][i][k] - half[j - 1][i][k], b = half[j + 1][i][k] - half[j][i][k];
+      return a * b <= 0 ? 0 : 2 * a * b / (a + b);
+    };
+    for (let j = 0; j < m; j++) for (let s = 0; s < (j < m - 1 ? along : 1); s++) {
+      const t = s / along, u = t * t * (3 - 2 * t);
+      out.push(half[j].map((p, i) => p.map((v3, k) => {
+        if (!s) return v3;
+        if (k === axis) return v3 + (half[j + 1][i][k] - v3) * t;
+        const w = half[j + 1][i][k];
+        return v3 * (1 - u) + w * u + slope(j, i, k) * (t * t * t - 2 * t * t + t) + slope(j + 1, i, k) * (t * t * t - t * t);
+      })));
+    }
+    this.P = out.map((p) => {
+      const all = [...p, ...p.slice(1, -1).reverse().map((q) => [-q[0], q[1], q[2]])], c = all.length;
+      return all.flatMap((b, i) => {
+        if (round === 1) return [b];
+        const a = all[(i + c - 1) % c], d = all[(i + 1) % c], e2 = all[(i + 2) % c];
+        return Array.from({ length: round }, (_, s) => {
+          const t = s / round;
+          return [0, 1, 2].map((k) => 0.5 * (2 * b[k] + (d[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * d[k] - e2[k]) * t * t + (3 * b[k] - a[k] - 3 * d[k] + e2[k]) * t * t * t));
+        });
+      });
+    });
+    void n;
+    const J = this.P.length, I = this.P[0].length;
+    this.N = this.P.map((r, j) => r.map((p, i) => {
+      const a = this.P[Math.max(0, j - 1)][i], b = this.P[Math.min(J - 1, j + 1)][i], c = r[(i + 1) % I], d = r[(i + I - 1) % I], u = [0, 1, 2].map((k) => b[k] - a[k]), v3 = [0, 1, 2].map((k) => c[k] - d[k]);
+      let q = unit([u[1] * v3[2] - u[2] * v3[1], u[2] * v3[0] - u[0] * v3[2], u[0] * v3[1] - u[1] * v3[0]]);
+      const mid = [0, 1, 2].map((k) => r.reduce((s, e2) => s + e2[k], 0) / I);
+      if ((p[0] - mid[0]) * q[0] + (p[1] - mid[1]) * q[1] + (p[2] - mid[2]) * q[2] < 0) q = q.map((e2) => -e2);
+      return q;
+    }));
+  }
+  draw(b, k, cap) {
+    b.loft(this.P, k, cap);
+    return this;
+  }
+  hit(view, u, v3) {
+    const { P: P2, N: N3 } = this, [A, B3, D, way] = AXES[view];
+    let best = -1e9, p = null, n = [], near = 1e9, np = P2[0][0], nn = N3[0][0];
+    for (let j = 0; j < P2.length - 1; j++) for (let i = 0, I = P2[0].length; i < I; i++) {
+      const e2 = (i + 1) % I, q = [P2[j][i], P2[j][e2], P2[j + 1][e2], P2[j + 1][i]], m = [N3[j][i], N3[j][e2], N3[j + 1][e2], N3[j + 1][i]];
+      {
+        const d = (q[0][A] - u) ** 2 + (q[0][B3] - v3) ** 2;
+        if (d < near - 1e-7 || d < near + 1e-7 && q[0][D] * way > np[D] * way) {
+          near = d;
+          np = q[0];
+          nn = m[0];
+        }
+      }
+      for (const [x, y, z] of [[0, 1, 2], [0, 2, 3]]) {
+        const a = q[x], b = q[y], c = q[z], d = (b[B3] - c[B3]) * (a[A] - c[A]) + (c[A] - b[A]) * (a[B3] - c[B3]);
+        if (Math.abs(d) < 1e-12) continue;
+        const s = ((b[B3] - c[B3]) * (u - c[A]) + (c[A] - b[A]) * (v3 - c[B3])) / d, t = ((c[B3] - a[B3]) * (u - c[A]) + (a[A] - c[A]) * (v3 - c[B3])) / d, w = 1 - s - t;
+        if (s < -1e-4 || t < -1e-4 || w < -1e-4) continue;
+        const h = (a[D] * s + b[D] * t + c[D] * w) * way;
+        if (h > best) {
+          best = h;
+          p = [0, 1, 2].map((k) => a[k] * s + b[k] * t + c[k] * w);
+          n = unit([0, 1, 2].map((k) => m[x][k] * s + m[y][k] * t + m[z][k] * w));
+        }
+      }
+    }
+    if (D === 2) for (const j of [0, P2.length - 1]) {
+      const r = P2[j], c = [0, 1, 2].map((k) => r.reduce((s, e2) => s + e2[k], 0) / r.length), dir = j ? Math.sign(P2[j][0][2] - P2[j - 1][0][2]) : Math.sign(P2[0][0][2] - P2[1][0][2]);
+      if (dir !== way) continue;
+      for (let i = 0; i < r.length; i++) {
+        const a = r[i], b = r[(i + 1) % r.length], d = (b[B3] - c[B3]) * (a[A] - c[A]) + (c[A] - b[A]) * (a[B3] - c[B3]);
+        if (Math.abs(d) < 1e-12) continue;
+        const s = ((b[B3] - c[B3]) * (u - c[A]) + (c[A] - b[A]) * (v3 - c[B3])) / d, t = ((c[B3] - a[B3]) * (u - c[A]) + (a[A] - c[A]) * (v3 - c[B3])) / d, w = 1 - s - t;
+        if (s < -1e-4 || t < -1e-4 || w < -1e-4) continue;
+        const h = (a[D] * s + b[D] * t + c[D] * w) * way;
+        if (h > best) {
+          best = h;
+          p = [0, 1, 2].map((k) => a[k] * s + b[k] * t + c[k] * w);
+          n = [0, 0, way];
+        }
+      }
+    }
+    return p ? { p, n } : { p: np, n: nn };
+  }
+};
+var Sheet = class {
+  constructor(out) {
+    this.out = out;
+  }
+  out;
+  hit(_view, z, y) {
+    const f = this.out, e2 = 4e-3;
+    return { p: [f(z, y), y, z], n: unit([1, -(f(z, y + e2) - f(z, y - e2)) / (2 * e2), -(f(z + e2, y) - f(z - e2, y)) / (2 * e2)]) };
+  }
+  /** Cuts the panel out, on both sides, with an edge `thick` deep. */
+  draw(b, pts, k, o = {}) {
+    mark(b, this, "s", pts, k.c, { ...k, ...o, line: k.ink !== "none", thick: o.thick ?? 0.016, lift: o.lift ?? 0 });
+    return this;
+  }
+};
+function spread(rows) {
+  const ease = (a, b, t) => a + (b - a) * t * t * (3 - 2 * t), R4 = rows.slice().sort((a, b) => a[0] - b[0]), at = (r, y) => {
+    if (y >= r[0][0]) return r[0][1];
+    for (let i = 1; i < r.length; i++) if (y >= r[i][0]) return ease(r[i][1], r[i - 1][1], (y - r[i][0]) / (r[i - 1][0] - r[i][0]));
+    return r[r.length - 1][1];
+  };
+  return (z, y) => {
+    if (z <= R4[0][0]) return at(R4[0][1], y);
+    for (let i = 1; i < R4.length; i++) if (z <= R4[i][0]) return ease(at(R4[i - 1][1], y), at(R4[i][1], y), (z - R4[i - 1][0]) / (R4[i][0] - R4[i - 1][0]));
+    return at(R4[R4.length - 1][1], y);
+  };
+}
+function mark(b, on, view, pts, c, o = {}) {
+  let P2 = pts, flips = [false, true];
+  if (view !== "s" && Math.abs(pts[0][0]) < 1e-6 && Math.abs(pts[pts.length - 1][0]) < 1e-6) {
+    P2 = [...pts, ...pts.slice(1, -1).reverse().map((q) => [-q[0], q[1]])];
+    flips = [false];
+  }
+  if (o.only) flips = [o.only < 0];
+  const { V, rim, tri } = mesh2d(o.round ? soft(P2) : P2, o.thick ? 0.05 : 0.026), S2 = V.map(([u, v3]) => {
+    const m = view !== "s" && u < 0, h = on.hit(view, m ? -u : u, v3), s = m ? -1 : 1, n = [h.n[0] * s, h.n[1], h.n[2]], d = o.lift ?? 5e-3;
+    return { p: [h.p[0] * s + n[0] * d, h.p[1] + n[1] * d, h.p[2] + n[2] * d], n };
+  }), k = { ...o, c, ink: "none" };
+  for (const f of flips) {
+    const W5 = f ? S2.map(({ p, n }) => ({ p: [-p[0], p[1], p[2]], n: [-n[0], n[1], n[2]] })) : S2;
+    b.patch(W5.map((r) => r.p), W5.map((r) => r.n), tri, k);
+    const edge = W5.slice(0, rim);
+    if (o.thick) {
+      const low = edge.map(({ p, n }) => p.map((v3, i) => v3 - n[i] * o.thick)), N3 = edge.map((e2, i) => {
+        const a = edge[(i + rim - 1) % rim].p, c2 = edge[(i + 1) % rim].p, t = [0, 1, 2].map((j) => c2[j] - a[j]), m = e2.n;
+        return unit([t[1] * m[2] - t[2] * m[1], t[2] * m[0] - t[0] * m[2], t[0] * m[1] - t[1] * m[0]]);
+      }), T2 = [];
+      for (let i = 0; i < rim; i++) {
+        const j = (i + 1) % rim;
+        T2.push([i, j, i + rim], [j, j + rim, i + rim]);
+      }
+      b.patch([...edge.map((e2) => e2.p), ...low], [...N3, ...N3], T2, k);
+      b.polyline(low, true, true);
+    }
+    if (o.line !== false) b.polyline(edge.map(({ p, n }) => p.map((v3, i) => v3 + n[i] * 1e-3)), true, !o.thick);
+  }
+}
+var trace = (on, view, pts, lift, round) => {
+  const out = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i], c = pts[i + 1], n = Math.max(1, Math.ceil(Math.hypot(c[0] - a[0], c[1] - a[1]) / (round ? 0.03 : 0.05)));
+    for (let j = i ? 1 : 0; j <= n; j++) {
+      const t = j / n, z = pts[Math.max(0, i - 1)], y = pts[Math.min(pts.length - 1, i + 2)], g = (k) => round ? 0.5 * (2 * a[k] + (c[k] - z[k]) * t + (2 * z[k] - 5 * a[k] + 4 * c[k] - y[k]) * t * t + (3 * a[k] - z[k] - 3 * c[k] + y[k]) * t * t * t) : a[k] + (c[k] - a[k]) * t, u = g(0), m = view !== "s" && u < 0, h = on.hit(view, m ? -u : u, g(1)), s = m ? -1 : 1;
+      out.push([(h.p[0] + h.n[0] * lift) * s, h.p[1] + h.n[1] * lift, h.p[2] + h.n[2] * lift]);
+    }
+  }
+  return out;
+};
+function line(b, on, view, pts, c, r = 4e-3, o = {}) {
+  const p = trace(on, view, pts, o.lift ?? (c ? r * 0.3 : 3e-3), o.round);
+  for (const s of o.only ? [o.only] : view !== "s" && pts.every((q) => Math.abs(q[0]) < 1e-6) ? [1] : [1, -1]) {
+    const q = p.map((e2) => [e2[0] * s, e2[1], e2[2]]);
+    if (c) b.bar(q, r, { c, ink: o.ink ?? "none", glow: o.glow }, 5, q.length);
+    else b.polyline(q, false, true);
+  }
+}
+function word(b, on, text, z, y, size, c, o = {}) {
+  const step = size * 0.92, w = step * (text.length - 1);
+  for (const s of o.only ? [o.only] : [1, -1]) [...text].forEach((l, i) => {
+    for (const stroke of LETTERS[l] ?? []) {
+      const p = stroke.split(" ").map((q) => {
+        const v3 = (+q[1] / 4 - 0.5) * size, u = i * step - w / 2 + (+q[0] / 2 - 0.5) * size * 0.62 + v3 * (o.slant ?? 0.2);
+        return [z - s * u, y + v3 + (o.tilt ?? 0) * u * s];
+      });
+      for (let j = 0; j < p.length - 1; j++) {
+        const t = trace(on, "s", [p[j], p[j + 1]], o.lift ?? 3e-3).map((e2) => [e2[0] * s, e2[1], e2[2]]);
+        b.bar(t, size * (o.weight ?? 0.1), { c, ink: "none" }, 4, t.length - 1);
+      }
+    }
+  });
+}
+var body = (b, rows, k, cap) => new Form(rows).draw(b, k, cap);
 function wheel(b, { z, r }, half, o) {
   const rim = r - (o.tyre ?? 0.085), ring = (rad, x, w, k, seg = 5) => b.bar(Array.from({ length: 23 }, (_, i) => {
     const a = i / 22 * Math.PI * 2;
@@ -2405,9 +3279,13 @@ function wheel(b, { z, r }, half, o) {
       b.bar([[0, Math.sin(a) * 0.03, Math.cos(a) * 0.03], [0, Math.sin(a) * rim * 0.6, Math.cos(a) * rim * 0.6]], 0.02, c, 5);
       for (const d of [-0.2, 0.2]) b.bar([[0, Math.sin(a) * rim * 0.5, Math.cos(a) * rim * 0.5], [0, Math.sin(a + d) * (rim + 4e-3), Math.cos(a + d) * (rim + 4e-3)]], 0.0135, c, 5);
     }
+    else if (o.kind === "star") for (let i = 0; i < n; i++) b.at(0, 0, 0, 0, () => {
+      b.loft([[0.03, 0.034, 0.026], [rim * 0.55, 0.026, 0.02], [rim + 4e-3, 0.012, 0.016]].map(([y, w, d]) => [[d, y, -w], [d, y, -w * 0.4], [d * 0.55, y, 0], [d, y, w * 0.4], [d, y, w], [-d, y, w], [-d, y, w * 0.4], [-d * 0.55, y, 0], [-d, y, -w * 0.4], [-d, y, -w]]), c);
+      for (const s of [-1, 1]) for (const e2 of [-1, 1]) b.bar([[s * 0.027, 0.045, e2 * 0.024], [s * 0.022, rim * 0.55, e2 * 0.0185], [s * 0.017, rim - 4e-3, e2 * 9e-3]], 28e-4, bare("#c9ced6"), 4, 4);
+    }, i / n * Math.PI * 2);
     else if (o.kind === "wire") for (let i = 0; i < n; i++) {
       const a = i / n * Math.PI * 2, d = i % 2 ? 0.34 : -0.34, s = i % 4 < 2 ? 1 : -1;
-      b.bar([[s * half * 0.62, Math.sin(a) * 0.036, Math.cos(a) * 0.036], [0, Math.sin(a + d) * rim, Math.cos(a + d) * rim]], 42e-4, bare(o.spoke ?? CHROME), 3);
+      b.bar([[s * half * 0.62, Math.sin(a) * 0.036, Math.cos(a) * 0.036], [0, Math.sin(a + d) * rim, Math.cos(a + d) * rim]], 42e-4, bare(o.spoke ?? CHROME5), 3);
     }
     else for (const s of [-1, 1]) {
       b.at(0, 0, 0, 0, () => {
@@ -2420,35 +3298,42 @@ function wheel(b, { z, r }, half, o) {
     }
   });
 }
-function brake(b, { z, r }, x, size, bell = CARBON) {
-  across(b, x - 4e-3, x + 4e-3, r, z, size, hull("#aeb3bd"), size, 24);
-  for (const s of [-1, 1]) across(b, x + s * 2e-3, x + s * 9e-3, r, z, size * 0.58, bare(bell), size * 0.58, 16);
+function brake(b, { z, r }, x, size, bell = CARBON7) {
+  const s = Math.sign(x) || 1;
+  b.at(x, r, z, 0, () => {
+    b.lathe([[size * 0.66, -3e-3], [size, -3e-3], [size, 3e-3], [size * 0.66, 3e-3], [size * 0.66, -3e-3]], 0, 0, 0, hull("#aeb3bd"), 26, false);
+    b.lathe([[size * 0.7, 35e-4], [size * 0.4, 0.01], [0.03, 0.01]], 0, 0, 0, bare(bell), 16);
+  }, 0, -s * H2);
+  for (let i = 0; i < 16; i++) {
+    const a = i / 16 * Math.PI * 2, q = size * (i % 2 ? 0.76 : 0.9);
+    b.ball(2e-3, 65e-4, 65e-4, x + s * 35e-4, r + Math.sin(a) * q, z + Math.cos(a) * q, bare(BLACK2), 0, 4);
+  }
 }
-var forkAt = (F, y) => F.front.z + (y - F.front.r) * F.rake.z / F.rake.y;
-function fork(b, F, x, top, o) {
-  const r = F.front.r, m = o.at ?? 0.56, t = o.thick ?? 0.027, Z = (y, d = 0) => forkAt(F, y) - d;
+var forkAt = (F7, y) => F7.front.z + (y - F7.front.r) * F7.rake.z / F7.rake.y;
+function fork(b, F7, x, top, o) {
+  const r = F7.front.r, m = o.at ?? 0.56, t = o.thick ?? 0.027, Z = (y, d = 0) => forkAt(F7, y) - d;
   for (const s of [-1, 1]) {
-    b.bar([[s * x, top, Z(top)], [s * x, m, Z(m)]], o.flip ? t * 0.72 : t, shine(o.flip ? CHROME : o.high), 9);
+    b.bar([[s * x, top, Z(top)], [s * x, m, Z(m)]], o.flip ? t * 0.72 : t, shine(o.flip ? CHROME5 : o.high), 9);
     b.bar([[s * x, m + 0.02, Z(m + 0.02)], [s * x, r - 0.01, Z(r - 0.01)]], o.flip ? t : t * 0.7, shine(o.flip ? o.high : o.low ?? "#c9ced6"), 9);
     if (o.boot) b.bar([[s * x, m + 0.14, Z(m + 0.14)], [s * x, m - 0.02, Z(m - 0.02)]], t * 1.15, hull(o.boot), 8);
-    b.rbox(0.04, 0.085, 0.066, s * x, r - 0.045, Z(r) - 4e-3, 0.015, hull(o.flip ? o.high : CARBON));
+    b.rbox(0.04, 0.085, 0.066, s * x, r - 0.045, Z(r) - 4e-3, 0.015, hull(o.flip ? o.high : CARBON7));
     if (o.caliper) b.rbox(0.034, 0.095, 0.058, s * (x - 6e-3), r + 0.045, Z(r) - 0.116, 0.014, hull(o.caliper));
   }
-  for (const y of [top - 0.02, Math.min(top - 0.2, 0.7)]) b.at(0, y, Z(y), 0, () => b.box(x * 2 + 0.05, 0.026, 0.07, 0, -0.013, 0, { c: "#4b4a57", top: "#6d7280", ink: "thin" }), Math.atan2(-F.rake.z, F.rake.y));
+  for (const y of [top - 0.02, Math.min(top - 0.2, 0.7)]) b.at(0, y, Z(y), 0, () => b.box(x * 2 + 0.05, 0.026, 0.07, 0, -0.013, 0, { c: "#4b4a57", top: "#6d7280", ink: "thin" }), Math.atan2(-F7.rake.z, F7.rake.y));
 }
-function bars(b, F, via, o = {}) {
-  const G = F.grip, tube = shine(o.c ?? IRON);
+function bars(b, F7, via, o = {}) {
+  const G4 = F7.grip, tube = shine(o.c ?? IRON);
   for (const s of [-1, 1]) {
-    b.bar([...via.map(([x, y, z]) => [s * x, y, z]), [s * (G.x - 0.05), G.y, G.z + 0.028]], o.r ?? 0.0125, tube, 7);
-    const p = (t) => [s * (G.x + 0.062 * t), G.y - 1e-3 * t, G.z - 0.034 * t];
+    b.bar([...via.map(([x, y, z]) => [s * x, y, z]), [s * (G4.x - 0.05), G4.y, G4.z + 0.028]], o.r ?? 0.0125, tube, 7);
+    const p = (t) => [s * (G4.x + 0.062 * t), G4.y - 1e-3 * t, G4.z - 0.034 * t];
     b.bar([p(-1), p(1)], 0.0195, hull(o.grip ?? BLACK2), 9);
     b.bar([p(0.98), p(1.14)], 0.0215, hull(o.c ?? STEEL2), 9);
-    b.rbox(0.034, 0.03, 0.04, s * (G.x - 0.095), G.y - 0.016, G.z + 0.055, 0.01, hull(BLACK2));
-    b.bar([[s * (G.x - 0.09), G.y - 0.01, G.z + 0.085], [s * (G.x - 0.03), G.y - 0.01, G.z + 0.082], [s * (G.x + 0.062), G.y - 0.018, G.z + 0.03]], 65e-4, hull("#aeb3bd"), 5);
+    b.rbox(0.034, 0.03, 0.04, s * (G4.x - 0.095), G4.y - 0.016, G4.z + 0.055, 0.01, hull(BLACK2));
+    b.bar([[s * (G4.x - 0.09), G4.y - 0.01, G4.z + 0.085], [s * (G4.x - 0.03), G4.y - 0.01, G4.z + 0.082], [s * (G4.x + 0.062), G4.y - 0.018, G4.z + 0.03]], 65e-4, hull("#aeb3bd"), 5);
     if (o.mirror) {
       const h = o.lift ?? 0.16;
-      b.bar([[s * (G.x - 0.08), G.y + 0.01, G.z + 0.045], [s * (G.x - 0.02), G.y + h * 0.7, G.z + 0.075], [s * (G.x + 0.035), G.y + h, G.z + 0.07]], 65e-4, hull(o.mirror), 5);
-      b.at(s * (G.x + 0.045), G.y + h + 0.012, G.z + 0.062, s * 0.1, () => {
+      b.bar([[s * (G4.x - 0.08), G4.y + 0.01, G4.z + 0.045], [s * (G4.x - 0.02), G4.y + h * 0.7, G4.z + 0.075], [s * (G4.x + 0.035), G4.y + h, G4.z + 0.07]], 65e-4, hull(o.mirror), 5);
+      b.at(s * (G4.x + 0.045), G4.y + h + 0.012, G4.z + 0.062, s * 0.1, () => {
         b.ball(0.058, 0.042, 0.02, 0, 0, 4e-3, shine(o.mirror), 0, 7);
         b.ball(0.048, 0.033, 8e-3, 0, 0, -0.014, bare("#9fb6c4"), 0, 6);
       });
@@ -2465,10 +3350,15 @@ function lamp(b, x, y, z, r, shell, deep = r) {
     b.lathe([[r * 0.92, 0.016], [r * 0.6, 0.034], [0, 0.042]], 0, 0, 0, bare(LAMP2, { glow: 0.75 }), 18);
   }, H2);
 }
-var blinker = (b, x, y, z, from, c = BLACK2) => {
-  b.bar([[from, y, z], [x, y, z]], 8e-3, hull(c), 5);
-  b.ball(0.022, 0.02, 0.03, x, y, z, hull(AMBER, { glow: 0.3 }), 0, 6);
-};
+function plate(b, y, z, tilt, w = 0.2, h = 0.11, text = "ABRASH") {
+  b.at(0, y, z, Math.PI, () => {
+    b.rbox(w, h, 0.01, 0, -h / 2, 0, 4e-3, { c: "#f6e7bf", ink: "hull" });
+    const s = w * 0.17, d = w * 0.15;
+    [...text].forEach((l, i) => {
+      for (const k of LETTERS[l] ?? []) b.polyline(k.split(" ").map((q) => [(i - (text.length - 1) / 2) * d + (+q[0] / 2 - 0.5) * s * 0.55, (+q[1] / 4 - 0.5) * s * 1.35, 62e-4]), false, false);
+    });
+  }, tilt);
+}
 function barrel(b, x, y, z, tilt, w, d, h, o) {
   b.at(x, y, z, 0, () => {
     const n = o.n ?? 6;
@@ -2483,17 +3373,17 @@ function barrel(b, x, y, z, tilt, w, d, h, o) {
   }, tilt, o.side ?? 0);
 }
 function guard(b, { z, r }, a, c, w, gap, k, o = {}) {
-  const n = o.n ?? 11, R = r + gap, deep = o.deep ?? 0.05;
+  const n = o.n ?? 11, R4 = r + gap, deep = o.deep ?? 0.05;
   b.loft(Array.from({ length: n }, (_, i) => {
-    const t = i / (n - 1), q = a + (c - a) * t, u = w * (1 - (o.taper ?? 0.25) * Math.abs(2 * t - 1) ** 3), C = Math.cos(q), S2 = Math.sin(q), at = (x, d) => [x, r + S2 * (R + d), z + C * (R + d)];
+    const t = i / (n - 1), q = a + (c - a) * t, u = w * (1 - (o.taper ?? 0.25) * Math.abs(2 * t - 1) ** 3), C5 = Math.cos(q), S2 = Math.sin(q), at = (x, d) => [x, r + S2 * (R4 + d), z + C5 * (R4 + d)];
     return [at(-u, -deep), at(-u * 0.92, 0), at(-u * 0.5, 0.02), at(0, 0.026), at(u * 0.5, 0.02), at(u * 0.92, 0), at(u, -deep), at(u * 0.9, -deep), at(u * 0.8, -0.012), at(0, 0.01), at(-u * 0.8, -0.012), at(-u * 0.9, -deep)];
   }), k);
 }
-function pegs(b, F, from, c = CARBON) {
-  const P = F.peg;
+function pegs(b, F7, from, c = CARBON7) {
+  const P2 = F7.peg;
   for (const s of [-1, 1]) {
-    b.bar([[s * from[0], from[1], from[2]], [s * (P.x - 0.06), P.y - 0.012, P.z]], 0.014, hull(c), 6);
-    b.bar([[s * (P.x - 0.06), P.y - 0.012, P.z], [s * (P.x + 0.06), P.y - 0.018, P.z]], 0.013, hull(BLACK2), 6);
+    b.bar([[s * from[0], from[1], from[2]], [s * (P2.x - 0.06), P2.y - 0.012, P2.z]], 0.014, hull(c), 6);
+    b.bar([[s * (P2.x - 0.06), P2.y - 0.012, P2.z], [s * (P2.x + 0.06), P2.y - 0.018, P2.z]], 0.013, hull(BLACK2), 6);
   }
 }
 function shock(b, from, to, r, coil, core = IRON) {
@@ -2504,434 +3394,789 @@ function shock(b, from, to, r, coil, core = IRON) {
     b.bar([p, q], r, bare(coil), 8);
   }
 }
-var prop = (b, F, c = BLACK2) => {
-  const s = F.stand;
+var prop = (b, F7, c = BLACK2) => {
+  const s = F7.stand;
   b.bar([[s.x, s.y, s.z], [s.x + 0.1, 0.06, s.z + 0.01], [s.x + 0.125, 0.012, s.z + 0.07]], 0.013, hull(c), 6);
 };
 
-// src/world/bikeModels.ts
+// src/world/bikeFrame.ts
+import * as THREE4 from "three";
+var STEM = new THREE4.Vector3(0, 0.86, 0.41);
+var RAKE = new THREE4.Vector3(0, 0.56, -0.3).normalize();
+var WHEELS = { front: { z: 0.74, r: 0.3 }, rear: { z: -0.7, r: 0.32 } };
+var STAND = new THREE4.Vector3(0.12, 0.25, -0.1);
+var SADDLE = { y: 0.815, z: -0.27 };
+var GRIP = { x: 0.335, y: 0.905, z: 0.235 };
+var PEG = { x: 0.215, y: 0.37, z: -0.3 };
+var PILLION = { y: 0.95, z: -0.6 };
+var SUPER = { stem: STEM, rake: RAKE, ...WHEELS, stand: STAND, saddle: SADDLE, grip: GRIP, peg: PEG, pillion: PILLION, lean: 0.72, hang: 0.9 };
+function frameOf(o) {
+  const y = 0.84;
+  return { ...o, stand: new THREE4.Vector3(...o.stand), rake: new THREE4.Vector3(0, 1, -o.slant).normalize(), stem: new THREE4.Vector3(0, y, o.front.z - (y - o.front.r) * o.slant - 0.03) };
+}
+var v = new THREE4.Vector3();
+
+// src/world/superbike.ts
+var PART = { BODY: 0, BARS: 1, FRONT: 2, REAR: 3, STAND: 4 };
+
+// src/world/bikes/design.ts
 var both = (f) => {
   f(1);
   f(-1);
 };
-var PANIGALE = frameOf({ slant: 0.5, front: { z: 0.72, r: 0.3 }, rear: { z: -0.7, r: 0.32 }, stand: [0.12, 0.25, -0.1], saddle: { y: 0.825, z: -0.26 }, grip: { x: 0.335, y: 0.895, z: 0.24 }, peg: { x: 0.215, y: 0.39, z: -0.31 }, pillion: { y: 0.945, z: -0.56 }, lean: 0.74, hang: 1 });
-var panigale = { id: "panigale", name: "Ducati Panigale V4", line: "V4 superbike  /  214 hp", frame: PANIGALE, tune: { top: 1.12, push: 1.12, lean: 0.05, quick: 1.15, dirt: 0 }, voice: VOICES.panigale, build(on) {
-  const F = PANIGALE, R = "#d3222a", red = shine(R), W = "#f4ede2";
+
+// src/world/bikes/gs.ts
+var F = frameOf({ slant: 0.48, front: { z: 0.8, r: 0.335 }, rear: { z: -0.72, r: 0.325 }, stand: [0.15, 0.3, -0.06], saddle: { y: 0.835, z: -0.23 }, grip: { x: 0.385, y: 1.15, z: 0.235 }, peg: { x: 0.225, y: 0.39, z: -0.17 }, pillion: { y: 0.915, z: -0.56 }, lean: 0.16, hang: 0.12 });
+var W2 = "#f1eee7";
+var B2 = "#2456b8";
+var R2 = "#d3352c";
+var RIM2 = "#d9a032";
+var SMOKE = "#34333d";
+var SILVER = "#bfc3cb";
+var PIT12 = "#17161d";
+var gs = { id: "gs", name: "BMW R 1250 GS", line: "Boxer twin  /  goes anywhere", frame: F, tune: { top: 0.9, push: 0.92, lean: -0.06, quick: 0.92, dirt: 0.65 }, voice: VOICES.gs, build(on) {
+  const white = shine(W2), smoke = hull(SMOKE), silver = shine(SILVER), black = hull(BLACK2), rims = { rim: RIM2, kind: "wire", n: 32, spoke: "#c3c7cf" };
   on(PART.FRONT, (b) => {
-    wheel(b, F.front, 0.058, { rim: "#2c2b34", kind: "cast", n: 6, band: R, spoke: "#3a3943" });
-    both((s) => brake(b, F.front, s * 0.064, 0.14));
+    wheel(b, F.front, 0.06, { ...rims, tyre: 0.078 });
+    both((s) => brake(b, F.front, s * 0.066, 0.155));
+    across(b, -0.05, 0.05, F.front.r, F.front.z, 0.036, hull(DARK2), 0.036, 12);
   });
   on(PART.REAR, (b) => {
-    wheel(b, F.rear, 0.096, { rim: "#2c2b34", kind: "cast", n: 6, band: R, spoke: "#3a3943" });
-    across(b, -0.085, -0.1, F.rear.r, F.rear.z, 0.075, hull(R), 0.06);
-    brake(b, F.rear, 0.075, 0.1);
+    wheel(b, F.rear, 0.085, { ...rims, tyre: 0.092 });
+    brake(b, F.rear, -0.08, 0.125);
   });
   on(PART.BODY, (b) => {
-    b.rbox(0.29, 0.22, 0.4, 0, 0.22, 0, 0.045, hull(IRON));
-    barrel(b, 0, 0.38, 0.14, 0.75, 0.27, 0.16, 0.16, { fin: "#6d7280", head: "#8b4a3a" });
-    barrel(b, 0, 0.42, -0.05, -0.45, 0.24, 0.15, 0.14, { fin: "#6d7280", head: "#8b4a3a" });
+    b.rbox(0.27, 0.28, 0.42, 0, 0.265, 0.06, 0.06, hull("#4b4a55"));
+    across(b, -0.06, 0.06, 0.36, 0.285, 0.105, hull("#3b3a45"), 0.105, 20);
     both((s) => {
-      across(b, s * 0.145, s * 0.18, 0.31, -0.05, 0.085, hull("#a33b35"), 0.078, 16);
-      across(b, s * 0.18, s * 0.19, 0.31, -0.05, 0.05, bare(s > 0 ? GOLD : CARBON), 0.046, 12);
-    });
-    b.box(0.3, 0.3, 0.035, 0, 0.3, 0.4, { c: "#3a3945", ink: "thin" });
-    b.bar([[0.02, 0.44, -0.18], [0.12, 0.43, -0.33], [0.15, 0.38, -0.52], [0.14, 0.33, -0.7]], 0.05, shine("#a9afbb"), 9);
-    b.bar([[0.12, 0.52, -0.3], [0.145, 0.44, -0.52], [0.14, 0.36, -0.68]], 0.022, shine("#a9afbb"), 6);
-    shock(b, [0.06, 0.7, -0.3], [0.08, 0.43, -0.34], 0.034, "#e2b84a");
-    both((s) => b.rbox(0.035, 0.17, 0.11, s * 0.165, 0.37, -0.235, 0.015, hull(CARBON)));
-    pegs(b, F, [0.165, 0.43, -0.24]);
-    pod(b, [[0.2, 0.235, 0.12, 0.125], [0.02, 0.235, 0.15, 0.115], [-0.22, 0.235, 0.14, 0.125], [-0.36, 0.25, 0.1, 0.16]], shine("#9a93a8"));
-    for (const y of [0.185, 0.245]) {
-      b.bar([[-0.1, y, -0.22], [-0.16, y + 0.015, -0.37], [-0.175, y + 0.025, -0.44]], 0.031, hull("#8c84a8"), 10);
-      b.bar([[-0.174, y + 0.024, -0.43], [-0.177, y + 0.026, -0.452]], 0.021, bare("#121117"), 8);
-    }
-    const nose = (z, top, w, bot) => [z, [[0, top], [w * 0.55, top - 0.012], [w * 0.97, top - (top - bot) * 0.32], [w, top - (top - bot) * 0.52], [w * 0.6, bot], [0, bot]]];
-    body(b, [nose(0.965, 0.8, 0.06, 0.745), nose(0.915, 0.846, 0.13, 0.7), nose(0.8, 0.915, 0.18, 0.66), nose(0.64, 0.972, 0.212, 0.63), nose(0.5, 1, 0.228, 0.63), nose(0.4, 0.99, 0.228, 0.66)], red, "#1d1c24");
-    body(b, [[0.79, [[0, 0.926], [0.055, 0.912], [0.08, 0.885], [0, 0.88]]], [0.67, [[0, 1.03], [0.095, 0.985], [0.128, 0.925], [0, 0.92]]], [0.53, [[0, 1.115], [0.118, 1.062], [0.154, 0.965], [0, 0.95]]], [0.43, [[0, 1.142], [0.122, 1.092], [0.158, 0.985], [0, 0.97]]]], shine("#4d5a70"), "#25262f");
-    both((s) => {
-      b.bar([[s * 0.04, 0.772, 0.968], [s * 0.11, 0.775, 0.918], [s * 0.175, 0.795, 0.812], [s * 0.205, 0.815, 0.69]], 0.025, hull(BLACK2), 7);
-      b.bar([[s * 0.044, 0.8, 0.962], [s * 0.112, 0.812, 0.906], [s * 0.172, 0.838, 0.8]], 85e-4, bare("#fffbe8", { glow: 0.95 }), 5);
-      for (const [y, z] of [[0.8, 0.6], [0.7, 0.56]]) b.at(s * 0.27, y, z, s * 0.12, () => {
-        b.box(0.13, 0.01, 0.11, 0, 0, 0, { c: R, ink: "thin" });
-        b.box(9e-3, 0.065, 0.12, s * 0.065, -0.03, 0, { c: R, ink: "thin" });
-      }, 0.1, -s * 0.1);
-      blade(b, s, [[0.61, 0.73, 0.6, 0.185, 0.014], [0.5, 0.755, 0.4, 0.208, 0.024], [0.34, 0.745, 0.235, 0.214, 0.028], [0.16, 0.7, 0.165, 0.204, 0.028], [-0.02, 0.56, 0.15, 0.19, 0.02], [-0.17, 0.36, 0.16, 0.168, 8e-3]], red);
-      for (const [y, z] of [[0.6, 0.315], [0.5, 0.27]]) b.bar([[s * 0.238, y + 0.03, z + 0.07], [s * 0.244, y - 0.01, z - 0.01], [s * 0.234, y - 0.05, z - 0.1]], 0.014, hull(BLACK2), 6);
-      b.bar([[s * 0.218, 0.245, 0.3], [s * 0.216, 0.215, 0.12], [s * 0.196, 0.2, -0.05]], 0.012, bare(W), 5);
-    });
-    pod(b, [[0.4, 0.26, 0.14, 0.16], [0.14, 0.24, 0.178, 0.125], [-0.18, 0.21, 0.135, 0.14]], red);
-    const tank = (z, top, w, bot) => [z, [[0, top], [w * 0.55, top - 0.01], [w * 0.95, top - 0.055], [w, top - 0.115], [w * 0.72, bot], [0, bot]]];
-    body(b, [tank(0.37, 0.945, 0.12, 0.74), tank(0.29, 1, 0.168, 0.72), tank(0.15, 1.022, 0.198, 0.72), tank(0.02, 1, 0.192, 0.72), tank(-0.09, 0.925, 0.132, 0.72), tank(-0.17, 0.858, 0.088, 0.74)], red);
-    b.at(0, 1.018, 0.19, 0, () => b.cyl(0.036, 0.034, 0.014, 0, 0, 0, hull(STEEL2), 14), 0.02);
-    body(b, [[0.16, [[0, 0.78], [0.12, 0.78], [0.14, 0.7], [0.1, 0.58], [0, 0.56]]], [-0.1, [[0, 0.78], [0.12, 0.78], [0.14, 0.7], [0.1, 0.56], [0, 0.54]]], [-0.36, [[0, 0.79], [0.1, 0.79], [0.12, 0.74], [0.07, 0.64], [0, 0.63]]]], hull(CARBON));
-    body(b, [[-0.1, [[0, 0.825], [0.075, 0.822], [0.095, 0.8], [0, 0.78]]], [-0.24, [[0, 0.825], [0.11, 0.818], [0.132, 0.792], [0, 0.765]]], [-0.4, [[0, 0.84], [0.112, 0.832], [0.13, 0.8], [0, 0.775]]], [-0.46, [[0, 0.885], [0.09, 0.875], [0.112, 0.81], [0, 0.8]]]], hull(LEATHER, { top: "#4c3b40" }));
-    both((s) => {
-      b.loft([[-0.14, 0.78, 0.735, 0.1, 0.03], [-0.38, 0.8, 0.74, 0.125, 0.03], [-0.54, 0.895, 0.81, 0.125, 0.045], [-0.7, 0.945, 0.88, 0.105, 0.04], [-0.83, 0.965, 0.925, 0.07, 0.03]].map(([z, t, l, x, w]) => [[s * x, t, z], [s * (x + 0.012), (t + l) / 2, z], [s * x, l, z], [s * (x - w), l, z], [s * (x - w), t, z]]), red);
-      b.bar([[s * 0.07, 0.962, -0.835], [s * 0.08, 0.945, -0.838], [s * 0.045, 0.925, -0.836]], 9e-3, bare(TAIL2, { glow: 0.85 }), 5);
-    });
-    b.loft([[-0.5, 0.895, 0.05], [-0.62, 0.93, 0.08], [-0.76, 0.955, 0.075]].map(([z, y, w]) => [[-w, y, z], [w, y, z], [w, y - 0.025, z], [-w, y - 0.025, z]]), hull(LEATHER));
-    b.bar([[0, 0.86, -0.72], [0, 0.74, -0.88]], 0.013, hull(BLACK2), 6);
-    b.at(0, 0.68, -0.9, Math.PI, () => b.box(0.2, 0.075, 0.01, 0, -0.038, 0, { c: "#f6e7bf", ink: "thin" }), -0.2);
-    guard(b, F.rear, 1.2, 2.2, 0.075, 0.018, hull(CARBON), { n: 6, deep: 0.01 });
-  });
-  on(PART.BARS, (b) => {
-    fork(b, F, 0.098, 0.905, { high: GOLD, caliper: R });
-    bars(b, F, [[0.098, 0.89, 0.4], [0.165, 0.89, 0.345]], { mirror: void 0 });
-    guard(b, F.front, 0.35, 2.15, 0.07, 0.016, red, { taper: 0.4, deep: 0.045, n: 8 });
-  });
-  on(PART.STAND, (b) => prop(b, F));
-} };
-var CRUISER = frameOf({ slant: 0.62, front: { z: 0.93, r: 0.33 }, rear: { z: -0.7, r: 0.32 }, stand: [0.14, 0.24, 0.02], saddle: { y: 0.675, z: -0.3 }, grip: { x: 0.375, y: 1.015, z: 0.15 }, peg: { x: 0.27, y: 0.27, z: 0.22 }, pillion: { y: 0.775, z: -0.6 }, lean: 0.08, hang: 0.08 });
-var cruiser = { id: "cruiser", name: "Harley-Davidson Softail", line: "V-twin cruiser  /  1,868 cc", frame: CRUISER, tune: { top: 0.84, push: 0.85, lean: -0.2, quick: 0.72, dirt: 0.1 }, voice: VOICES.cruiser, build(on) {
-  const F = CRUISER, C = "#7c1f2a", paint = shine(C), chrome = shine(CHROME), O = "#e8933a";
-  on(PART.FRONT, (b) => {
-    wheel(b, F.front, 0.068, { rim: CHROME, kind: "wire", n: 32, white: true, tyre: 0.1 });
-    brake(b, F.front, 0.062, 0.13);
-  });
-  on(PART.REAR, (b) => {
-    wheel(b, F.rear, 0.105, { rim: CHROME, kind: "wire", n: 32, white: true, tyre: 0.105 });
-    across(b, 0.1, 0.112, F.rear.r, F.rear.z, 0.115, hull(DARK2), 0.115, 20);
-    brake(b, F.rear, -0.085, 0.11);
-  });
-  on(PART.BODY, (b) => {
-    b.rbox(0.27, 0.2, 0.44, 0, 0.215, 0.02, 0.06, hull(IRON));
-    across(b, 0.135, 0.165, 0.315, 0.06, 0.105, chrome, 0.09, 20);
-    across(b, -0.135, -0.16, 0.31, 0.1, 0.08, chrome, 0.065, 18);
-    pod(b, [[-0.05, 0.41, 0.12, 0.22], [-0.24, 0.42, 0.13, 0.22], [-0.36, 0.38, 0.1, 0.24]], hull("#6a6f7d"));
-    across(b, 0.125, 0.155, 0.32, -0.24, 0.08, chrome, 0.07, 18);
-    b.loft([[0.12, 0.385, 0.25], [-0.02, 0.385, 0.245], [-0.22, 0.375, 0.25]].map(([z, t, l]) => [[0.155, t, z], [0.172, (t + l) / 2, z], [0.155, l, z], [0.12, l, z], [0.12, t, z]]), chrome);
-    for (const t of [0.39, -0.39]) barrel(b, 0, 0.385, 0.07 + t * 0.1, t, 0.175, 0.175, 0.2, { fin: "#aab0bc", core: "#3a3943", head: "#c4c9d3", n: 9, round: true });
-    across(b, -0.07, -0.165, 0.545, 0.075, 0.085, chrome, 0.08, 20);
-    across(b, -0.165, -0.172, 0.545, 0.075, 0.045, bare(O), 0.045, 14);
-    both((s) => b.bar([[s * 0.055, 0.38, 0.07], [s * 0.06, 0.56, 0.15]], 9e-3, chrome, 5));
-    b.bar([[-0.1, 0.6, 0.2], [-0.175, 0.55, 0.25], [-0.2, 0.4, 0.2], [-0.2, 0.3, 0.02], [-0.2, 0.285, -0.25], [-0.2, 0.285, -0.86]], 0.034, chrome, 10);
-    b.bar([[-0.1, 0.6, -0.08], [-0.185, 0.52, -0.09], [-0.2, 0.4, -0.16], [-0.2, 0.375, -0.32], [-0.2, 0.375, -0.74]], 0.034, chrome, 10);
-    for (const [y, z] of [[0.285, -0.865], [0.375, -0.745]]) b.bar([[-0.2, y, z + 0.02], [-0.2, y, z - 4e-3]], 0.025, bare("#121117"), 9);
-    both((s) => {
-      b.bar([[s * 0.045, 0.8, 0.55], [s * 0.11, 0.5, 0.52], [s * 0.13, 0.22, 0.36], [s * 0.13, 0.19, 0], [s * 0.12, 0.26, -0.32], [s * 0.11, 0.34, -0.45]], 0.019, hull(BLACK2), 7);
-      b.bar([[s * 0.11, 0.34, -0.4], [s * 0.135, 0.33, -0.7]], 0.028, hull(BLACK2), 8);
-      b.bar([[s * 0.06, 0.72, 0.1], [s * 0.09, 0.62, -0.42], [s * 0.125, 0.4, -0.62]], 0.018, hull(BLACK2), 7);
-      b.rbox(0.12, 0.026, 0.28, s * F.peg.x, F.peg.y - 0.034, F.peg.z + 0.03, 0.012, hull(DARK2));
-      b.bar([[s * 0.13, 0.23, 0.16], [s * 0.22, 0.235, 0.2]], 0.016, hull(BLACK2), 6);
-    });
-    b.bar([[0, 0.84, 0.55], [0, 0.76, 0.2], [0, 0.66, -0.25]], 0.024, hull(BLACK2), 7);
-    pod(b, [[0.42, 0.8, 0.055, 0.735], [0.34, 0.855, 0.12, 0.69], [0.2, 0.885, 0.168, 0.665], [0.04, 0.865, 0.17, 0.65], [-0.1, 0.8, 0.115, 0.65], [-0.2, 0.735, 0.055, 0.665]], paint, 0.6);
-    b.at(0, 0.872, 0.16, 0, () => {
-      b.lathe([[0.062, 0], [0.062, 0.018], [0.05, 0.024]], 0, 0, 0, chrome, 18);
-      b.lathe([[0.05, 0.02], [0, 0.022]], 0, 0, 0, bare("#f6efe0"), 16);
-      b.bar([[0, 0.026, 0], [0.03, 0.026, 0.02]], 4e-3, bare(TAIL2), 4);
-    }, 0.1);
-    both((s) => {
-      b.bar([[s * 0.128, 0.8, 0.33], [s * 0.172, 0.795, 0.18], [s * 0.16, 0.755, 0]], 7e-3, bare(O), 5);
-      b.bar([[s * 0.124, 0.735, 0.32], [s * 0.166, 0.715, 0.18], [s * 0.15, 0.695, 0]], 7e-3, bare(O), 5);
-    });
-    pod(b, [[-0.12, 0.705, 0.085, 0.62], [-0.24, 0.69, 0.165, 0.59], [-0.36, 0.7, 0.175, 0.59], [-0.45, 0.775, 0.15, 0.61], [-0.5, 0.795, 0.11, 0.66]], hull(LEATHER, { top: "#4c3b40" }));
-    pod(b, [[-0.47, 0.765, 0.095, 0.69], [-0.6, 0.785, 0.115, 0.71], [-0.74, 0.755, 0.085, 0.7]], hull(LEATHER, { top: "#4c3b40" }));
-    guard(b, F.rear, 0.75, 3, 0.13, 0.035, paint, { deep: 0.1, taper: 0.15 });
-    both((s) => b.bar([[s * 0.135, 0.6, -0.45], [s * 0.14, 0.585, -0.72], [s * 0.138, 0.5, -0.9]], 0.015, chrome, 6));
-    b.bar([[0, 0.52, -1.045], [0, 0.5, -1.075]], 0.042, hull(TAIL2, { glow: 0.5 }), 9);
-    b.at(0, 0.4, -1.085, Math.PI, () => b.box(0.2, 0.1, 0.01, 0, -0.05, 0, { c: "#f6e7bf", ink: "thin" }), -0.15);
-    both((s) => blinker(b, s * 0.17, 0.53, -1, s * 0.05, CHROME));
-    both((s) => b.rbox(0.06, 0.13, 0.16, s * 0.125, 0.46, -0.3, 0.02, paint));
-  });
-  on(PART.BARS, (b) => {
-    const Z = (y) => forkAt(F, y);
-    fork(b, F, 0.105, 0.86, { high: CHROME, low: CHROME, at: 0.6, thick: 0.036 });
-    both((s) => b.bar([[s * 0.105, 0.62, Z(0.62)], [s * 0.105, 0.34, Z(0.34)]], 0.034, chrome, 9));
-    b.rbox(0.034, 0.095, 0.058, 0.095, F.front.r + 0.03, Z(F.front.r) - 0.115, 0.014, chrome);
-    lamp(b, 0, 0.815, Z(0.815) + 0.115, 0.098, CHROME, 0.13);
-    both((s) => {
-      lamp(b, s * 0.165, 0.765, Z(0.765) + 0.085, 0.048, CHROME, 0.05);
-      b.bar([[s * 0.06, 0.76, Z(0.76) + 0.04], [s * 0.165, 0.765, Z(0.765) + 0.05]], 0.011, chrome, 6);
-    });
-    guard(b, F.front, 0.25, 2.75, 0.098, 0.03, paint, { deep: 0.085, taper: 0.18 });
-    bars(b, F, [[0.045, 0.865, Z(0.86) + 0.01], [0.055, 0.965, Z(0.9) - 0.01], [0.17, 1.02, 0.28], [0.29, 1.025, 0.215]], { c: CHROME, mirror: CHROME, r: 0.015, lift: 0.13 });
-  });
-  on(PART.STAND, (b) => prop(b, F, CHROME));
-} };
-var GS = frameOf({ slant: 0.48, front: { z: 0.8, r: 0.335 }, rear: { z: -0.72, r: 0.325 }, stand: [0.15, 0.3, -0.06], saddle: { y: 0.835, z: -0.23 }, grip: { x: 0.385, y: 1.15, z: 0.235 }, peg: { x: 0.225, y: 0.39, z: -0.17 }, pillion: { y: 0.905, z: -0.56 }, lean: 0.16, hang: 0.12 });
-var gs = { id: "gs", name: "BMW R 1250 GS", line: "Boxer twin  /  goes anywhere", frame: GS, tune: { top: 0.9, push: 0.92, lean: -0.06, quick: 0.92, dirt: 0.65 }, voice: VOICES.gs, build(on) {
-  const F = GS, W = "#efece4", B = "#2c62c0", R = "#d3352c", white = shine(W), alu = shine("#b9bec8");
-  on(PART.FRONT, (b) => {
-    wheel(b, F.front, 0.06, { rim: "#3a3943", kind: "wire", n: 28, spoke: "#aeb3bd", knob: true, tyre: 0.08 });
-    both((s) => brake(b, F.front, s * 0.066, 0.135));
-  });
-  on(PART.REAR, (b) => {
-    wheel(b, F.rear, 0.085, { rim: "#3a3943", kind: "wire", n: 28, spoke: "#aeb3bd", knob: true, tyre: 0.095 });
-    brake(b, F.rear, 0.07, 0.1);
-  });
-  on(PART.BODY, (b) => {
-    b.rbox(0.27, 0.27, 0.42, 0, 0.285, 0.06, 0.05, hull("#5c5f69"));
-    both((s) => {
-      b.at(s * 0.13, 0.445, 0.15, 0, () => {
-        b.cyl(0.078, 0.078, 0.16, 0, 0, 0, hull("#6d7280"), 14);
-        for (let i = 0; i < 6; i++) b.cyl(0.094, 0.094, 9e-3, 0, 0.015 + i * 0.024, 0, bare("#9aa0ad"), 14);
+      b.at(s * 0.13, 0.445, 0.14, 0, () => {
+        b.cyl(0.082, 0.082, 0.12, 0, 0, 0, hull("#3b3a45"), 16);
+        for (let i = 0; i < 5; i++) b.cyl(0.098, 0.098, 8e-3, 0, 0.012 + i * 0.022, 0, bare("#8b91a0"), 16);
       }, 0, -s * Math.PI / 2 + s * 0.05);
-      b.rbox(0.095, 0.165, 0.175, s * 0.325, 0.365, 0.15, 0.035, shine("#c3c8d1"));
-      b.rbox(0.018, 0.11, 0.12, s * 0.375, 0.392, 0.15, 8e-3, hull(IRON));
-      b.bar([[s * 0.1, 0.66, 0.36], [s * 0.36, 0.6, 0.3], [s * 0.415, 0.44, 0.18], [s * 0.36, 0.285, 0.16], [s * 0.12, 0.25, 0.2]], 0.015, hull(STEEL2), 7);
-      b.bar([[s * 0.31, 0.4, 0.23], [s * 0.25, 0.3, 0.3], [s * 0.12, 0.22, 0.2], [s * 0.06, 0.21, -0.1]], 0.022, hull("#a98f80"), 8);
+      b.loft([[0.245, 0.545, 0.345, 0.235, 0.05], [0.29, 0.56, 0.335, 0.25, 0.038], [0.34, 0.54, 0.35, 0.225, 0.05], [0.375, 0.5, 0.385, 0.19, 0.085]].map(([x, t2, l, z1, z0]) => [[s * x, t2, z0 + 0.01], [s * x, t2 - 0.012, (z0 + z1) / 2 + 0.02], [s * x, (t2 + l) / 2 + 0.01, z1], [s * x, l + 0.015, z1 - 0.03], [s * x, l, (z0 + z1) / 2], [s * x, l + 0.025, z0]]), smoke);
+      b.loft([[0.352, 0.505, 0.375], [0.384, 0.478, 0.4]].map(([x, t2, l]) => [[s * x, t2, 0.11], [s * x, t2 - 0.02, 0.18], [s * x, l + 0.03, 0.2], [s * x, l, 0.15], [s * x, l + 0.025, 0.1]]), silver);
+      b.bar([[s * 0.387, 0.47, 0.125], [s * 0.388, 0.425, 0.175]], 45e-4, bare(B2), 4);
+      b.bar([[s * 0.1, 0.64, 0.3], [s * 0.3, 0.585, 0.31], [s * 0.41, 0.5, 0.25], [s * 0.42, 0.39, 0.17], [s * 0.395, 0.33, 0.04], [s * 0.22, 0.3, -0.05], [s * 0.13, 0.28, -0.07]], 0.0155, hull("#aeb3bd"), 8, 30);
+      b.bar([[s * 0.405, 0.41, 0.215], [s * 0.3, 0.27, 0.29], [s * 0.12, 0.21, 0.25]], 0.0145, hull("#aeb3bd"), 8);
+      b.bar([[s * 0.32, 0.38, 0.225], [s * 0.24, 0.27, 0.29], [s * 0.12, 0.2, 0.18], [s * 0.05, 0.195, -0.02]], 0.022, shine("#b9a79a"), 9);
+      b.bar([[s * 0.22, 0.56, 0.1], [s * 0.16, 0.64, 0.04], [s * 0.09, 0.66, -0.06]], 0.03, hull("#3b3a45"), 9);
     });
-    b.loft([[0.4, 0.33, 0.11], [0.28, 0.22, 0.15], [0.05, 0.195, 0.15], [-0.12, 0.2, 0.13]].map(([z, y, w]) => [[-w, y + 0.03, z], [-w * 0.7, y, z], [w * 0.7, y, z], [w, y + 0.03, z], [w * 0.7, y + 0.035, z], [-w * 0.7, y + 0.035, z]]), alu);
-    b.box(0.28, 0.24, 0.04, 0, 0.52, 0.42, { c: "#3a3945", ink: "thin" });
+    b.loft([[0.38, 0.335, 0.11], [0.27, 0.205, 0.15], [0.05, 0.175, 0.15], [-0.12, 0.185, 0.13]].map(([z, y, w]) => [[-w, y + 0.03, z], [-w * 0.7, y, z], [w * 0.7, y, z], [w, y + 0.03, z], [w * 0.7, y + 0.035, z], [-w * 0.7, y + 0.035, z]]), silver);
+    b.box(0.24, 0.16, 0.04, 0, 0.58, 0.37, { c: "#3a3945", ink: "thin" });
     both((s) => {
-      b.bar([[s * 0.06, 0.92, 0.46], [s * 0.15, 0.72, 0.2], [s * 0.16, 0.5, -0.16]], 0.02, hull(R), 7);
-      b.bar([[s * 0.15, 0.72, 0.2], [s * 0.15, 0.74, -0.2], [s * 0.12, 0.8, -0.62]], 0.017, hull(R), 7);
-      b.bar([[s * 0.16, 0.5, -0.16], [s * 0.12, 0.78, -0.55]], 0.015, hull(R), 6);
-      b.rbox(0.03, 0.13, 0.09, s * 0.165, 0.37, -0.18, 0.014, hull(CARBON));
+      b.bar([[s * 0.06, 0.92, 0.44], [s * 0.135, 0.76, 0.22], [s * 0.155, 0.64, 0.08], [s * 0.165, 0.44, -0.16]], 0.021, silver, 8);
+      b.bar([[s * 0.155, 0.66, 0.08], [s * 0.16, 0.665, -0.14], [s * 0.165, 0.46, -0.18]], 0.018, silver, 8);
+      b.bar([[s * 0.165, 0.47, -0.19], [s * 0.15, 0.68, -0.4], [s * 0.115, 0.86, -0.76]], 0.016, black, 7);
+      b.bar([[s * 0.14, 0.74, -0.1], [s * 0.12, 0.835, -0.62], [s * 0.11, 0.88, -0.9]], 0.015, black, 7);
+      b.bar([[s * 0.175, 0.38, -0.24], [s * 0.185, 0.56, -0.44], [s * 0.178, 0.6, -0.52], [s * 0.175, 0.4, -0.36]], 0.012, silver, 7);
+      b.rbox(0.03, 0.15, 0.1, s * 0.168, 0.36, -0.18, 0.014, black);
     });
-    pegs(b, F, [0.165, 0.42, -0.18]);
-    b.bar([[-0.08, 0.44, -0.2], [-0.125, 0.4, -0.45], [-0.125, F.rear.r, F.rear.z]], 0.05, hull("#4b4d57"), 10);
-    across(b, -0.075, -0.165, F.rear.r, F.rear.z, 0.088, hull("#5c5f69"), 0.075, 16);
-    shock(b, [0, 0.74, -0.24], [-0.03, 0.44, -0.36], 0.036, "#e8e2d4");
-    b.bar([[-0.06, 0.22, -0.1], [0.12, 0.25, -0.24], [0.185, 0.33, -0.36]], 0.03, hull("#a58d86"), 8);
-    b.bar([[0.185, 0.33, -0.36], [0.205, 0.47, -0.8]], 0.056, shine("#a7abb6"), 12);
-    b.bar([[0.205, 0.468, -0.79], [0.206, 0.474, -0.812]], 0.034, bare("#121117"), 9);
-    pod(b, [[0.44, 0.97, 0.075, 0.8], [0.32, 1.055, 0.165, 0.74], [0.16, 1.08, 0.205, 0.72], [0.02, 1.035, 0.19, 0.7], [-0.1, 0.93, 0.115, 0.72], [-0.16, 0.86, 0.085, 0.75]], white, 0.5);
-    b.loft([[0.4, 1.018, 0.05], [0.3, 1.07, 0.075], [0.16, 1.09, 0.08], [0.03, 1.046, 0.07], [-0.08, 0.948, 0.05]].map(([z, y, w]) => [[-w, y, z], [w, y, z], [w, y - 0.02, z], [-w, y - 0.02, z]]), hull(DARK2));
+    pegs(b, F, [0.165, 0.42, -0.18], "#8d929c");
+    b.bar([[0.08, 0.43, -0.2], [0.125, 0.395, -0.42], [0.125, F.rear.r, F.rear.z]], 0.05, silver, 12);
+    across(b, 0.075, 0.17, F.rear.r, F.rear.z, 0.092, silver, 0.072, 20);
+    across(b, 0.17, 0.176, F.rear.r, F.rear.z, 0.046, hull(DARK2), 0.042, 14);
+    b.bar([[0.14, 0.48, -0.26], [0.155, 0.42, -0.66]], 0.014, black, 6);
+    shock(b, [0, 0.76, -0.24], [0.03, 0.44, -0.36], 0.038, "#e8e2d4");
+    b.bar([[-0.05, 0.195, -0.02], [-0.1, 0.22, -0.16], [-0.165, 0.32, -0.32], [-0.185, 0.4, -0.46]], 0.033, shine("#b9a79a"), 11);
+    {
+      const f = (t2) => [-0.19 - 0.03 * t2, 0.405 + 0.235 * t2, -0.455 - 0.43 * t2], box = (t2, w, h) => {
+        const [x, y, z] = f(t2), c = 0.878, d = 0.479;
+        return [[-1, 0.45], [-0.55, 1], [0.55, 1], [1, 0.45], [1, -0.55], [0.45, -1], [-0.45, -1], [-1, -0.55]].map(([a, e2]) => [x + a * w, y + e2 * h * c, z + e2 * h * d]);
+      };
+      b.loft([box(0, 0.036, 0.036), box(0.1, 0.058, 0.066), box(0.72, 0.066, 0.078)], silver);
+      b.loft([box(0.72, 0.067, 0.079), box(0.96, 0.064, 0.072), box(1.02, 0.05, 0.054)], hull("#4b4a55"));
+      b.loft([box(1.02, 0.032, 0.036), box(1.03, 0.032, 0.036)], bare(PIT12));
+      b.loft([box(0.3, 0.06, 0), box(0.66, 0.068, 0)].map((r, i) => r.slice(0, 4).map((p, j) => [p[0] - 0.012, p[1] + (j < 2 ? 0.03 : -0.03) + i * 2e-3, p[2]])), smoke);
+    }
+    const t = (z, top, w, bot) => [z, [[0, top], [w * 0.5, top - 6e-3], [w * 0.9, top - 0.045], [w, top - 0.12], [w * 0.86, bot + 0.02], [w * 0.55, bot], [0, bot]]];
+    const tank = new Form([t(0.48, 0.99, 0.11, 0.83), t(0.36, 1.062, 0.188, 0.76), t(0.2, 1.094, 0.218, 0.71), t(0.04, 1.052, 0.2, 0.69), t(-0.07, 0.95, 0.136, 0.7), t(-0.15, 0.865, 0.092, 0.74)], 3, 3).draw(b, white);
+    mark(b, tank, "t", [[0, 0.4], [0.07, 0.38], [0.1, 0.25], [0.135, 0.13], [0.15, 0.03], [0.11, -0.04], [0.07, -0.11], [0, -0.13]], B2, { ...shine(B2), ink: "none", line: false, lift: 4e-3 });
+    line(b, tank, "s", [[0.42, 1], [0.28, 1.048], [0.16, 1.035], [0.06, 0.99]], R2, 8e-3, { round: true });
+    word(b, tank, "R1250", 0.215, 1, 0.03, R2, { slant: 0.35, weight: 0.14 });
+    word(b, tank, "GS", 0.06, 0.895, 0.105, "#aeb3bd", { slant: 0.3, weight: 0.12 });
+    b.at(0, 1.092, 0.2, 0, () => b.cyl(0.036, 0.034, 0.012, 0, 0, 0, hull(DARK2), 14));
+    const beak = new Form([[1.06, [[0, 0.792], [0.016, 0.79], [0.024, 0.783], [0.018, 0.776], [0, 0.775]]], [0.98, [[0, 0.846], [0.06, 0.84], [0.082, 0.822], [0.06, 0.808], [0, 0.806]]], [0.84, [[0, 0.912], [0.085, 0.904], [0.116, 0.876], [0.085, 0.852], [0, 0.848]]], [0.68, [[0, 0.965], [0.105, 0.956], [0.148, 0.915], [0.11, 0.88], [0, 0.872]]], [0.54, [[0, 0.995], [0.125, 0.99], [0.186, 0.94], [0.15, 0.88], [0, 0.868]]], [0.42, [[0, 1], [0.13, 1.01], [0.2, 0.955], [0.17, 0.88], [0, 0.86]]]]).draw(b, white);
+    line(b, beak, "s", [[0.98, 0.828], [0.84, 0.884], [0.68, 0.925], [0.54, 0.95]], B2, 9e-3, { round: true });
+    line(b, beak, "s", [[0.9, 0.872], [0.74, 0.925], [0.6, 0.958]], R2, 6e-3, { round: true });
+    b.loft([[1.105, 0.752, 0.01], [1, 0.795, 0.07], [0.85, 0.842, 0.1], [0.7, 0.868, 0.125]].map(([z, y, w]) => [[-w, y, z], [0, y + 6e-3, z], [w, y, z], [w * 0.9, y - 0.014, z], [-w * 0.9, y - 0.014, z]]), black);
+    const sh = new Sheet(spread([[0.64, [[0.92, 0.15], [0.76, 0.165]]], [0.44, [[0.97, 0.196], [0.84, 0.236], [0.66, 0.212], [0.44, 0.17]]], [0.18, [[0.92, 0.214], [0.78, 0.222], [0.62, 0.185]]]]));
+    sh.draw(b, [[0.6, 0.88], [0.48, 0.95], [0.38, 0.945], [0.25, 0.86], [0.16, 0.74], [0.2, 0.64], [0.3, 0.64], [0.42, 0.74], [0.56, 0.79]], smoke, { thick: 0.03 });
+    sh.draw(b, [[0.62, 0.8], [0.56, 0.785], [0.42, 0.735], [0.345, 0.66], [0.325, 0.47], [0.37, 0.425], [0.5, 0.6], [0.63, 0.72]], silver, { thick: 0.025 });
+    mark(b, sh, "s", [[0.56, 0.865], [0.47, 0.88], [0.44, 0.83], [0.53, 0.8]], PIT12, {});
+    for (const [z, y] of [[0.56, 0.75], [0.4, 0.69], [0.38, 0.5]]) mark(b, sh, "s", [[z - 6e-3, y - 6e-3], [z + 6e-3, y - 6e-3], [z + 6e-3, y + 6e-3], [z - 6e-3, y + 6e-3]], DARK2, { line: false });
+    {
+      const c = [0.335, 0.835], disc2 = (r, a0 = 0, a1 = 6.2832, n = 20) => Array.from({ length: n }, (_, i) => {
+        const a = a0 + (a1 - a0) * i / (a1 - a0 > 6 ? n : n - 1);
+        return [c[0] + Math.cos(a) * r, c[1] + Math.sin(a) * r];
+      });
+      mark(b, sh, "s", disc2(0.036), "#1d1c24", { lift: 6e-3 });
+      mark(b, sh, "s", disc2(0.026), W2, { line: false, lift: 8e-3 });
+      for (const a of [0, Math.PI]) mark(b, sh, "s", [c, ...disc2(0.025, a, a + Math.PI / 2, 7)], "#3a86d8", { line: false, lift: 0.01 });
+    }
+    body(b, [[0.74, [[0, 1.05], [0.07, 1.04], [0.112, 0.985], [0.1, 0.92], [0, 0.91]]], [0.66, [[0, 1.1], [0.09, 1.085], [0.14, 1], [0.12, 0.9], [0, 0.89]]], [0.52, [[0, 1.11], [0.095, 1.095], [0.15, 1.01], [0.13, 0.9], [0, 0.89]]]], black);
+    lamp(b, 0.046, 0.985, 0.738, 0.05, SMOKE, 0.04);
+    lamp(b, -0.056, 0.988, 0.738, 0.038, SMOKE, 0.03);
+    for (const [x, y, r] of [[0.046, 0.985, 0.057], [-0.056, 0.988, 0.045]]) b.bar(Array.from({ length: 13 }, (_, i) => {
+      const a = i / 12 * 6.2832;
+      return [x + Math.cos(a) * r, y + Math.sin(a) * r, 0.764];
+    }), 45e-4, bare("#fff8e8", { glow: 0.9 }), 5, 24);
+    b.loft([[1.05, 0.7, 0.105], [1.15, 0.665, 0.135], [1.27, 0.6, 0.13], [1.345, 0.55, 0.08]].map(([y, z, w]) => [[-w, y, z - 0.05], [-w * 0.6, y, z - 8e-3], [0, y, z], [w * 0.6, y, z - 8e-3], [w, y, z - 0.05], [w * 0.6, y, z - 0.02], [0, y, z - 0.012], [-w * 0.6, y, z - 0.02]]), shine("#a9bcc6"));
     both((s) => {
-      blade(b, s, [[0.54, 0.93, 0.8, 0.095, 0.02], [0.42, 0.975, 0.7, 0.165, 0.03], [0.28, 0.955, 0.62, 0.205, 0.03], [0.14, 0.9, 0.66, 0.208, 0.015]], shine(B));
-      b.bar([[s * 0.135, 0.955, 0.5], [s * 0.212, 0.905, 0.36], [s * 0.238, 0.8, 0.2]], 0.01, bare(R), 5);
-      b.rbox(0.03, 0.12, 0.3, s * 0.135, 0.665, -0.16, 0.014, hull(CARBON));
+      b.bar([[s * 0.09, 1, 0.6], [s * 0.125, 1.14, 0.585]], 8e-3, black, 5);
+      across(b, s * 0.165, s * 0.185, 0.8, 0.64, 0.03, hull(SMOKE), 0.026, 12);
+      b.at(s * 0.175, 0.79, 0.7, 0, () => {
+        b.lathe([[0.034, -0.04], [0.036, 0], [0.03, 0.012], [0, 0.016]], 0, 0, 0, hull(DARK2), 14);
+        b.lathe([[0.028, 0.014], [0, 0.02]], 0, 0, 0, bare("#fff6e0", { glow: 0.35 }), 12);
+      }, Math.PI / 2);
+      b.ball(0.03, 0.018, 0.03, s * 0.24, 1, 0.5, hull(AMBER, { glow: 0.3 }), 0, 7);
+      b.bar([[s * 0.13, 0.99, 0.5], [s * 0.23, 1, 0.5]], 8e-3, black, 5);
     });
-    body(b, [[1.02, [[0, 0.795], [0.022, 0.792], [0.03, 0.78], [0, 0.772]]], [0.9, [[0, 0.86], [0.06, 0.85], [0.075, 0.825], [0, 0.812]]], [0.74, [[0, 0.905], [0.085, 0.892], [0.105, 0.86], [0, 0.845]]], [0.58, [[0, 0.925], [0.095, 0.912], [0.115, 0.88], [0, 0.865]]]], white);
-    pod(b, [[0.7, 1.045, 0.11, 0.895], [0.62, 1.06, 0.15, 0.88], [0.5, 1.05, 0.15, 0.88]], hull(BLACK2));
-    b.at(0.052, 0.965, 0.695, 0, () => {
-      b.cyl(0.052, 0.05, 0.02, 0, 0, 0, shine(CHROME), 16);
-      b.cyl(0.043, 0.043, 0.024, 0, 0, 0, bare(LAMP2, { glow: 0.75 }), 16);
-    }, Math.PI / 2);
-    b.at(-0.058, 0.965, 0.695, 0, () => {
-      b.cyl(0.038, 0.037, 0.02, 0, 0, 0, shine(CHROME), 14);
-      b.cyl(0.03, 0.03, 0.024, 0, 0, 0, bare(LAMP2, { glow: 0.6 }), 14);
-    }, Math.PI / 2);
-    b.loft([[1.05, 0.655, 0.12], [1.18, 0.6, 0.15], [1.32, 0.535, 0.135], [1.385, 0.505, 0.085]].map(([y, z, w]) => [[-w, y, z - 0.035], [-w * 0.6, y, z], [w * 0.6, y, z], [w, y, z - 0.035], [w * 0.6, y, z - 0.01], [-w * 0.6, y, z - 0.01]]), shine("#9fb4c2"));
-    both((s) => blinker(b, s * 0.2, 0.99, 0.56, s * 0.12));
-    pod(b, [[-0.04, 0.865, 0.08, 0.79], [-0.18, 0.86, 0.14, 0.77], [-0.34, 0.87, 0.15, 0.78], [-0.42, 0.905, 0.13, 0.8]], hull(LEATHER, { top: "#4c3b40" }));
-    pod(b, [[-0.4, 0.91, 0.11, 0.83], [-0.56, 0.92, 0.13, 0.84], [-0.7, 0.915, 0.11, 0.85]], hull(LEATHER, { top: "#4c3b40" }));
+    const seat = body(b, [[-0.06, [[0, 0.885], [0.05, 0.88], [0.082, 0.85], [0.07, 0.79], [0, 0.78]]], [-0.18, [[0, 0.845], [0.12, 0.843], [0.152, 0.815], [0.13, 0.765], [0, 0.755]]], [-0.33, [[0, 0.85], [0.13, 0.852], [0.16, 0.82], [0.136, 0.775], [0, 0.765]]], [-0.42, [[0, 0.905], [0.112, 0.9], [0.14, 0.855], [0.12, 0.8], [0, 0.79]]], [-0.56, [[0, 0.918], [0.12, 0.912], [0.142, 0.882], [0.12, 0.84], [0, 0.83]]], [-0.72, [[0, 0.918], [0.085, 0.912], [0.105, 0.888], [0.09, 0.86], [0, 0.855]]]], hull("#2b2a33", { top: "#3b3a45" }));
+    line(b, seat, "s", [[-0.15, 0.8], [-0.33, 0.805], [-0.43, 0.845], [-0.7, 0.88]], "#55535f", 3e-3, { round: true });
+    new Sheet(() => 0.14).draw(b, [[0.06, 0.74], [-0.04, 0.64], [-0.16, 0.64], [-0.26, 0.74], [-0.12, 0.78]], smoke, { thick: 0.03 });
+    new Sheet(spread([[-0.4, [[0.88, 0.135], [0.76, 0.145]]], [-0.9, [[0.92, 0.085], [0.84, 0.095]]]])).draw(b, [[-0.4, 0.815], [-0.47, 0.76], [-0.56, 0.78], [-0.88, 0.89], [-0.89, 0.925], [-0.64, 0.87]], silver, { thick: 0.022 });
+    both((s) => b.bar([[s * 0.115, 0.905, -0.48], [s * 0.125, 0.95, -0.62], [s * 0.115, 0.955, -0.9], [0, 0.955, -0.955]], 0.0125, black, 7));
+    for (const z of [-0.72, -0.8, -0.88]) b.bar([[-0.115, 0.95, z], [0.115, 0.95, z]], 8e-3, black, 5);
+    b.rbox(0.13, 0.045, 0.05, 0, 0.87, -0.93, 0.012, hull(TAIL2, { glow: 0.55 }));
+    b.bar([[0, 0.87, -0.88], [0, 0.74, -1.02], [0, 0.68, -1.09]], 0.016, black, 7);
     both((s) => {
-      b.bar([[s * 0.1, 0.92, -0.62], [s * 0.11, 0.925, -0.92]], 0.012, hull(STEEL2), 6);
-      b.rbox(0.19, 0.3, 0.4, s * 0.315, 0.47, -0.68, 0.025, alu);
-      b.box(0.2, 0.035, 0.41, s * 0.315, 0.745, -0.68, { c: "#8d929c", top: "#c9ced6", ink: "thin" });
-      for (const z of [-0.55, -0.81]) b.box(0.012, 0.08, 0.035, s * 0.413, 0.7, z, hull(BLACK2));
-      b.bar([[s * 0.12, 0.8, -0.55], [s * 0.22, 0.7, -0.6]], 0.012, hull(BLACK2), 5);
+      b.bar([[0, 0.76, -1], [s * 0.12, 0.76, -1.01]], 8e-3, black, 5);
+      b.ball(0.024, 0.016, 0.026, s * 0.135, 0.76, -1.01, hull(AMBER, { glow: 0.3 }), 0, 7);
     });
-    for (const z of [-0.74, -0.82, -0.9]) b.bar([[-0.11, 0.925, z], [0.11, 0.925, z]], 9e-3, hull(STEEL2), 5);
-    b.rbox(0.15, 0.05, 0.04, 0, 0.835, -0.93, 0.012, hull(TAIL2, { glow: 0.5 }));
-    b.bar([[0, 0.82, -0.8], [0, 0.66, -1.02]], 0.015, hull(BLACK2), 6);
-    b.at(0, 0.61, -1.045, Math.PI, () => b.box(0.21, 0.08, 0.01, 0, -0.04, 0, { c: "#f6e7bf", ink: "thin" }), -0.2);
-    guard(b, F.rear, 1.1, 2.6, 0.085, 0.035, hull(CARBON), { deep: 0.02 });
+    plate(b, 0.69, -1.095, -0.28, 0.2, 0.13);
+    guard(b, F.rear, 1.15, 2.75, 0.088, 0.032, black, { deep: 0.03, n: 12 });
   });
   on(PART.BARS, (b) => {
-    fork(b, F, 0.108, 0.97, { high: GOLD, caliper: DARK2, at: 0.62 });
-    guard(b, F.front, 0.45, 2.45, 0.08, 0.055, white, { deep: 0.035, taper: 0.4 });
-    bars(b, F, [[0.05, 1, forkAt(F, 1)], [0.1, 1.1, 0.42], [0.24, 1.15, 0.3]], { c: DARK2, mirror: BLACK2, guard: BLACK2, lift: 0.15 });
+    const r = F.front.r, z = F.front.z;
+    fork(b, F, 0.108, 0.99, { high: SMOKE, low: "#d9a441", at: 0.6, thick: 0.031 });
+    both((s) => {
+      b.rbox(0.04, 0.135, 0.048, s * 0.108, r - 0.02, z - 0.026, 0.016, silver);
+      b.rbox(0.038, 0.06, 0.11, s * 0.104, r + 0.045, z - 0.15, 0.018, shine("#d9a441"));
+      b.rbox(6e-3, 0.05, 0.02, s * 0.136, 0.54, forkAt(F, 0.55) + 5e-3, 3e-3, bare(AMBER, { glow: 0.25 }));
+    });
+    guard(b, F.front, 0.62, 2.62, 0.082, 0.03, black, { deep: 0.06, taper: 0.35, n: 13 });
+    bars(b, F, [[0.05, 1, forkAt(F, 1)], [0.1, 1.1, 0.42], [0.24, 1.15, 0.3]], { c: "#8d929c", mirror: BLACK2, guard: W2, lift: 0.19 });
+    b.rbox(0.16, 0.1, 0.02, 0, 1.06, 0.455, 0.01, black);
   });
   on(PART.STAND, (b) => prop(b, F));
 } };
-var KTM = frameOf({ slant: 0.48, front: { z: 0.8, r: 0.355 }, rear: { z: -0.7, r: 0.335 }, stand: [0.12, 0.36, -0.1], saddle: { y: 0.895, z: -0.18 }, grip: { x: 0.375, y: 1.185, z: 0.285 }, peg: { x: 0.205, y: 0.42, z: -0.16 }, pillion: { y: 0.935, z: -0.52 }, lean: 0.22, hang: -0.55 });
-var ktm = { id: "ktm", name: "KTM 450 SX-F", line: "Motocross  /  one cylinder, 63 hp", frame: KTM, tune: { top: 0.78, push: 1.05, lean: -0.02, quick: 1.35, dirt: 0.92 }, voice: VOICES.ktm, build(on) {
-  const F = KTM, O = "#f3701d", orange = shine(O), W = "#f4f1ea", white = shine(W);
+
+// src/world/bikes/ktm.ts
+var F2 = frameOf({ slant: 0.48, front: { z: 0.8, r: 0.35 }, rear: { z: -0.69, r: 0.34 }, stand: [0.12, 0.36, -0.1], saddle: { y: 0.915, z: -0.18 }, grip: { x: 0.375, y: 1.205, z: 0.285 }, peg: { x: 0.205, y: 0.42, z: -0.16 }, pillion: { y: 0.955, z: -0.5 }, lean: 0.22, hang: -0.55 });
+var O2 = "#f26a1b";
+var W3 = "#f7f4ee";
+var ALU = "#b9bec8";
+var PIT13 = "#17161d";
+var ktm = { id: "ktm", name: "KTM 450 SX-F", line: "Motocross  /  one cylinder, 63 hp", frame: F2, tune: { top: 0.78, push: 1.05, lean: -0.02, quick: 1.35, dirt: 0.92 }, voice: VOICES.ktm, build(on) {
+  const orange = shine(O2), white = shine(W3), black = hull(BLACK2), alu = shine(ALU), rims = { rim: "#23222b", kind: "wire", n: 36, spoke: "#3a3943", knob: true };
   on(PART.FRONT, (b) => {
-    wheel(b, F.front, 0.046, { rim: "#2c2b34", kind: "wire", n: 32, spoke: "#c9ced6", knob: true, tyre: 0.075 });
-    brake(b, F.front, 0.055, 0.12, O);
+    wheel(b, F2.front, 0.044, { ...rims, tyre: 0.072 });
+    brake(b, F2.front, 0.052, 0.125, ALU);
+    across(b, -0.045, 0.045, F2.front.r, F2.front.z, 0.03, alu, 0.03, 12);
   });
   on(PART.REAR, (b) => {
-    wheel(b, F.rear, 0.062, { rim: "#2c2b34", kind: "wire", n: 32, spoke: "#c9ced6", knob: true, tyre: 0.095 });
-    across(b, 0.07, 0.08, F.rear.r, F.rear.z, 0.12, hull(O), 0.12, 20);
-    across(b, 0.08, 0.083, F.rear.r, F.rear.z, 0.085, bare(DARK2), 0.085, 16);
-    brake(b, F.rear, -0.058, 0.095, O);
+    wheel(b, F2.rear, 0.06, { ...rims, tyre: 0.092 });
+    across(b, 0.066, 0.074, F2.rear.r, F2.rear.z, 0.11, hull("#8d929c"), 0.11, 24);
+    for (let i = 0; i < 6; i++) {
+      const a = i * 1.047;
+      across(b, 0.074, 0.0745, F2.rear.r + Math.sin(a) * 0.072, F2.rear.z + Math.cos(a) * 0.072, 0.02, bare(PIT13), 0.02, 8);
+    }
+    brake(b, F2.rear, -0.058, 0.105, ALU);
   });
   on(PART.BODY, (b) => {
-    b.rbox(0.2, 0.22, 0.34, 0, 0.29, -0.01, 0.05, hull("#5c5f69"));
+    b.rbox(0.2, 0.22, 0.36, 0, 0.29, 5e-3, 0.05, hull("#8b8f9b"));
+    b.rbox(0.15, 0.17, 0.16, 0, 0.47, -0.1, 0.04, hull("#7d818d"));
+    across(b, -0.095, -0.13, 0.455, 0.025, 0.085, hull("#9ba0ab"), 0.078, 22);
+    across(b, -0.13, -0.134, 0.455, 0.025, 0.06, bare("#c3c7cf"), 0.058, 20);
+    for (let i = 0; i < 7; i++) {
+      const a = i * 0.898;
+      b.ball(5e-3, 8e-3, 8e-3, -0.128, 0.455 + Math.sin(a) * 0.072, 0.025 + Math.cos(a) * 0.072, bare(DARK2), 0, 4);
+    }
+    across(b, 0.095, 0.118, 0.4, 0.03, 0.07, hull("#9ba0ab"), 0.06, 18);
+    barrel(b, 0, 0.46, 0.075, 0.1, 0.175, 0.195, 0.18, { fin: "#aab0bc", core: "#6d7280", head: "#8b8f9b", n: 6 });
+    b.rbox(0.15, 0.05, 0.165, 0, 0.69, 0.1, 0.018, black);
+    for (const s of [1, -1]) b.ball(0.014, 0.01, 0.01, s * 0.07, 0.7, 0.105, bare(O2), 0, 5);
+    b.loft([[0.33, 0.32, 0.055], [0.22, 0.235, 0.09], [0, 0.205, 0.1], [-0.16, 0.225, 0.095]].map(([z, y, w]) => [[-w, y + 0.05, z], [-w * 0.7, y, z], [w * 0.7, y, z], [w, y + 0.05, z], [w * 0.6, y + 0.03, z], [-w * 0.6, y + 0.03, z]]), black);
     both((s) => {
-      across(b, s * 0.1, s * 0.125, 0.39, -0.02, 0.078, hull(s < 0 ? "#a07a45" : "#7a808f"), 0.066, 16);
+      b.bar([[s * 0.04, 0.96, 0.42], [s * 0.085, 0.84, 0.16], [s * 0.105, 0.62, -0.15], [s * 0.095, 0.36, -0.21], [s * 0.08, 0.245, -0.12], [s * 0.07, 0.245, 0.15], [s * 0.06, 0.33, 0.235], [s * 0.045, 0.56, 0.3], [s * 0.035, 0.84, 0.4]], 0.018, hull("#34333d"), 8);
+      b.bar([[s * 0.1, 0.74, -0.05], [s * 0.075, 0.875, -0.55]], 0.013, hull("#8d929c"), 6);
+      b.bar([[s * 0.1, 0.58, -0.17], [s * 0.07, 0.84, -0.5]], 0.011, hull("#8d929c"), 6);
+      b.loft([[-0.15, 0.475, 0.375], [-0.32, 0.44, 0.365], [-0.55, 0.385, 0.33], [-0.7, 0.368, 0.315]].map(([z, a, c]) => [[s * 0.08, a, z], [s * 0.112, a - 8e-3, z], [s * 0.112, c + 6e-3, z], [s * 0.08, c, z]]), alu);
+      b.rbox(0.014, 0.065, 0.1, s * 0.1, F2.rear.r - 0.032, F2.rear.z + 0.01, 6e-3, orange);
+      b.ball(8e-3, 0.02, 0.02, s * 0.11, F2.rear.r, F2.rear.z, bare("#e3e7ec"), 0, 8);
     });
-    barrel(b, 0, 0.47, 0.07, 0.08, 0.15, 0.16, 0.15, { fin: "#7d8392", head: "#3c3a45", n: 5 });
-    b.loft([[0.34, 0.33, 0.06], [0.22, 0.25, 0.1], [0, 0.225, 0.11], [-0.16, 0.24, 0.1]].map(([z, y, w]) => [[-w, y + 0.05, z], [-w * 0.7, y, z], [w * 0.7, y, z], [w, y + 0.05, z], [w * 0.6, y + 0.03, z], [-w * 0.6, y + 0.03, z]]), hull(BLACK2));
+    pegs(b, F2, [0.1, 0.4, -0.16], "#8d929c");
+    shock(b, [0, 0.8, -0.16], [0, 0.42, -0.26], 0.038, W3, "#d9a441");
+    for (const y of [0.105, -0.105]) b.bar([[0.072, 0.41 + y * 0.5, -0.18], [0.072, F2.rear.r + y, F2.rear.z]], 65e-4, bare("#a8894a"), 4);
+    b.bar([[0, 0.64, 0.17], [-0.03, 0.625, 0.245], [-0.075, 0.56, 0.285], [-0.12, 0.52, 0.23], [-0.13, 0.56, 0.12], [-0.125, 0.6, 0], [-0.125, 0.62, -0.16], [-0.13, 0.6, -0.3]], 0.0215, shine("#b3a89f"), 10, 40);
+    {
+      const f = (t) => [-0.132 - 8e-3 * t, 0.59 + 0.27 * t, -0.3 - 0.41 * t], ring = (t, r) => {
+        const [x, y, z] = f(t);
+        return Array.from({ length: 12 }, (_, i) => {
+          const a = i / 12 * 6.2832;
+          return [x + Math.cos(a) * r * 0.8, y + Math.sin(a) * r * 0.84, z + Math.sin(a) * r * 0.55];
+        });
+      };
+      b.loft([ring(0, 0.034), ring(0.14, 0.056), ring(0.84, 0.062), ring(1, 0.04)], shine("#c3c7cf"));
+      b.loft([ring(1, 0.026), ring(1.012, 0.026)], bare(PIT13));
+    }
     both((s) => {
-      b.bar([[s * 0.04, 0.93, 0.43], [s * 0.095, 0.8, 0.14], [s * 0.11, 0.56, -0.18], [s * 0.095, 0.36, -0.21], [s * 0.08, 0.27, -0.1], [s * 0.07, 0.27, 0.16], [s * 0.04, 0.46, 0.33], [s * 0.03, 0.82, 0.44]], 0.017, orange, 7);
-      b.bar([[s * 0.1, 0.74, -0.05], [s * 0.075, 0.86, -0.55]], 0.013, hull("#8d929c"), 6);
-      b.bar([[s * 0.1, 0.54, -0.19], [s * 0.07, 0.82, -0.5]], 0.011, hull("#8d929c"), 6);
-      b.bar([[s * 0.085, 0.43, -0.17], [s * 0.095, 0.4, -0.42], [s * 0.085, F.rear.r, F.rear.z]], 0.026, hull("#aab0bc"), 8);
+      b.rbox(0.05, 0.24, 0.11, s * 0.115, 0.58, 0.345, 0.012, hull("#5a5f6d"));
+      const L = new Sheet(() => 0.165);
+      L.draw(b, [[0.445, 0.79], [0.42, 0.58], [0.37, 0.57], [0.33, 0.68], [0.235, 0.76], [0.3, 0.79]], black, { thick: 0.04, only: s });
+      for (let i = 0; i < 4; i++) line(b, L, "s", [[0.425 - i * 8e-3, 0.74 - i * 0.042], [0.345 - i * 0.012, 0.725 - i * 0.036]], "#4b4a57", 4e-3, { only: s });
+      word(b, L, "KTM", 0.345, 0.752, 0.034, W3, { only: s, weight: 0.15 });
     });
-    pegs(b, F, [0.1, 0.4, -0.16]);
-    shock(b, [0, 0.76, -0.18], [0, 0.42, -0.26], 0.036, W);
-    b.bar([[0.075, 0.47, -0.2], [0.075, F.rear.r + 0.115, F.rear.z]], 7e-3, bare(GOLD), 4);
-    b.bar([[0.075, 0.36, -0.2], [0.075, F.rear.r - 0.115, F.rear.z]], 7e-3, bare(GOLD), 4);
-    b.bar([[0, 0.6, 0.15], [-0.05, 0.54, 0.27], [-0.12, 0.48, 0.2], [-0.135, 0.55, -0.02], [-0.13, 0.66, -0.2], [-0.125, 0.7, -0.34]], 0.022, hull("#b9a08f"), 8);
-    b.bar([[-0.125, 0.69, -0.33], [-0.13, 0.8, -0.74]], 0.05, shine("#b4b9c4"), 12);
-    b.bar([[-0.13, 0.795, -0.73], [-0.1305, 0.803, -0.762]], 0.043, hull(BLACK2), 10);
-    both((s) => {
-      b.loft([[0.5, 0.96, 0.8, 0.115], [0.4, 0.985, 0.69, 0.165], [0.26, 0.985, 0.64, 0.185], [0.1, 0.955, 0.69, 0.15], [-0.06, 0.915, 0.76, 0.11]].map(([z, t, l, x]) => [[s * x * 0.88, t, z], [s * x, (t * 2 + l) / 3, z], [s * x * 0.95, l, z], [s * (x * 0.95 - 0.02), l, z], [s * (x - 0.03), (t * 2 + l) / 3, z], [s * (x * 0.88 - 0.02), t, z]]), orange);
-      b.bar([[s * 0.176, 0.9, 0.4], [s * 0.196, 0.86, 0.26], [s * 0.16, 0.855, 0.1]], 0.011, bare(W), 5);
-      b.bar([[s * 0.175, 0.74, 0.38], [s * 0.19, 0.7, 0.27]], 0.012, bare(DARK2), 5);
-      b.rbox(0.05, 0.22, 0.1, s * 0.125, 0.66, 0.345, 0.012, hull("#7d8392"));
-    });
-    pod(b, [[0.42, 0.985, 0.055, 0.9], [0.3, 1.02, 0.1, 0.86], [0.14, 0.995, 0.11, 0.84], [0, 0.93, 0.09, 0.84]], white);
-    b.at(0, 1.012, 0.26, 0, () => b.cyl(0.034, 0.03, 0.03, 0, 0, 0, hull(BLACK2), 12));
-    pod(b, [[0.2, 1.005, 0.045, 0.93], [0.06, 0.955, 0.08, 0.87], [-0.14, 0.925, 0.098, 0.85], [-0.4, 0.94, 0.1, 0.87], [-0.62, 0.965, 0.075, 0.915]], hull("#33303a", { top: O }), 0.5);
-    both((s) => b.loft([[-0.14, 0.84, 0.65, 0.11], [-0.3, 0.855, 0.62, 0.135], [-0.46, 0.885, 0.68, 0.13], [-0.6, 0.91, 0.8, 0.1]].map(([z, t, l, x]) => [[s * x * 0.85, t, z], [s * x, (t + l) / 2, z], [s * x * 0.92, l, z], [s * (x * 0.92 - 0.015), l, z], [s * (x - 0.02), (t + l) / 2, z], [s * (x * 0.85 - 0.015), t, z]]), white));
-    b.loft([[-0.42, 0.885, 0.095], [-0.62, 0.925, 0.105], [-0.84, 0.965, 0.095], [-1.02, 0.985, 0.06]].map(([z, y, w]) => [[-w, y - 0.035, z], [-w * 0.6, y, z], [w * 0.6, y, z], [w, y - 0.035, z], [w * 0.6, y - 0.014, z], [-w * 0.6, y - 0.014, z]]), orange);
+    body(b, [[0.4, [[0, 0.985], [0.04, 0.98], [0.058, 0.945], [0.05, 0.87], [0, 0.86]]], [0.29, [[0, 1.005], [0.065, 1], [0.095, 0.95], [0.09, 0.83], [0, 0.82]]], [0.14, [[0, 0.98], [0.075, 0.975], [0.108, 0.93], [0.1, 0.81], [0, 0.8]]], [0, [[0, 0.93], [0.07, 0.925], [0.095, 0.89], [0.085, 0.81], [0, 0.8]]]], hull("#3a3943"));
+    b.cyl(0.034, 0.03, 0.045, 0, 1, 0.225, black, 14);
+    const sh = new Sheet(spread([[0.5, [[0.98, 0.105], [0.8, 0.135]]], [0.34, [[0.98, 0.12], [0.86, 0.188], [0.74, 0.18]]], [0.1, [[0.95, 0.105], [0.84, 0.142], [0.72, 0.128]]], [-0.2, [[0.92, 0.1], [0.82, 0.112]]]]));
+    sh.draw(b, [[0.29, 0.975], [0.4, 0.9], [0.5, 0.795], [0.4, 0.785], [0.2, 0.757], [0.09, 0.742], [-0.06, 0.8], [-0.19, 0.84], [-0.06, 0.905], [0.12, 0.94]], white, { thick: 0.018 });
+    for (const q of [[[0.3, 0.962], [0.4, 0.89], [0.36, 0.868], [0.23, 0.94]], [[0.49, 0.8], [0.43, 0.858], [0.33, 0.815], [0.37, 0.792]], [[0.18, 0.93], [0.29, 0.86], [0.235, 0.842], [0.1, 0.915]], [[0.06, 0.895], [0.19, 0.824], [0.12, 0.808], [-0.03, 0.88]], [[0.1, 0.795], [0.2, 0.79], [0.17, 0.764], [0.08, 0.77]]]) mark(b, sh, "s", q, O2, { line: false });
+    word(b, sh, "450", 0.25, 0.905, 0.034, DARK2, { tilt: -0.3, weight: 0.15 });
+    const seat = body(b, [[0.17, [[0, 1], [0.032, 0.995], [0.048, 0.97], [0.04, 0.94], [0, 0.935]]], [0.04, [[0, 0.945], [0.066, 0.94], [0.084, 0.91], [0.07, 0.875], [0, 0.87]]], [-0.14, [[0, 0.925], [0.09, 0.92], [0.106, 0.888], [0.08, 0.855], [0, 0.85]]], [-0.38, [[0, 0.94], [0.092, 0.935], [0.106, 0.905], [0.08, 0.872], [0, 0.87]]], [-0.62, [[0, 0.962], [0.066, 0.957], [0.078, 0.942], [0.06, 0.925], [0, 0.92]]]], hull("#2b2a33", { top: "#3b3a45" }));
+    line(b, seat, "s", [[0.04, 0.905], [-0.14, 0.88], [-0.38, 0.896], [-0.6, 0.935]], O2, 4e-3, { round: true });
+    const sp = new Sheet(spread([[-0.1, [[0.9, 0.112], [0.6, 0.112]]], [-0.35, [[0.93, 0.108], [0.78, 0.15], [0.6, 0.142]]], [-0.6, [[0.96, 0.08], [0.84, 0.112], [0.74, 0.112]]]]));
+    sp.draw(b, [[-0.09, 0.845], [-0.15, 0.8], [-0.12, 0.72], [-0.165, 0.595], [-0.21, 0.59], [-0.37, 0.7], [-0.54, 0.82], [-0.56, 0.905], [-0.38, 0.88]], white, { thick: 0.018 });
+    mark(b, sp, "s", [[-0.11, 0.838], [-0.3, 0.852], [-0.47, 0.892], [-0.55, 0.9], [-0.44, 0.868], [-0.3, 0.83], [-0.16, 0.812]], O2, { line: false });
+    word(b, sp, "45", -0.34, 0.77, 0.075, DARK2, { weight: 0.15, slant: 0.1 });
+    b.ball(4e-3, 9e-3, 9e-3, 0.15, 0.72, -0.2, bare(DARK2), 0, 5);
+    b.ball(4e-3, 9e-3, 9e-3, -0.15, 0.72, -0.2, bare(DARK2), 0, 5);
+    b.loft([[-0.42, 0.925, 0.098, 0.03], [-0.58, 0.962, 0.098, 0.028], [-0.76, 0.985, 0.086, 0.022], [-0.95, 0.992, 0.058, 0.012]].map(([z, y, w, d]) => [[-w, y - d, z], [-w * 0.85, y - 4e-3, z], [0, y + 4e-3, z], [w * 0.85, y - 4e-3, z], [w, y - d, z], [w * 0.8, y - 0.016, z], [0, y - 0.01, z], [-w * 0.8, y - 0.016, z]]), orange);
   });
   on(PART.BARS, (b) => {
-    const Z = (y) => forkAt(F, y);
-    fork(b, F, 0.098, 1.05, { high: "#4a4954", low: "#c9ced6", at: 0.66, thick: 0.03 });
-    both((s) => b.loft([[0.68, 0.032], [0.5, 0.036], [0.34, 0.028]].map(([y, w]) => [[s * 0.098 - w, y, Z(y) + 0.03], [s * 0.098, y, Z(y) + 0.046], [s * 0.098 + w, y, Z(y) + 0.03], [s * 0.098, y, Z(y) + 0.034]]), white));
-    b.rbox(0.03, 0.085, 0.055, 0.088, F.front.r + 0.03, Z(F.front.r) - 0.105, 0.012, hull(BLACK2));
-    b.loft([[0.34, 0.8, 0.045], [0.52, 0.835, 0.085], [0.76, 0.86, 0.098], [1, 0.845, 0.088], [1.2, 0.8, 0.05]].map(([z, y, w]) => [[-w, y - 0.035, z], [-w * 0.55, y, z], [w * 0.55, y, z], [w, y - 0.035, z], [w * 0.55, y - 0.014, z], [-w * 0.55, y - 0.014, z]]), orange);
-    b.at(0, 1.02, Z(1.02) + 0.085, 0, () => {
-      b.extrude([[-0.085, -0.12], [0.085, -0.12], [0.125, 0.03], [0.1, 0.13], [-0.1, 0.13], [-0.125, 0.03]], 0.022, 0, 0, 0, white);
-      b.extrude([[-0.052, -0.07], [-0.01, -0.07], [-0.01, 0.08], [-0.03, 0.08], [-0.052, 0.055]], 6e-3, 0, 0, 0.016, bare(DARK2));
-      b.extrude([[0.012, -0.07], [0.055, -0.07], [0.055, 0.08], [0.012, 0.08]], 6e-3, 0, 0, 0.016, bare(DARK2));
-      b.box(0.018, 0.08, 4e-3, 0.034, -0.035, 0.021, bare(W));
-    }, -0.32);
-    bars(b, F, [[0.035, 1.075, Z(1.05)], [0.1, 1.13, 0.42], [0.22, 1.18, 0.345]], { c: "#4a4954", guard: O, r: 0.0145 });
-    b.bar([[-0.13, 1.15, 0.4], [0.13, 1.15, 0.4]], 0.024, hull(O), 9);
+    const Z = (y) => forkAt(F2, y);
+    fork(b, F2, 0.098, 1.085, { high: "#aeb3bd", low: "#d9dde4", at: 0.66, thick: 0.03 });
+    both((s) => {
+      b.loft([[0.7, 0.028, 0.04], [0.56, 0.04, 0.046], [0.4, 0.038, 0.044], [0.32, 0.026, 0.036]].map(([y, w, d]) => [[s * 0.098 - w, y, Z(y) - 8e-3], [s * 0.098 - w * 0.7, y, Z(y) + d * 0.7], [s * 0.098, y, Z(y) + d], [s * 0.098 + w * 0.7, y, Z(y) + d * 0.7], [s * 0.098 + w, y, Z(y) - 8e-3]]), orange);
+      b.at(s * 0.13, 0.84, Z(0.84) + 2e-3, 0, () => b.rbox(6e-3, 0.17, 0.034, 0, -0.085, 0, 2e-3, hull("#2b2a33")), -0.45);
+    });
+    for (const y of [1.07, 0.86]) b.at(0, y, Z(y), 0, () => b.rbox(0.25, 0.03, 0.085, 0, -0.015, 0, 0.012, orange), 0.44);
+    b.rbox(0.03, 0.085, 0.055, 0.088, F2.front.r + 0.03, Z(F2.front.r) - 0.115, 0.012, black);
+    b.loft([[0.44, 0.93, 0.06, 0.05], [0.56, 0.962, 0.086, 0.042], [0.72, 0.962, 0.096, 0.036], [0.88, 0.915, 0.086, 0.03], [1, 0.85, 0.05, 0.014]].map(([z, y, w, d]) => [[-w, y - d, z], [-w * 0.8, y - 6e-3, z], [0, y + 8e-3, z], [w * 0.8, y - 6e-3, z], [w, y - d, z], [w * 0.74, y - 0.02, z], [0, y - 8e-3, z], [-w * 0.74, y - 0.02, z]]), orange);
+    b.at(0, 1.065, Z(1.065) + 0.078, 0, () => {
+      b.extrude([[-0.06, -0.125], [0.06, -0.125], [0.098, -0.06], [0.12, 0.04], [0.096, 0.125], [-0.096, 0.125], [-0.12, 0.04], [-0.098, -0.06]], 0.02, 0, 0, 0, white);
+      b.extrude([[-0.09, 0.09], [0.09, 0.09], [0.096, 0.125], [-0.096, 0.125]], 4e-3, 0, 0, 0.013, bare(O2));
+      const d = { ...bare(DARK2) };
+      for (const q of [[[-0.018, -0.075], [-0.018, 0.06], [-0.066, -0.03], [0, -0.03]], [[0.07, 0.06], [0.022, 0.06], [0.022, 0], [0.055, 2e-3], [0.068, -0.03], [0.055, -0.07], [0.02, -0.072]]]) for (let i = 0; i < q.length - 1; i++) b.bar([[q[i][0], q[i][1], 0.013], [q[i + 1][0], q[i + 1][1], 0.013]], 0.01, d, 5);
+    }, -0.38);
+    bars(b, F2, [[0.035, 1.11, Z(1.08)], [0.1, 1.16, 0.42], [0.22, 1.205, 0.345]], { c: "#4a4954", guard: O2, r: 0.0145 });
+    b.rbox(0.2, 0.05, 0.05, 0, 1.14, 0.4, 0.02, orange);
+    b.bar([[-0.14, 1.168, 0.4], [0.14, 1.168, 0.4]], 0.01, black, 6);
   });
-  on(PART.STAND, (b) => prop(b, F, "#8d929c"));
+  on(PART.STAND, (b) => prop(b, F2, "#8d929c"));
 } };
-var THRUXTON = frameOf({ slant: 0.46, front: { z: 0.75, r: 0.325 }, rear: { z: -0.7, r: 0.325 }, stand: [0.13, 0.28, -0.06], saddle: { y: 0.785, z: -0.28 }, grip: { x: 0.325, y: 0.925, z: 0.235 }, peg: { x: 0.215, y: 0.37, z: -0.26 }, pillion: { y: 0.875, z: -0.55 }, lean: 0.6, hang: 0.5 });
-var thruxton = { id: "thruxton", name: "Triumph Thruxton R", line: "Cafe racer  /  parallel twin", frame: THRUXTON, tune: { top: 0.9, push: 0.9, lean: -0.03, quick: 1.05, dirt: 0.05 }, voice: VOICES.thruxton, build(on) {
-  const F = THRUXTON, G = "#2f6048", green = shine(G), W = "#f1e6cc", chrome = shine(CHROME);
+
+// src/world/bikes/panigale.ts
+var F3 = frameOf({ slant: 0.45, front: { z: 0.72, r: 0.3 }, rear: { z: -0.73, r: 0.33 }, stand: [0.12, 0.25, -0.1], saddle: { y: 0.825, z: -0.26 }, grip: { x: 0.335, y: 0.895, z: 0.24 }, peg: { x: 0.215, y: 0.39, z: -0.31 }, pillion: { y: 0.955, z: -0.56 }, lean: 0.74, hang: 1 });
+var R3 = "#d81f26";
+var W4 = "#f6f0e6";
+var SILVER2 = "#c3c7cf";
+var PIT14 = "#17161d";
+var BRONZE = "#8d7a55";
+var GLASS = "#a9bcc6";
+var panigale = { id: "panigale", name: "Ducati Panigale V4", line: "V4 superbike  /  214 hp", frame: F3, tune: { top: 1.12, push: 1.12, lean: 0.05, quick: 1.15, dirt: 0 }, voice: VOICES.panigale, build(on) {
+  const red = shine(R3), black = hull(BLACK2), rims = { rim: "#26252e", kind: "cast", n: 5, spoke: "#2f2e38" };
   on(PART.FRONT, (b) => {
-    wheel(b, F.front, 0.056, { rim: CHROME, kind: "wire", n: 32, tyre: 0.075 });
-    both((s) => brake(b, F.front, s * 0.062, 0.135));
+    wheel(b, F3.front, 0.06, rims);
+    both((s) => brake(b, F3.front, s * 0.066, 0.165));
   });
   on(PART.REAR, (b) => {
-    wheel(b, F.rear, 0.076, { rim: CHROME, kind: "wire", n: 32, tyre: 0.085 });
-    across(b, 0.085, 0.095, F.rear.r, F.rear.z, 0.098, hull(DARK2), 0.098, 20);
-    brake(b, F.rear, -0.068, 0.1);
+    wheel(b, F3.rear, 0.1, rims);
+    across(b, -0.088, -0.104, F3.rear.r, F3.rear.z, 0.034, hull(SILVER2), 0.03, 8);
+    across(b, 0.098, 0.104, F3.rear.r, F3.rear.z, 0.105, hull("#8d929c"), 0.105, 22);
+    brake(b, F3.rear, 0.082, 0.11);
   });
   on(PART.BODY, (b) => {
-    b.rbox(0.26, 0.2, 0.44, 0, 0.235, -0.01, 0.05, hull(IRON));
+    b.rbox(0.26, 0.24, 0.4, 0, 0.2, 0, 0.045, hull(IRON));
+    barrel(b, 0, 0.36, 0.12, 0.75, 0.25, 0.16, 0.16, { fin: "#6d7280", head: "#a5a9b3" });
+    barrel(b, 0, 0.42, -0.05, -0.45, 0.25, 0.17, 0.17, { fin: "#6d7280", head: "#b9bdc6" });
+    b.box(0.3, 0.36, 0.03, 0, 0.24, 0.375, { c: "#33323c", ink: "thin" });
+    for (let i = 0; i < 9; i++) b.box(0.28, 6e-3, 4e-3, 0, 0.27 + i * 0.036, 0.393, bare("#575562"));
     both((s) => {
-      across(b, s * 0.13, s * 0.158, 0.335, 0.1, 0.082, chrome, 0.07, 18);
-      across(b, s * 0.13, s * 0.155, 0.325, -0.12, 0.07, chrome, 0.058, 18);
-      b.loft([[0.12, 0.4, 0.27], [-0.02, 0.405, 0.255], [-0.15, 0.39, 0.262]].map(([z, t, l]) => [[s * 0.148, t, z], [s * 0.162, (t + l) / 2, z], [s * 0.148, l, z], [s * 0.11, l, z], [s * 0.11, t, z]]), chrome);
+      across(b, s * 0.165, s * 0.208, 0.385, -0.045, 0.094, hull(BRONZE), 0.084, 20);
+      across(b, s * 0.208, s * 0.212, 0.385, -0.045, 0.058, bare("#a59167"), 0.056, 18);
+      for (let i = 0; i < 8; i++) {
+        const a = i * 0.785;
+        b.ball(6e-3, 8e-3, 8e-3, s * 0.207, 0.385 + Math.sin(a) * 0.077, -0.045 + Math.cos(a) * 0.077, bare(PIT14), 0, 4);
+      }
     });
-    barrel(b, 0, 0.425, 0.06, 0.06, 0.25, 0.175, 0.165, { fin: "#9aa0ad", core: "#33313c", head: "#a9aebb", n: 8 });
+    b.bar([[0.05, 0.42, -0.18], [0.125, 0.43, -0.34], [0.15, 0.385, -0.56], [0.14, F3.rear.r, F3.rear.z]], 0.052, shine("#2e2d37"), 9);
+    b.bar([[0.1, 0.53, -0.28], [0.148, 0.48, -0.5], [0.142, 0.36, -0.7]], 0.024, shine("#2e2d37"), 6);
+    for (const d of [0.11, -0.105]) b.bar([[0.112, 0.4 + d * 0.5, -0.16], [0.114, F3.rear.r + d, F3.rear.z]], 75e-4, bare("#a8894a"), 4);
+    shock(b, [0.05, 0.72, -0.28], [0.06, 0.44, -0.33], 0.036, "#e9b92e", "#e9b92e");
+    {
+      const pot = body(b, [[-0.18, [[-0.06, 0.62], [-0.1, 0.61], [-0.13, 0.58], [-0.1, 0.54], [-0.06, 0.53]]], [-0.26, [[-0.05, 0.7], [-0.13, 0.68], [-0.18, 0.6], [-0.14, 0.51], [-0.05, 0.49]]], [-0.38, [[-0.05, 0.7], [-0.13, 0.68], [-0.19, 0.61], [-0.15, 0.52], [-0.05, 0.5]]], [-0.46, [[-0.07, 0.64], [-0.11, 0.63], [-0.14, 0.59], [-0.11, 0.55], [-0.07, 0.54]]]].map(([z, p]) => [z, p.map((q, i) => i && i < 4 ? [-q[0], q[1]] : [0, q[1]])]), hull("#2a2932"));
+      void pot;
+    }
+    const pan = new Sheet(spread([[-0.44, [[0.36, 0.135], [0.2, 0.12]]], [-0.2, [[0.36, 0.175], [0.16, 0.13]]], [0.14, [[0.3, 0.17], [0.14, 0.1]]]]));
+    pan.draw(b, [[-0.3, 0.345], [-0.15, 0.325], [-0.07, 0.225], [0.1, 0.145], [-0.1, 0.14], [-0.3, 0.18], [-0.445, 0.255], [-0.42, 0.315]], shine(SILVER2), { thick: 0.05 });
+    line(b, pan, "s", [[-0.14, 0.31], [-0.4, 0.25]], null);
+    both((s) => b.at(s * 0.105, 0.262, -0.438, 0, () => {
+      b.rbox(0.06, 0.07, 0.03, 0, -0.035, 0, 0.018, hull("#8f8b9c"));
+      b.rbox(0.044, 0.05, 0.01, 0, -0.025, -0.014, 0.014, bare(PIT14));
+    }, 0.25));
+    b.loft([[0.13, 0.225, 0.1], [-0.16, 0.2, 0.12], [-0.42, 0.285, 0.09]].map(([z, y, w]) => [[-w, y, z], [w, y, z], [w, y - 0.05, z], [-w, y - 0.05, z]]), hull("#77737f"));
+    const side = new Sheet(spread([[0.7, [[0.8, 0.196], [0.7, 0.17], [0.6, 0.125]]], [0.42, [[0.82, 0.205], [0.66, 0.236], [0.5, 0.232], [0.3, 0.208], [0.14, 0.11]]], [0.1, [[0.76, 0.18], [0.6, 0.216], [0.4, 0.206], [0.25, 0.172], [0.14, 0.085]]], [-0.1, [[0.72, 0.15], [0.55, 0.188], [0.3, 0.172], [0.16, 0.095]]]]));
+    side.draw(b, [[0.7, 0.74], [0.69, 0.64], [0.56, 0.59], [0.47, 0.545], [0.425, 0.47], [0.415, 0.3], [0.345, 0.14], [0.15, 0.145], [-0.045, 0.16], [-0.1, 0.23], [-0.02, 0.28], [0.055, 0.33], [0.075, 0.42], [0.045, 0.5], [-0.03, 0.54], [-0.06, 0.64], [0.04, 0.705], [0.2, 0.735], [0.4, 0.8], [0.58, 0.81]], red, { thick: 0.03 });
+    for (const d of [0, 0.105]) mark(b, side, "s", [[0.4 - d, 0.712 - d * 0.15], [0.345 - d, 0.7 - d * 0.15], [0.335 - d, 0.64 - d * 0.15], [0.38 - d, 0.56 - d * 0.15], [0.415 - d, 0.525 - d * 0.15], [0.395 - d, 0.62 - d * 0.15]], PIT14, { round: true });
+    mark(b, side, "s", [[0.16, 0.712], [0.02, 0.682], [-0.035, 0.64], [0.02, 0.64], [0.14, 0.67]], PIT14, {});
+    line(b, side, "s", [[0.69, 0.65], [0.52, 0.66], [0.3, 0.5], [0.06, 0.47]], null, 0, { round: true });
+    mark(b, side, "s", [[0.4, 0.222], [0.345, 0.145], [0.15, 0.15], [-0.04, 0.165], [-0.07, 0.185], [0.18, 0.19]], W4, { line: false });
+    word(b, side, "DUCATI", 0.215, 0.268, 0.056, W4, { weight: 0.13 });
+    word(b, side, "V4R", 0.555, 0.7, 0.026, W4);
+    b.loft([[0.36, 0.17, 0.1, 0.135], [0.15, 0.145, 0.1, 0.125], [-0.05, 0.165, 0.1, 0.135]].map(([z, y, w, l]) => [[-w, y + 0.04, z], [w, y + 0.04, z], [w * 0.8, l, z], [-w * 0.8, l, z]]), red);
+    const nose = new Form([[0.865, [[0, 0.748], [0.02, 0.745], [0.036, 0.733], [0.042, 0.716], [0.034, 0.7], [0.018, 0.691], [0, 0.689]]], [0.825, [[0, 0.8], [0.06, 0.795], [0.1, 0.78], [0.116, 0.752], [0.096, 0.712], [0.05, 0.684], [0, 0.675]]], [0.74, [[0, 0.868], [0.09, 0.862], [0.155, 0.846], [0.182, 0.8], [0.164, 0.735], [0.09, 0.676], [0, 0.656]]], [0.64, [[0, 0.915], [0.1, 0.922], [0.178, 0.906], [0.208, 0.845], [0.19, 0.758], [0.1, 0.672], [0, 0.65]]], [0.52, [[0, 0.92], [0.11, 0.972], [0.182, 0.962], [0.214, 0.884], [0.2, 0.785], [0.11, 0.69], [0, 0.67]]], [0.41, [[0, 0.9], [0.118, 1.02], [0.168, 1.005], [0.2, 0.905], [0.194, 0.805], [0.11, 0.7], [0, 0.68]]]]).draw(b, red, "#1d1c24");
+    mark(b, nose, "n", [[0.026, 0.722], [0.062, 0.752], [0.15, 0.822], [0.176, 0.8], [0.16, 0.752], [0.096, 0.708], [0.04, 0.7]], PIT14, {});
+    line(b, nose, "n", [[0.03, 0.73], [0.066, 0.76], [0.15, 0.827]], "#fffbe8", 6e-3, { glow: 0.95, lift: 4e-3 });
+    for (const d of [0, 0.02]) line(b, nose, "n", [[0.072 + d, 0.79], [0.1 + d, 0.85], [0.108 + d, 0.9]], W4, 32e-4);
+    mark(b, nose, "n", [[0, 0.795], [0.014, 0.795], [0.014, 0.742], [0, 0.742]], PIT14, {});
+    const glass = new Form([[0.752, [[0, 0.868], [0.05, 0.864], [0.078, 0.854], [0.05, 0.848], [0, 0.846]]], [0.68, [[0, 0.982], [0.072, 0.966], [0.122, 0.905], [0.08, 0.885], [0, 0.88]]], [0.6, [[0, 1.066], [0.084, 1.044], [0.142, 0.95], [0.09, 0.915], [0, 0.905]]], [0.505, [[0, 1.128], [0.086, 1.1], [0.146, 0.985], [0.09, 0.945], [0, 0.935]]]]).draw(b, shine(GLASS), "#2c2b36");
+    line(b, glass, "s", [[0.505, 1.12], [0.505, 0.99]], BLACK2, 6e-3);
+    mark(b, glass, "n", [[0, 0.945], [0.06, 0.935], [0.07, 0.9], [0.04, 0.88], [0, 0.876]], "#4c5563", { line: false });
+    both((s) => b.loft([[0.19, 0.77, 0.8, 0.6], [0.262, 0.752, 0.782, 0.615], [0.292, 0.722, 0.762, 0.63], [0.3, 0.655, 0.738, 0.645]].map(([x, y, z0, z1]) => [[s * x, y + 6e-3, z0], [s * x, y + 0.013, (z0 + z1) / 2], [s * x, y + 4e-3, z1], [s * x, y - 7e-3, z1], [s * x, y - 6e-3, z0]]), shine(CARBON7)));
+    const t = (z, top, w, bot) => [z, [[0, top], [w * 0.55, top - 8e-3], [w * 0.92, top - 0.05], [w, top - 0.125], [w * 0.82, bot + 0.03], [w * 0.6, bot], [0, bot]]];
+    const tank = new Form([t(0.39, 0.915, 0.11, 0.73), t(0.3, 0.99, 0.176, 0.71), t(0.16, 1.018, 0.204, 0.7), t(0.02, 1, 0.196, 0.69), t(-0.08, 0.93, 0.142, 0.7), t(-0.17, 0.84, 0.088, 0.73)]).draw(b, red);
+    mark(b, tank, "t", [[0, 0.25], [0.09, 0.235], [0.13, 0.14], [0.172, 0.06], [0.15, -0.03], [0.105, -0.09], [0.06, -0.16], [0, -0.165]], SILVER2, { ...shine(SILVER2), ink: "none", lift: 4e-3 });
+    word(b, tank, "DUCATI", 0.115, 0.942, 0.03, DARK2);
+    b.at(0, 1.022, 0.2, 0, () => b.cyl(0.036, 0.034, 0.012, 0, 0, 0, hull(STEEL2), 14), 0.02);
+    mark(b, tank, "s", [[0.34, 0.8], [0.2, 0.79], [0.05, 0.775], [-0.06, 0.785], [0.02, 0.745], [0.2, 0.745], [0.34, 0.76]], PIT14, {});
+    new Sheet(spread([[0.05, [[0.76, 0.135], [0.6, 0.15]]], [-0.4, [[0.84, 0.095], [0.66, 0.105]]]])).draw(b, [[0.02, 0.76], [-0.02, 0.66], [-0.18, 0.6], [-0.25, 0.64], [-0.42, 0.79], [-0.44, 0.845], [-0.28, 0.795], [-0.12, 0.79]], black, { thick: 0.03 });
     both((s) => {
-      across(b, s * 0.125, s * 0.15, 0.625, 0.06, 0.03, chrome, 0.026, 12);
-      across(b, s * 0.06, s * 0.115, 0.6, -0.08, 0.036, hull("#8b91a0"), 0.036, 14);
+      b.bar([[s * 0.125, 0.59, -0.14], [s * 0.118, 0.7, -0.02]], 0.017, hull("#b9bdc6"), 6);
+      b.loft([[-0.16, 0.46, 0.4], [-0.25, 0.44, 0.36], [-0.36, 0.455, 0.41]].map(([z, a, c]) => [[s * 0.175, a, z], [s * 0.19, (a + c) / 2, z], [s * 0.175, c, z], [s * 0.158, c, z], [s * 0.158, a, z]]), shine(SILVER2));
+      b.bar([[s * 0.165, 0.54, -0.16], [s * 0.175, 0.44, -0.24]], 0.013, hull(SILVER2), 6);
+      b.bar([[s * 0.178, 0.4, -0.33], [s * 0.17, 0.385, -0.16]], 8e-3, hull(SILVER2), 5);
     });
-    both((s) => {
-      b.bar([[s * 0.06, 0.555, 0.15], [s * 0.1, 0.53, 0.29], [s * 0.135, 0.36, 0.3], [s * 0.145, 0.235, 0.16], [s * 0.15, 0.215, -0.12], [s * 0.165, 0.235, -0.3]], 0.025, chrome, 9);
-      b.bar([[s * 0.165, 0.235, -0.29], [s * 0.195, 0.335, -0.86]], 0.046, chrome, 12);
-      b.bar([[s * 0.195, 0.334, -0.85], [s * 0.1955, 0.339, -0.875]], 0.03, bare("#121117"), 9);
-    });
-    both((s) => {
-      b.bar([[s * 0.035, 0.84, 0.47], [s * 0.085, 0.52, 0.38], [s * 0.1, 0.24, 0.28], [s * 0.105, 0.2, 0], [s * 0.11, 0.3, -0.26], [s * 0.11, 0.56, -0.27], [s * 0.1, 0.72, -0.3]], 0.0165, hull(BLACK2), 7);
-      b.bar([[s * 0.035, 0.82, 0.46], [s * 0.085, 0.72, 0.1], [s * 0.1, 0.715, -0.3], [s * 0.085, 0.755, -0.7]], 0.0165, hull(BLACK2), 7);
-      b.bar([[s * 0.11, 0.38, -0.24], [s * 0.12, 0.335, -0.7]], 0.026, shine("#a9afbb"), 8);
-      shock(b, [s * 0.125, 0.715, -0.48], [s * 0.14, 0.365, -0.65], 0.026, "#e2b84a", "#c9ced6");
-      b.rbox(0.028, 0.17, 0.2, s * 0.118, 0.5, -0.2, 0.02, green);
-    });
-    pegs(b, F, [0.11, 0.38, -0.25]);
-    b.bar([[0.095, 0.4, -0.12], [0.095, F.rear.r + 0.095, F.rear.z]], 7e-3, bare("#8d929c"), 4);
-    b.bar([[0.095, 0.27, -0.12], [0.095, F.rear.r - 0.095, F.rear.z]], 7e-3, bare("#8d929c"), 4);
-    pod(b, [[0.42, 0.845, 0.07, 0.75], [0.34, 0.92, 0.13, 0.715], [0.2, 0.962, 0.158, 0.705], [0.05, 0.945, 0.135, 0.7], [-0.07, 0.88, 0.098, 0.705], [-0.14, 0.815, 0.07, 0.72]], green, 0.5);
-    b.loft([[0.41, 0.855, 0.035], [0.34, 0.924, 0.055], [0.2, 0.967, 0.062], [0.05, 0.95, 0.055], [-0.07, 0.885, 0.042], [-0.135, 0.825, 0.03]].map(([z, y, w]) => [[-w, y, z], [0, y + 4e-3, z], [w, y, z], [w, y - 0.02, z], [-w, y - 0.02, z]]), bare(W));
-    b.at(0, 0.965, 0.19, 0, () => b.cyl(0.036, 0.032, 0.024, 0, 0, 0, chrome, 16));
-    both((s) => b.bar([[s * 0.125, 0.8, 0.33], [s * 0.156, 0.805, 0.2], [s * 0.132, 0.79, 0.05]], 8e-3, bare(W), 5));
-    pod(b, [[-0.1, 0.8, 0.07, 0.73], [-0.22, 0.795, 0.118, 0.725], [-0.4, 0.8, 0.125, 0.735], [-0.46, 0.835, 0.115, 0.75]], hull(LEATHER, { top: "#4c3b40" }));
-    pod(b, [[-0.43, 0.86, 0.105, 0.745], [-0.52, 0.895, 0.122, 0.745], [-0.68, 0.875, 0.108, 0.765], [-0.8, 0.82, 0.07, 0.785]], green);
-    b.loft([[-0.44, 0.866, 0.035], [-0.52, 0.901, 0.045], [-0.68, 0.881, 0.04], [-0.79, 0.828, 0.028]].map(([z, y, w]) => [[-w, y, z], [w, y, z], [w, y - 0.02, z], [-w, y - 0.02, z]]), bare(W));
-    b.bar([[0, 0.8, -0.79], [0, 0.795, -0.845]], 0.036, hull(TAIL2, { glow: 0.5 }), 9);
-    guard(b, F.rear, 1.05, 2.75, 0.085, 0.03, hull(BLACK2), { deep: 0.03 });
-    b.at(0, 0.66, -0.965, Math.PI, () => b.box(0.19, 0.085, 0.01, 0, -0.042, 0, { c: "#f6e7bf", ink: "thin" }), -0.25);
-    both((s) => blinker(b, s * 0.13, 0.745, -0.83, s * 0.04));
+    pegs(b, F3, [0.165, 0.43, -0.26], "#b9bdc6");
+    body(b, [[-0.1, [[0, 0.838], [0.06, 0.834], [0.085, 0.81], [0.06, 0.775], [0, 0.77]]], [-0.24, [[0, 0.825], [0.105, 0.82], [0.134, 0.79], [0.095, 0.755], [0, 0.75]]], [-0.38, [[0, 0.838], [0.108, 0.834], [0.136, 0.8], [0.095, 0.76], [0, 0.755]]], [-0.47, [[0, 0.905], [0.082, 0.898], [0.105, 0.85], [0.08, 0.8], [0, 0.79]]]], hull("#2b2a33", { top: "#3b3a45" }));
+    const u = (z, top, w, bot, cut = 0) => [z, [[0, top], [w * 0.55, top - 3e-3], [w * 0.93, top - 0.018], [w, top - (top - bot) * 0.45], [w * 0.74, bot + 0.012, cut], [w * 0.5, bot, cut], [0, bot, cut]]];
+    const tail = new Form([u(-0.3, 0.79, 0.12, 0.71), u(-0.44, 0.872, 0.14, 0.77), u(-0.6, 0.962, 0.146, 0.846), u(-0.74, 1.028, 0.138, 0.912), u(-0.85, 1.066, 0.122, 0.965, 0.055)]).draw(b, red, "#1b1a22");
+    mark(b, tail, "t", [[0, -0.47], [0.082, -0.48], [0.088, -0.62], [0.05, -0.72], [0, -0.73]], "#2b2a33", { lift: 7e-3 });
+    for (const d of [0, 0.014]) line(b, tail, "s", [[-0.5, 0.89 + d], [-0.66, 0.97 + d], [-0.835, 1.03 + d]], W4, 3e-3);
+    b.bar([[0, 0.975, -0.802], [0.06, 0.977, -0.805], [0.098, 0.992, -0.822], [0.108, 1.02, -0.842], [0.088, 1.048, -0.857], [0, 1.054, -0.86], [-0.088, 1.048, -0.857], [-0.108, 1.02, -0.842], [-0.098, 0.992, -0.822], [-0.06, 0.977, -0.805], [0, 0.975, -0.802]], 85e-4, bare(TAIL2, { glow: 0.9 }), 5, 30);
+    b.rbox(0.07, 0.1, 0.05, 0, 0.945, -0.815, 0.014, black);
+    b.bar([[0, 0.93, -0.78], [0, 0.84, -0.9], [0, 0.76, -1]], 0.016, black, 6);
+    both((s) => b.bar([[0, 0.8, -0.95], [s * 0.11, 0.8, -0.96]], 0.01, hull("#ff9a3c", { glow: 0.2 }), 5));
+    plate(b, 0.705, -1.02, -0.3);
+    guard(b, F3.rear, 1.15, 2.05, 0.078, 0.022, hull(CARBON7), { n: 7, deep: 0.03 });
+    for (const z of [-0.6]) b.bar([[0.12, 0.5, z], [0.05, 0.665, z + 0.02]], 0.012, black, 5);
   });
   on(PART.BARS, (b) => {
-    const Z = (y) => forkAt(F, y);
-    fork(b, F, 0.1, 0.9, { high: GOLD, caliper: DARK2, at: 0.56, flip: false });
-    lamp(b, 0, 0.805, Z(0.805) + 0.11, 0.092, CHROME, 0.115);
+    fork(b, F3, 0.104, 0.905, { high: GOLD, at: 0.5, flip: false, thick: 0.03 });
     both((s) => {
-      b.bar([[s * 0.1, 0.8, Z(0.8)], [s * 0.088, 0.805, Z(0.805) + 0.07]], 0.012, hull(BLACK2), 6);
-      blinker(b, s * 0.17, 0.79, Z(0.79) + 0.05, s * 0.1);
-      b.at(s * 0.048, 0.935, Z(0.9) + 0.045, 0, () => {
-        b.lathe([[0.03, -0.03], [0.04, 0], [0.04, 0.018]], 0, 0, 0, chrome, 14);
-        b.lathe([[0.035, 0.018], [0, 0.02]], 0, 0, 0, bare("#f6efe0"), 12);
+      const r = F3.front.r, z = F3.front.z;
+      b.rbox(0.04, 0.13, 0.05, s * 0.104, r - 0.02, z - 0.03, 0.016, shine(SILVER2));
+      b.rbox(0.038, 0.06, 0.115, s * 0.1, r + 0.05, z - 0.155, 0.018, shine("#c9a24a"));
+      b.ball(6e-3, 0.022, 0.022, s * 0.128, r + 0.17, z - 0.075, bare("#ff9a3c", { glow: 0.25 }), 0, 8);
+    });
+    bars(b, F3, [[0.104, 0.89, 0.41], [0.17, 0.893, 0.345]], { c: "#3a3943" });
+    both((s) => {
+      b.cyl(0.02, 0.02, 0.035, s * 0.13, 0.925, 0.4, hull("#8fd0c8"), 9);
+      b.bar([[s * 0.13, 0.925, 0.4], [s * 0.19, 0.902, 0.33]], 8e-3, black, 5);
+    });
+    b.rbox(0.15, 0.02, 0.1, 0, 0.905, 0.415, 0.01, hull(SILVER2));
+    guard(b, F3.front, 0.8, 2.35, 0.078, 0.018, hull(CARBON7), { taper: 0.35, deep: 0.075, n: 10 });
+  });
+  on(PART.STAND, (b) => prop(b, F3));
+} };
+
+// src/world/bikes/softail.ts
+var F4 = frameOf({ slant: 0.62, front: { z: 0.93, r: 0.33 }, rear: { z: -0.7, r: 0.32 }, stand: [0.14, 0.24, 0.02], saddle: { y: 0.675, z: -0.3 }, grip: { x: 0.375, y: 1.015, z: 0.15 }, peg: { x: 0.27, y: 0.27, z: 0.22 }, pillion: { y: 0.8, z: -0.6 }, lean: 0.08, hang: 0.08 });
+var C3 = "#b01c30";
+var O3 = "#e9a23c";
+var PIT15 = "#17161d";
+var softail = { id: "cruiser", name: "Harley-Davidson Softail", line: "V-twin cruiser  /  1,868 cc", frame: F4, tune: { top: 0.84, push: 0.85, lean: -0.2, quick: 0.72, dirt: 0.1 }, voice: VOICES.cruiser, build(on) {
+  const paint = shine(C3), chrome = shine(CHROME5), black = hull(BLACK2), fins = { fin: "#aab0bc", core: "#2c2b34", head: "#d5d9e0", n: 12, round: true };
+  on(PART.FRONT, (b) => {
+    wheel(b, F4.front, 0.068, { rim: CHROME5, kind: "wire", n: 40, white: true, tyre: 0.105 });
+    brake(b, F4.front, 0.062, 0.145);
+    across(b, -0.055, 0.055, F4.front.r, F4.front.z, 0.05, chrome, 0.05, 14);
+  });
+  on(PART.REAR, (b) => {
+    wheel(b, F4.rear, 0.08, { rim: CHROME5, kind: "wire", n: 40, white: true, tyre: 0.11 });
+    across(b, 0.084, 0.096, F4.rear.r, F4.rear.z, 0.135, hull("#d8dbe2"), 0.135, 24);
+    for (let i = 0; i < 8; i++) {
+      const a = i * 0.785;
+      across(b, 0.096, 0.0965, F4.rear.r + Math.sin(a) * 0.09, F4.rear.z + Math.cos(a) * 0.09, 0.022, bare(PIT15), 0.022, 8);
+    }
+    brake(b, F4.rear, -0.075, 0.125);
+  });
+  on(PART.BODY, (b) => {
+    b.rbox(0.25, 0.2, 0.42, 0, 0.215, 0.06, 0.06, hull("#8b8f9b"));
+    for (const t2 of [0.39, -0.39]) {
+      barrel(b, 0, 0.385, 0.07 + t2 * 0.1, t2, 0.185, 0.185, 0.2, fins);
+      b.at(0, 0.385, 0.07 + t2 * 0.1, 0, () => {
+        b.rbox(0.215, 0.07, 0.225, 0, 0.27, 0, 0.03, chrome);
+        b.rbox(0.15, 0.03, 0.16, 0, 0.335, 0, 0.014, chrome);
+        for (const s of [1, -1]) for (const z of [-0.05, 0.05]) b.ball(0.01, 0.01, 0.01, s * 0.108, 0.305, z, bare("#8b91a0"), 0, 5);
+      }, t2);
+    }
+    for (const t2 of [0.2, -0.2, 0.48, -0.48]) b.bar([[-0.085, 0.33, 0.08 + t2 * 0.25], [-0.1, 0.6, 0.08 + t2 * 0.72]], 0.0105, chrome, 7);
+    across(b, -0.125, -0.155, 0.325, 0.075, 0.078, chrome, 0.066, 20);
+    across(b, -0.155, -0.158, 0.325, 0.075, 0.048, bare("#2c2b34"), 0.048, 16);
+    for (let i = 0; i < 5; i++) {
+      const a = i * 1.257;
+      b.ball(4e-3, 7e-3, 7e-3, -0.157, 0.325 + Math.sin(a) * 0.058, 0.075 + Math.cos(a) * 0.058, bare(DARK2), 0, 4);
+    }
+    pod(b, [[-0.1, 0.41, 0.12, 0.24], [-0.24, 0.41, 0.13, 0.24], [-0.36, 0.38, 0.1, 0.25]], chrome);
+    for (let i = 0; i < 6; i++) b.box(6e-3, 0.01, 0.15, -0.131, 0.275 + i * 0.018, -0.24, bare("#6d7280"));
+    {
+      const f = new Form([[0.24, [[0.1, 0.345], [0.135, 0.34], [0.155, 0.295], [0.135, 0.245], [0.1, 0.24]]], [0.13, [[0.1, 0.385], [0.145, 0.378], [0.172, 0.305], [0.145, 0.222], [0.1, 0.215]]], [-0.04, [[0.1, 0.375], [0.145, 0.368], [0.17, 0.305], [0.145, 0.232], [0.1, 0.225]]], [-0.2, [[0.1, 0.41], [0.145, 0.402], [0.174, 0.305], [0.145, 0.202], [0.1, 0.195]]], [-0.32, [[0.1, 0.365], [0.135, 0.36], [0.155, 0.3], [0.135, 0.245], [0.1, 0.24]]]], 3, 1);
+      b.loft(f.P.map((r) => r.slice(0, 5)), chrome);
+      across(b, 0.16, 0.182, 0.305, -0.19, 0.074, chrome, 0.068, 22);
+      across(b, 0.182, 0.185, 0.305, -0.19, 0.05, bare("#aeb3bd"), 0.05, 18);
+      across(b, 0.16, 0.176, 0.3, 0.135, 0.04, chrome, 0.034, 14);
+    }
+    across(b, -0.07, -0.15, 0.545, 0.085, 0.07, black, 0.07, 16);
+    across(b, -0.145, -0.178, 0.545, 0.085, 0.104, chrome, 0.092, 26);
+    across(b, -0.178, -0.184, 0.545, 0.085, 0.066, bare(O3), 0.062, 20);
+    across(b, -0.184, -0.187, 0.545, 0.085, 0.044, bare(C3), 0.044, 16);
+    b.bar([[-0.1, 0.585, 0.235], [-0.165, 0.56, 0.315], [-0.195, 0.44, 0.29], [-0.195, 0.32, 0.18], [-0.195, 0.245, 0.06], [-0.195, 0.225, -0.1]], 0.027, chrome, 11);
+    b.bar([[-0.1, 0.58, -0.145], [-0.18, 0.53, -0.165], [-0.2, 0.43, -0.2], [-0.2, 0.345, -0.29], [-0.2, 0.318, -0.42]], 0.027, chrome, 11);
+    for (const [y, z0, z1, h] of [[0.222, -0.08, -0.56, 0.01], [0.312, -0.4, -0.98, 0.016]]) {
+      b.bar([[-0.197, y, z0], [-0.197, y + 2e-3, z0 - 0.09]], 0.036, chrome, 12);
+      b.bar([[-0.197, y + 2e-3, z0 - 0.08], [-0.197, y + h, z1]], 0.044, chrome, 14);
+      b.bar([[-0.197, y + h - 1e-3, z1 + 0.02], [-0.197, y + h, z1 - 4e-3]], 0.031, bare(PIT15), 12);
+    }
+    both((s) => {
+      b.bar([[s * 0.045, 0.8, 0.56], [s * 0.11, 0.5, 0.5], [s * 0.13, 0.22, 0.38], [s * 0.13, 0.17, 0], [s * 0.12, 0.26, -0.32], [s * 0.11, 0.34, -0.45]], 0.02, black, 8);
+      b.bar([[s * 0.11, 0.33, -0.36], [s * 0.13, 0.32, -0.7]], 0.024, black, 8);
+      b.bar([[s * 0.06, 0.7, 0.1], [s * 0.09, 0.62, -0.38], [s * 0.125, 0.4, -0.62]], 0.019, black, 8);
+      b.rbox(0.125, 0.024, 0.3, s * F4.peg.x, F4.peg.y - 0.034, F4.peg.z + 0.02, 0.011, chrome);
+      for (const x of [-0.035, 0, 0.035]) b.box(0.012, 6e-3, 0.25, s * F4.peg.x + x, F4.peg.y - 0.01, F4.peg.z + 0.02, bare(DARK2));
+      b.bar([[s * 0.13, 0.23, 0.16], [s * 0.22, 0.235, 0.2]], 0.016, black, 6);
+      b.bar([[s * 0.13, 0.2, 0.36], [s * 0.25, 0.25, 0.4], [s * 0.3, 0.285, 0.36]], 0.01, chrome, 6);
+      b.rbox(0.03, 0.17, 0.16, s * 0.118, 0.415, -0.335, 0.025, chrome);
+    });
+    b.bar([[0, 0.84, 0.56], [0, 0.75, 0.2], [0, 0.64, -0.25]], 0.025, black, 8);
+    b.rbox(0.17, 0.045, 0.2, 0, 0.145, 0.28, 0.02, black);
+    both((s) => b.bar([[s * 0.12, 0.3, 0.385], [s * 0.09, 0.44, 0.435]], 0.018, chrome, 7));
+    const t = (z, top, w, bot) => [z, [[0, top], [w * 0.5, top - 6e-3], [w * 0.9, top - 0.045], [w, top - (top - bot) * 0.52], [w * 0.82, bot + 0.02], [w * 0.45, bot], [0, bot + 0.01]]];
+    const tank = new Form([t(0.445, 0.775, 0.07, 0.69), t(0.4, 0.838, 0.128, 0.655), t(0.3, 0.872, 0.165, 0.635), t(0.17, 0.872, 0.172, 0.63), t(0.04, 0.835, 0.15, 0.628), t(-0.08, 0.772, 0.102, 0.625), t(-0.17, 0.722, 0.052, 0.64)], 3, 3).draw(b, paint);
+    for (const d of [0, 0.011]) line(b, tank, "s", [[0.395, 0.715 + d], [0.3, 0.685 + d], [0.13, 0.68 + d], [-0.09, 0.69 + d]], O3, 22e-4, { round: true });
+    mark(b, tank, "s", [[0.29, 0.775], [0.25, 0.8], [0.21, 0.775], [0.12, 0.768], [0.21, 0.752], [0.25, 0.728], [0.29, 0.752], [0.36, 0.76]], O3, { round: false });
+    word(b, tank, "HARLEY", 0.245, 0.764, 0.024, "#fff3dc", { slant: 0, weight: 0.13 });
+    b.loft([[0.34, 0.872, 0.03], [0.24, 0.892, 0.052], [0.12, 0.886, 0.052], [-0.02, 0.828, 0.034], [-0.11, 0.768, 0.018]].map(([z, y, w]) => [[-w, y - 0.02, z], [-w * 0.8, y, z], [w * 0.8, y, z], [w, y - 0.02, z]]), chrome);
+    b.at(0, 0.89, 0.19, 0, () => {
+      b.lathe([[0.06, 0], [0.06, 0.016], [0.05, 0.022]], 0, 0, 0, chrome, 22);
+      b.lathe([[0.05, 0.018], [0, 0.02]], 0, 0, 0, bare("#f6efe0"), 20);
+      b.bar([[0, 0.023, 0], [0.03, 0.023, 0.018]], 3e-3, bare(TAIL2), 4);
+      for (let i = 0; i < 9; i++) {
+        const a = -2.2 + i * 0.55;
+        b.ball(3e-3, 2e-3, 3e-3, Math.sin(a) * 0.041, 0.021, Math.cos(a) * 0.041, bare(PIT15), 0, 4);
+      }
+    }, 0.06);
+    both((s) => b.cyl(0.026, 0.024, 0.014, s * 0.095, 0.858, 0.22, chrome, 14));
+    const seat = body(b, [[-0.085, [[0, 0.735], [0.05, 0.73], [0.072, 0.705], [0.06, 0.655], [0, 0.65]]], [-0.19, [[0, 0.695], [0.12, 0.695], [0.168, 0.668], [0.145, 0.61], [0, 0.6]]], [-0.32, [[0, 0.68], [0.13, 0.69], [0.185, 0.665], [0.165, 0.6], [0, 0.59]]], [-0.42, [[0, 0.715], [0.125, 0.735], [0.17, 0.7], [0.15, 0.625], [0, 0.61]]], [-0.475, [[0, 0.775], [0.1, 0.775], [0.14, 0.73], [0.12, 0.67], [0, 0.66]]]], hull(LEATHER, { top: "#4a3b41" }));
+    body(b, [[-0.465, [[0, 0.775], [0.085, 0.772], [0.105, 0.745], [0.09, 0.72], [0, 0.72]]], [-0.6, [[0, 0.8], [0.112, 0.795], [0.135, 0.765], [0.11, 0.735], [0, 0.73]]], [-0.74, [[0, 0.785], [0.08, 0.78], [0.1, 0.75], [0.08, 0.725], [0, 0.72]]]], hull(LEATHER, { top: "#4a3b41" }));
+    both((s) => {
+      for (let i = 0; i < 9; i++) {
+        const q = seat.hit("s", -0.15 - i * 0.036, 0.64 + Math.abs(i - 4) * 4e-3);
+        b.ball(6e-3, 6e-3, 6e-3, s * (q.p[0] + 3e-3), q.p[1], q.p[2], bare("#e3e7ec"), 0, 5);
+      }
+    });
+    guard(b, F4.rear, 0.62, 3.22, 0.124, 0.045, paint, { deep: 0.135, taper: 0.1, n: 20 });
+    const R4 = F4.rear.r, Z = F4.rear.z;
+    both((s) => {
+      b.loft([[-0.34, 0.635, 0.585], [-0.52, 0.645, 0.6], [-0.75, 0.625, 0.585], [-0.93, 0.565, 0.525]].map(([z, a, c]) => [[s * 0.124, a, z], [s * 0.14, (a + c) / 2, z], [s * 0.124, c, z], [s * 0.112, c, z], [s * 0.112, a, z]]), chrome);
+      for (const [z, y] of [[-0.42, 0.612], [-0.62, 0.613], [-0.85, 0.565]]) b.ball(6e-3, 0.01, 0.01, s * 0.14, y, z, bare("#8b91a0"), 0, 6);
+      b.bar([[s * 0.1, 0.44, -1.045], [s * 0.215, 0.44, -1.04]], 0.011, chrome, 6);
+      across(b, s * 0.215, s * 0.215 + 1e-3, 0.44, -1.04, 0.03, chrome, 0.03, 10);
+      b.ball(0.036, 0.036, 0.036, s * 0.215, 0.44, -1.045, chrome, 0, 10);
+      b.ball(0.028, 0.028, 0.016, s * 0.215, 0.44, -1.078, bare(AMBER, { glow: 0.35 }), 0, 8);
+    });
+    b.loft([[0.1, -0.395, -0.055], [0, -0.402, -0.055]].flatMap(([x]) => x ? [-0.126, -0.07, 0, 0.07, 0.126].map((q) => {
+      const r = R4 + 0.045 + 0.022 * (1 - (q / 0.126) ** 2);
+      return [[q, R4 - 0.04, Z - r - 2e-3], [q, R4 - 0.04, Z - r - 0.01], [q, R4 - 0.1, Z - r - 0.02], [q, R4 - 0.1, Z - r - 2e-3]];
+    }) : []), chrome);
+    b.at(0, 0.52, -1.055, 0, () => {
+      b.rbox(0.085, 0.075, 0.09, 0, -0.035, 0, 0.025, chrome);
+      b.rbox(0.07, 0.06, 0.02, 0, -0.028, -0.045, 0.012, hull(TAIL2, { glow: 0.6 }));
+    });
+    plate(b, 0.47, -1.11, -0.12, 0.19, 0.1);
+    both((s) => b.bar([[s * 0.085, 0.735, -0.56], [s * 0.095, 0.785, -0.62], [s * 0.095, 0.79, -0.8], [s * 0.05, 0.785, -0.9], [0, 0.782, -0.92]], 9e-3, chrome, 6));
+    for (const x of [-0.045, 0, 0.045]) b.bar([[x, 0.785, -0.62], [x, 0.792, -0.8], [x, 0.784, -0.91]], 6e-3, chrome, 5);
+  });
+  on(PART.BARS, (b) => {
+    const Z = (y) => forkAt(F4, y), r = F4.front.r;
+    fork(b, F4, 0.105, 0.88, { high: CHROME5, low: CHROME5, at: 0.6, thick: 0.038 });
+    both((s) => {
+      b.bar([[s * 0.105, 0.63, Z(0.63)], [s * 0.105, 0.33, Z(0.33)]], 0.035, chrome, 12);
+      b.bar([[s * 0.105, 0.64, Z(0.64)], [s * 0.105, 0.61, Z(0.61)]], 0.042, chrome, 12);
+      across(b, s * 0.09, s * 0.145, r, F4.front.z, 0.026, chrome, 0.02, 10);
+    });
+    b.rbox(0.034, 0.095, 0.062, 0.095, r + 0.03, Z(r) - 0.13, 0.014, chrome);
+    b.at(0, 0.74, Z(0.74) + 0.035, 0, () => b.rbox(0.185, 0.17, 0.02, 0, -0.085, 0, 0.03, chrome), -0.55);
+    lamp(b, 0, 0.815, Z(0.815) + 0.135, 0.104, CHROME5, 0.145);
+    both((s) => {
+      lamp(b, s * 0.17, 0.76, Z(0.76) + 0.1, 0.054, CHROME5, 0.06);
+      b.bar([[s * 0.05, 0.745, Z(0.745) + 0.05], [s * 0.17, 0.735, Z(0.735) + 0.055]], 0.012, chrome, 6);
+      b.ball(0.03, 0.03, 0.034, s * 0.225, 0.7, Z(0.7) + 0.07, hull(AMBER, { glow: 0.3 }), 0, 8);
+      b.bar([[s * 0.16, 0.735, Z(0.735) + 0.05], [s * 0.225, 0.7, Z(0.7) + 0.06]], 9e-3, chrome, 5);
+    });
+    guard(b, F4.front, 0.52, 3.5, 0.094, 0.038, paint, { deep: 0.125, taper: 0.12, n: 22 });
+    {
+      const q = F4.front, e2 = (a, d, x) => [x, q.r + Math.sin(a) * (q.r + d), q.z + Math.cos(a) * (q.r + d)];
+      both((s) => {
+        b.bar([0.56, 0.85, 1.15].map((a) => e2(a, -0.018, s * 0.096)), 7e-3, chrome, 6);
+        b.bar([0.6, 1.2, 1.8, 2.4, 3, 3.4].map((a) => e2(a, -0.066, s * 0.095)), 28e-4, bare(O3), 4, 24);
+      });
+      b.bar([e2(0.515, 0.05, -0.055), e2(0.505, 0.062, 0), e2(0.515, 0.05, 0.055)], 0.017, hull(AMBER, { glow: 0.35 }), 7);
+      b.loft([3.36, 3.52].map((a) => [[-0.096, -0.115], [-0.096, 6e-3], [-0.05, 0.03], [0.05, 0.03], [0.096, 6e-3], [0.096, -0.115], [0.088, -0.115], [0.088, 0], [-0.088, 0], [-0.088, -0.115]].map(([x, d]) => e2(a, 0.04 + d, x))), chrome);
+    }
+    bars(b, F4, [[0.045, 0.885, Z(0.88) + 0.01], [0.055, 0.985, Z(0.9) - 0.01], [0.17, 1.045, 0.285], [0.29, 1.035, 0.215]], { c: CHROME5, mirror: CHROME5, r: 0.016, lift: 0.14 });
+    both((s) => b.rbox(0.06, 0.04, 0.055, s * 0.285, 1.025, 0.215, 0.012, chrome));
+  });
+  on(PART.STAND, (b) => prop(b, F4, CHROME5));
+} };
+var pod = (b, rows, k) => {
+  body(b, rows.map(([z, t, w, l]) => [z, [[0, t], [w * 0.7, t - 8e-3], [w, t - (t - l) * 0.35], [w, l + (t - l) * 0.3], [w * 0.7, l], [0, l]]]), k);
+};
+
+// src/world/bikes/thruxton.ts
+var F5 = frameOf({ slant: 0.46, front: { z: 0.73, r: 0.31 }, rear: { z: -0.69, r: 0.315 }, stand: [0.13, 0.28, -0.06], saddle: { y: 0.785, z: -0.28 }, grip: { x: 0.325, y: 0.925, z: 0.235 }, peg: { x: 0.215, y: 0.37, z: -0.26 }, pillion: { y: 0.885, z: -0.57 }, lean: 0.6, hang: 0.5 });
+var G3 = "#1f5a45";
+var BRUSHED = "#b9b4ae";
+var SILVER3 = "#c3c7cf";
+var PIT16 = "#17161d";
+var INK = "#26252e";
+var thruxton = { id: "thruxton", name: "Triumph Thruxton R", line: "Cafe racer  /  parallel twin", frame: F5, tune: { top: 0.9, push: 0.9, lean: -0.03, quick: 1.05, dirt: 0.05 }, voice: VOICES.thruxton, build(on) {
+  const green = shine(G3), chrome = shine(CHROME5), silver = shine(SILVER3), black = shine(INK), rims = { rim: "#d5d9e0", kind: "wire", n: 36, spoke: "#8b91a0" };
+  on(PART.FRONT, (b) => {
+    wheel(b, F5.front, 0.06, { ...rims, tyre: 0.075 });
+    both((s) => brake(b, F5.front, s * 0.066, 0.155, SILVER3));
+    across(b, -0.05, 0.05, F5.front.r, F5.front.z, 0.036, hull(DARK2), 0.036, 12);
+  });
+  on(PART.REAR, (b) => {
+    wheel(b, F5.rear, 0.08, { ...rims, tyre: 0.088 });
+    across(b, 0.086, 0.094, F5.rear.r, F5.rear.z, 0.105, hull("#8d929c"), 0.105, 24);
+    across(b, 0.094, 0.0945, F5.rear.r, F5.rear.z, 0.06, bare(DARK2), 0.06, 18);
+    brake(b, F5.rear, -0.074, 0.11, SILVER3);
+  });
+  on(PART.BODY, (b) => {
+    b.rbox(0.24, 0.22, 0.42, 0, 0.215, 0, 0.05, hull(INK));
+    b.rbox(0.2, 0.18, 0.17, 0, 0.43, 0.085, 0.02, hull(INK));
+    for (let i = 0; i < 8; i++) {
+      const w = 0.25 + (i > 5 ? 0.01 : 0);
+      b.box(w, 7e-3, 0.2, 0, 0.455 + i * 0.0165, 0.085, bare("#4a4954"));
+      b.box(w + 2e-3, 25e-4, 0.202, 0, 0.46 + i * 0.0165, 0.085, bare("#aab0bc"));
+    }
+    b.rbox(0.255, 0.07, 0.195, 0, 0.59, 0.085, 0.022, black);
+    both((s) => {
+      b.rbox(0.09, 0.05, 0.15, s * 0.07, 0.645, 0.085, 0.02, black);
+      b.ball(0.01, 0.01, 0.01, s * 0.13, 0.625, 0.15, bare(SILVER3), 0, 5);
+      b.ball(0.01, 0.01, 0.01, s * 0.13, 0.625, 0.02, bare(SILVER3), 0, 5);
+    });
+    const shield = new Sheet(spread([[0.24, [[0.44, 0.145], [0.34, 0.165], [0.22, 0.13]]], [0.1, [[0.44, 0.155], [0.34, 0.182], [0.22, 0.15]]], [-0.05, [[0.44, 0.145], [0.34, 0.165], [0.22, 0.13]]]]));
+    shield.draw(b, [[0.215, 0.43], [0.235, 0.385], [0.2, 0.3], [0.12, 0.215], [0.06, 0.225], [0, 0.31], [-0.03, 0.39], [-0.01, 0.43], [0.1, 0.442]], silver, { thick: 0.05, round: true });
+    mark(b, shield, "s", [[0.118, 0.35], [0.065, 0.35], [0.092, 0.3]], PIT16, {});
+    both((s) => {
+      across(b, s * 0.172, s * 0.19, 0.375, 0.165, 0.034, hull("#a8a39a"), 0.03, 18);
+      across(b, s * 0.19, s * 0.191, 0.375, 0.165, 0.022, bare(SILVER3), 0.022, 14);
+      for (const [z, y] of [[0.2, 0.422], [0.09, 0.43], [-5e-3, 0.415], [0.045, 0.248], [0.185, 0.3]]) {
+        const q = shield.hit("s", z, y);
+        b.ball(5e-3, 8e-3, 8e-3, s * (q.p[0] + 3e-3), y, z, bare("#7d8392"), 0, 5);
+      }
+    });
+    const cover = new Sheet(spread([[-0.02, [[0.45, 0.135], [0.38, 0.16], [0.28, 0.135]]], [-0.16, [[0.45, 0.135], [0.38, 0.172], [0.28, 0.145]]], [-0.28, [[0.43, 0.125], [0.38, 0.145], [0.3, 0.125]]]]));
+    cover.draw(b, [[-0.05, 0.425], [-0.13, 0.448], [-0.22, 0.43], [-0.275, 0.385], [-0.235, 0.32], [-0.13, 0.3], [-0.065, 0.33]], silver, { thick: 0.05, round: true });
+    for (const [z, y] of [[-0.135, 0.395], [-0.165, 0.395], [-0.15, 0.368]]) mark(b, cover, "s", [[z - 0.01, y - 0.01], [z + 0.01, y - 0.01], [z + 0.01, y + 0.01], [z - 0.01, y + 0.01]], PIT16, { round: true });
+    both((s) => {
+      across(b, s * 0.085, s * 0.145, 0.6, -0.06, 0.042, silver, 0.038, 16);
+      across(b, s * 0.145, s * 0.15, 0.6, -0.06, 0.028, bare("#8d929c"), 0.026, 14);
+      b.rbox(0.04, 0.085, 0.05, s * 0.13, 0.555, -0.13, 0.014, silver);
+      for (const y of [0.59, 0.61, 0.63]) b.box(2e-3, 8e-3, 0.03, s * 0.151, y - 0.015, -0.13, bare(PIT16));
+      b.cyl(0.016, 0.016, 0.02, s * 0.115, 0.64, -0.06, hull("#c9a24a"), 10);
+    });
+    b.rbox(0.19, 0.13, 0.16, 0, 0.535, -0.1, 0.03, hull(INK));
+    b.box(0.24, 0.36, 0.03, 0, 0.3, 0.305, { c: "#33323c", ink: "thin" });
+    for (let i = 0; i < 10; i++) b.box(0.22, 6e-3, 4e-3, 0, 0.325 + i * 0.033, 0.323, bare("#575562"));
+    both((s) => {
+      b.bar([[s * 0.06, 0.585, 0.165], [s * 0.075, 0.588, 0.235], [s * 0.11, 0.56, 0.305], [s * 0.14, 0.47, 0.33], [s * 0.15, 0.34, 0.285], [s * 0.152, 0.24, 0.19], [s * 0.155, 0.2, 0.05], [s * 0.16, 0.2, -0.18]], 0.0255, shine(BRUSHED), 11, 34);
+      across(b, s * 0.057, s * 0.063, 0.586, 0.175, 0.038, silver, 0.038, 12);
+      const f = (t2) => [s * (0.16 + 0.03 * t2), 0.2 + 0.215 * t2, -0.17 - 0.68 * t2], ring = (t2, r) => {
+        const [x, y, z] = f(t2);
+        return Array.from({ length: 14 }, (_, i) => {
+          const a = i / 14 * 6.2832;
+          return [x + Math.cos(a) * r, y + Math.sin(a) * r * 0.953, z + Math.sin(a) * r * 0.302];
+        });
+      };
+      b.loft([ring(0, 0.0265), ring(0.14, 0.032), ring(0.34, 0.044), ring(0.88, 0.057), ring(0.93, 0.057), ring(1, 0.046)], shine("#c9c6c1"));
+      b.loft([ring(0.3, 0.0435), ring(0.325, 0.0455)], hull("#8d8a86"));
+      b.loft([ring(1, 0.032), ring(1.008, 0.032)], bare(PIT16));
+    });
+    both((s) => {
+      b.bar([[s * 0.035, 0.84, 0.46], [s * 0.085, 0.52, 0.355], [s * 0.1, 0.22, 0.26], [s * 0.105, 0.17, 0], [s * 0.11, 0.28, -0.26], [s * 0.11, 0.56, -0.27], [s * 0.1, 0.72, -0.3]], 0.0165, hull(BLACK2), 8);
+      b.bar([[s * 0.035, 0.82, 0.45], [s * 0.085, 0.72, 0.1], [s * 0.1, 0.715, -0.3], [s * 0.085, 0.755, -0.66]], 0.0165, hull(BLACK2), 8);
+      b.loft([[-0.24, 0.405, 0.345], [-0.45, 0.375, 0.32], [-0.69, 0.345, 0.29]].map(([z, a, c]) => [[s * 0.1, a, z], [s * 0.128, a - 6e-3, z], [s * 0.128, c + 6e-3, z], [s * 0.1, c, z]]), silver);
+      shock(b, [s * 0.128, 0.715, -0.475], [s * 0.144, 0.375, -0.64], 0.028, "#eebb3a", GOLD);
+      b.rbox(0.05, 0.06, 0.06, s * 0.128, 0.69, -0.475, 0.014, shine(GOLD));
+      b.bar([[s * 0.16, 0.69, -0.45], [s * 0.164, 0.59, -0.5]], 0.017, shine(GOLD), 9);
+      b.rbox(0.01, 0.075, 0.105, s * 0.172, 0.355, -0.265, 4e-3, silver);
+      for (const [y, z] of [[0.4, -0.235], [0.4, -0.275], [0.37, -0.255]]) b.ball(2e-3, 7e-3, 7e-3, s * 0.178, y, z, bare(PIT16), 0, 5);
+    });
+    pegs(b, F5, [0.11, 0.38, -0.25]);
+    for (const d of [0.095, -0.095]) b.bar([[0.09, 0.335 + d * 0.5, -0.1], [0.09, F5.rear.r + d, F5.rear.z]], 7e-3, bare("#8d929c"), 4);
+    const panel = new Sheet(spread([[-0.08, [[0.72, 0.118], [0.6, 0.135], [0.5, 0.115]]], [-0.38, [[0.72, 0.118], [0.6, 0.135], [0.5, 0.115]]]]));
+    panel.draw(b, [[-0.09, 0.7], [-0.085, 0.6], [-0.13, 0.51], [-0.33, 0.505], [-0.365, 0.6], [-0.385, 0.7]], black, { thick: 0.03 });
+    word(b, panel, "THRUXTON", -0.235, 0.655, 0.024, "#f1e6cc", { slant: 0.15, weight: 0.13 });
+    for (const [z, y] of [[-0.285, 0.59], [-0.32, 0.59], [-0.302, 0.56]]) mark(b, panel, "s", [0, 1, 2, 3, 4, 5].map((i) => [z + Math.cos(i * 1.047) * 0.016, y + Math.sin(i * 1.047) * 0.016]), SILVER3, {});
+    const t = (z, top, w, bot, knee = 0) => [z, [[0, top], [w * 0.5, top - 6e-3], [w * 0.92, top - 0.048], [w - knee, top - (top - bot) * 0.55], [w * 0.88 - knee, bot + 0.02], [w * 0.55, bot], [0, bot]]];
+    const tank = new Form([t(0.44, 0.86, 0.078, 0.755), t(0.395, 0.922, 0.13, 0.73), t(0.3, 0.962, 0.16, 0.72), t(0.18, 0.97, 0.164, 0.72, 8e-3), t(0.06, 0.95, 0.15, 0.718, 0.024), t(-0.06, 0.89, 0.122, 0.715, 0.018), t(-0.13, 0.825, 0.09, 0.72)], 3, 3).draw(b, green);
+    word(b, tank, "TRIUMPH", 0.25, 0.85, 0.038, "#f1e6cc", { slant: 0.05, weight: 0.14, lift: 9e-3 });
+    line(b, tank, "s", [[0.17, 0.915], [0.165, 0.84], [0.13, 0.755]], null, 0, { round: true });
+    line(b, tank, "t", [[0, 0.43], [0, 0.25]], "#f1e6cc", 55e-4);
+    line(b, tank, "t", [[0, 0.13], [0, -0.12]], "#f1e6cc", 55e-4);
+    b.at(0, 0.966, 0.19, 0, () => {
+      b.lathe([[0.04, 0], [0.04, 0.014], [0.03, 0.02], [0, 0.022]], 0, 0, 0, chrome, 18);
+    }, 0.02);
+    b.loft([[0.43, 0.745], [-0.12, 0.735]].map(([z, y]) => [[-0.08, y, z], [0.08, y, z], [0.08, y - 0.05, z], [-0.08, y - 0.05, z]]), hull(BLACK2));
+    const seat = body(b, [[-0.095, [[0, 0.805], [0.06, 0.8], [0.086, 0.775], [0.07, 0.735], [0, 0.73]]], [-0.24, [[0, 0.785], [0.11, 0.785], [0.136, 0.755], [0.11, 0.722], [0, 0.715]]], [-0.38, [[0, 0.795], [0.116, 0.797], [0.14, 0.764], [0.112, 0.727], [0, 0.72]]], [-0.475, [[0, 0.862], [0.095, 0.856], [0.125, 0.808], [0.1, 0.745], [0, 0.74]]]], hull("#2f2a30", { top: "#433b42" }));
+    line(b, seat, "s", [[-0.11, 0.77], [-0.24, 0.752], [-0.38, 0.76], [-0.46, 0.795]], "#8a5b3a", 3e-3, { round: true });
+    const hump = new Form([[-0.44, [[0, 0.85], [0.08, 0.845], [0.118, 0.8], [0.11, 0.735], [0, 0.725]]], [-0.5, [[0, 0.895], [0.088, 0.886], [0.128, 0.825], [0.116, 0.742], [0, 0.73]]], [-0.62, [[0, 0.89], [0.086, 0.88], [0.126, 0.822], [0.11, 0.752], [0, 0.742]]], [-0.74, [[0, 0.85], [0.07, 0.842], [0.102, 0.8], [0.088, 0.758], [0, 0.75]]], [-0.82, [[0, 0.8], [0.035, 0.797], [0.05, 0.784], [0.04, 0.77], [0, 0.766]]]]).draw(b, green);
+    line(b, hump, "t", [[0, -0.47], [0, -0.8]], "#f1e6cc", 55e-4);
+    line(b, hump, "s", [[-0.46, 0.76], [-0.62, 0.775], [-0.78, 0.778]], "#f1e6cc", 35e-4, { round: true });
+    guard(b, F5.rear, 1.1, 2.72, 0.088, 0.055, black, { deep: 0.045, taper: 0.15, n: 13 });
+    b.bar([[0, 0.745, -0.76], [0, 0.72, -0.905]], 0.02, hull(BLACK2), 7);
+    across(b, -0.032, 0.032, 0.742, -0.905, 0.03, hull(TAIL2, { glow: 0.55 }), 0.03, 14);
+    plate(b, 0.64, -0.975, -0.2, 0.18, 0.1);
+    both((s) => {
+      b.bar([[s * 0.03, 0.715, -0.87], [s * 0.13, 0.715, -0.88]], 8e-3, hull(BLACK2), 5);
+      b.ball(0.024, 0.022, 0.03, s * 0.145, 0.715, -0.88, hull(AMBER, { glow: 0.3 }), 0, 8);
+    });
+  });
+  on(PART.BARS, (b) => {
+    const Z = (y) => forkAt(F5, y), r = F5.front.r, z = F5.front.z;
+    fork(b, F5, 0.102, 0.915, { high: GOLD, low: "#c9ced6", at: 0.52, thick: 0.031 });
+    both((s) => {
+      b.loft([[0.47, 0.016, 0.03], [0.38, 0.026, 0.045], [0.26, 0.026, 0.046]].map(([y, w, d]) => [[s * 0.102 - w, y, Z(y) + d * 0.7], [s * 0.102 + w, y, Z(y) + d * 0.7], [s * 0.102 + w, y, Z(y) - d * 0.7], [s * 0.102 - w, y, Z(y) - d * 0.7]]), silver);
+      b.bar([[s * 0.102, 0.44, Z(0.44)], [s * 0.085, 0.6, Z(0.44) - 0.1]], 0.01, silver, 6);
+      b.rbox(0.036, 0.06, 0.115, s * 0.098, r + 0.035, z - 0.15, 0.018, silver);
+      b.rbox(3e-3, 0.02, 0.07, s * 0.117, r + 0.057, z - 0.15, 2e-3, bare("#c9281c"));
+    });
+    lamp(b, 0, 0.805, Z(0.805) + 0.155, 0.092, INK, 0.12);
+    b.at(0, 0.805, Z(0.805) + 0.172, 0, () => b.lathe([[0.088, -6e-3], [0.1, -4e-3], [0.1, 0.01], [0.088, 0.016]], 0, 0, 0, chrome, 26), Math.PI / 2);
+    both((s) => {
+      b.loft([[0.845, 0], [0.765, 0]].map(([y]) => [[s * 0.118, y, Z(y) + 0.01], [s * 0.128, y, Z(y) + 0.01], [s * 0.104, 0.805 + (y - 0.805) * 0.35, Z(0.805) + 0.14], [s * 0.094, 0.805 + (y - 0.805) * 0.35, Z(0.805) + 0.14]]), silver);
+      b.ball(0.024, 0.024, 0.03, s * 0.168, 0.745, Z(0.745) + 0.05, hull(AMBER, { glow: 0.3 }), 0, 8);
+      b.bar([[s * 0.11, 0.75, Z(0.75) + 0.01], [s * 0.165, 0.745, Z(0.745) + 0.04]], 8e-3, hull(BLACK2), 5);
+      b.at(s * 0.052, 0.945, Z(0.9) + 0.06, 0, () => {
+        b.lathe([[0, -0.055], [0.036, -0.05], [0.046, -0.01], [0.047, 0.02], [0.042, 0.026]], 0, 0, 0, hull(INK), 18);
+        b.lathe([[0.041, 0.02], [0, 0.022]], 0, 0, 0, bare("#f6efe0"), 16);
+        b.bar([[0, 0.025, 0], [0.02, 0.025, -0.02]], 25e-4, bare(TAIL2), 4);
       }, -0.75);
     });
-    bars(b, F, [[0.1, 0.905, Z(0.9)], [0.165, 0.918, 0.34]], { c: IRON, r: 0.0135 });
+    bars(b, F5, [[0.102, 0.905, Z(0.9)], [0.165, 0.918, 0.34]], { c: IRON, r: 0.0135 });
+    b.rbox(0.25, 0.024, 0.085, 0, 0.895, Z(0.9) + 0.01, 0.01, silver);
     both((s) => {
-      b.bar([[s * 0.388, 0.92, 0.2], [s * 0.42, 0.905, 0.215]], 8e-3, chrome, 5);
-      b.at(s * 0.445, 0.9, 0.215, 0, () => {
-        b.ball(0.046, 0.046, 0.014, 0, 0, 0, chrome, 0, 8);
-        b.ball(0.038, 0.038, 6e-3, 0, 0, -0.012, bare("#9fb6c4"), 0, 6);
+      b.bar([[s * 0.388, 0.92, 0.2], [s * 0.415, 0.945, 0.205], [s * 0.435, 0.985, 0.215]], 75e-4, hull(BLACK2), 6);
+      b.at(s * 0.445, 1.015, 0.215, s * 0.1, () => {
+        b.ball(0.052, 0.052, 0.016, 0, 0, 2e-3, hull(INK), 0, 10);
+        b.ball(0.044, 0.044, 6e-3, 0, 0, -0.014, bare("#9fb6c4"), 0, 8);
       });
     });
-    guard(b, F.front, 0.75, 2.35, 0.066, 0.022, green, { deep: 0.035, taper: 0.2, n: 8 });
+    guard(b, F5.front, 0.7, 2.4, 0.07, 0.024, black, { deep: 0.045, taper: 0.25, n: 11 });
   });
-  on(PART.STAND, (b) => prop(b, F, STEEL2));
+  on(PART.STAND, (b) => prop(b, F5, STEEL2));
 } };
-var VESPA = frameOf({ slant: 0.44, front: { z: 0.64, r: 0.235 }, rear: { z: -0.52, r: 0.235 }, stand: [0.09, 0.2, -0.12], saddle: { y: 0.765, z: -0.24 }, grip: { x: 0.32, y: 1.055, z: 0.205 }, peg: { x: 0.115, y: 0.305, z: 0.13 }, pillion: { y: 0.795, z: -0.52 }, lean: 0.04, hang: -0.1 });
-var vespa = { id: "vespa", name: "Vespa Primavera", line: "Italian scooter  /  11 hp", frame: VESPA, tune: { top: 0.52, push: 0.55, lean: -0.2, quick: 1.1, dirt: 0.1 }, voice: VOICES.vespa, build(on) {
-  const F = VESPA, C = "#f0cf7a", cream = shine(C), chrome = shine(CHROME), Z = (y) => forkAt(F, y);
-  on(PART.FRONT, (b) => wheel(b, F.front, 0.05, { rim: "#d5d9e0", kind: "disc", n: 5, white: true, tyre: 0.085 }));
-  on(PART.REAR, (b) => wheel(b, F.rear, 0.052, { rim: "#d5d9e0", kind: "disc", n: 5, white: true, tyre: 0.085 }));
+
+// src/world/bikes/vespa.ts
+var F6 = frameOf({ slant: 0.44, front: { z: 0.68, r: 0.225 }, rear: { z: -0.6, r: 0.225 }, stand: [0.09, 0.2, -0.16], saddle: { y: 0.77, z: -0.24 }, grip: { x: 0.32, y: 1.045, z: 0.205 }, peg: { x: 0.115, y: 0.35, z: 0.16 }, pillion: { y: 0.825, z: -0.54 }, lean: 0.04, hang: -0.1 });
+var C4 = "#a7d6bf";
+var TAN = "#c2925f";
+var BRONZE2 = "#a8946c";
+var SILVER4 = "#b9bdc6";
+var PIT17 = "#1b1a22";
+var MAT = "#7d6654";
+var vespa = { id: "vespa", name: "Vespa Primavera", line: "Italian scooter  /  11 hp", frame: F6, tune: { top: 0.52, push: 0.55, lean: -0.2, quick: 1.1, dirt: 0.1 }, voice: VOICES.vespa, build(on) {
+  const paint = shine(C4), chrome = shine(CHROME5), black = hull(BLACK2), Z = (y) => forkAt(F6, y), rims = { rim: "#d5d9e0", kind: "cast", n: 5, spoke: BRONZE2, tyre: 0.07 };
+  on(PART.FRONT, (b) => {
+    wheel(b, F6.front, 0.054, rims);
+    across(b, -0.03, 0.03, F6.front.r, F6.front.z, 0.034, hull(BRONZE2), 0.034, 12);
+    brake(b, F6.front, -0.052, 0.09);
+  });
+  on(PART.REAR, (b) => wheel(b, F6.rear, 0.058, rims));
   on(PART.BODY, (b) => {
-    const S2 = [[0.985, Z(0.985) + 0.01, 0.06, 0.02], [0.935, Z(0.935) + 0.018, 0.14, 0.03], [0.8, Z(0.8) + 0.03, 0.205, 0.05], [0.62, Z(0.62) + 0.02, 0.232, 0.06], [0.45, Z(0.45) - 0.035, 0.222, 0.055], [0.33, 0.425, 0.2, 0.03]];
-    b.loft(S2.map(([y, z, w, d]) => [[-w, y, z - d], [-w * 0.6, y, z - d * 0.25], [0, y, z], [w * 0.6, y, z - d * 0.25], [w, y, z - d], [w * 0.6, y, z - d * 0.25 - 0.022], [0, y, z - 0.022], [-w * 0.6, y, z - d * 0.25 - 0.022]]), cream);
-    both((s) => b.bar(S2.map(([y, z, w, d]) => [s * w, y, z - d]), 9e-3, chrome, 6));
-    b.loft([[0.44, 0.335, 0.195], [0.34, 0.285, 0.205], [0.1, 0.268, 0.205], [-0.06, 0.285, 0.19]].map(([z, y, w]) => [[-w, y, z], [-w * 0.5, y + 0.01, z], [w * 0.5, y + 0.01, z], [w, y, z], [w * 0.9, y - 0.05, z], [-w * 0.9, y - 0.05, z]]), cream);
-    for (const x of [-0.13, -0.075, 0.075, 0.13]) b.bar([[x, 0.325, 0.38], [x, 0.3, 0.28], [x, 0.288, 0.1], [x, 0.3, -0.02]], 9e-3, bare(DARK2), 5);
-    b.bar([[0, 0.345, 0.4], [0, 0.31, 0.1], [0, 0.33, -0.05]], 0.024, cream, 7);
-    b.loft([[0.93, 0.015, 0.025], [0.8, 0.034, 0.04], [0.62, 0.034, 0.044], [0.48, 0.022, 0.025]].map(([y, d, w]) => [[-w, y, Z(y) + 0.02], [-w * 0.5, y, Z(y) + 0.025 + d], [w * 0.5, y, Z(y) + 0.025 + d], [w, y, Z(y) + 0.02]]), cream);
-    for (const y of [0.62, 0.645, 0.67]) b.box(0.05, 8e-3, 0.012, 0, y, Z(y) + 0.062, bare(DARK2));
-    b.box(0.1, 0.022, 0.01, 0, 0.72, Z(0.72) + 0.066, { c: CHROME, ink: "thin" });
-    b.rbox(0.24, 0.15, 0.09, 0, 0.66, Z(0.66) - 0.075, 0.03, cream);
-    pod(b, [[-0.01, 0.5, 0.06, 0.28], [-0.06, 0.665, 0.125, 0.27], [-0.2, 0.715, 0.155, 0.3], [-0.44, 0.72, 0.16, 0.36], [-0.66, 0.69, 0.135, 0.42], [-0.8, 0.62, 0.085, 0.47], [-0.855, 0.56, 0.045, 0.5]], cream, 0.5);
+    const S2 = new Form([[0.345, [[0, 0.405], [0.06, 0.402], [0.105, 0.398], [0.168, 0.375], [0.166, 0.355], [0.1, 0.345], [0, 0.345]]], [0.41, [[0, 0.44], [0.06, 0.436], [0.108, 0.43], [0.186, 0.395], [0.184, 0.374], [0.1, 0.34], [0, 0.335]]], [0.5, [[0, 0.47], [0.06, 0.464], [0.105, 0.45], [0.197, 0.392], [0.194, 0.37], [0.11, 0.32], [0, 0.312]]], [0.56, [[0, 0.52], [0.058, 0.508], [0.098, 0.47], [0.199, 0.382], [0.196, 0.36], [0.11, 0.3], [0, 0.292]]], [0.6, [[0, 0.538], [0.06, 0.524], [0.094, 0.468], [0.198, 0.374], [0.195, 0.352], [0.11, 0.285], [0, 0.278]]], [0.72, [[0, 0.492], [0.056, 0.478], [0.088, 0.425], [0.186, 0.338], [0.183, 0.316], [0.11, 0.238], [0, 0.232]]], [0.84, [[0, 0.432], [0.05, 0.418], [0.078, 0.372], [0.162, 0.296], [0.158, 0.276], [0.095, 0.208], [0, 0.204]]], [0.93, [[0, 0.375], [0.044, 0.363], [0.066, 0.325], [0.128, 0.262], [0.124, 0.245], [0.07, 0.215], [0, 0.212]]], [0.985, [[0, 0.322], [0.032, 0.314], [0.048, 0.29], [0.072, 0.25], [0.068, 0.236], [0.04, 0.225], [0, 0.222]]]], 3, 2, 1).draw(b, paint);
+    both((s) => b.bar([[0.345, 0.168, 0.365], [0.41, 0.186, 0.385], [0.5, 0.197, 0.381], [0.56, 0.199, 0.371], [0.6, 0.198, 0.363], [0.72, 0.186, 0.327], [0.84, 0.162, 0.286], [0.93, 0.128, 0.253], [0.985, 0.07, 0.243]].map(([y, x, z]) => [s * (x + 2e-3), y, z]), 8e-3, chrome, 7, 30));
+    line(b, S2, "n", [[0.05, 0.985], [0.052, 0.9], [0.064, 0.8], [0.07, 0.7], [0.074, 0.6]], null);
+    for (const y of [0.625, 0.65, 0.675, 0.7]) line(b, S2, "n", [[-0.034, y], [0.034, y + 2e-3]], PIT17, 55e-4, { only: 1 });
+    mark(b, S2, "n", [[0, 0.905], [0.018, 0.902], [0.02, 0.88], [0.012, 0.86], [0, 0.855]], "#2c4f9e", {});
+    mark(b, S2, "n", [[0.098, 0.7], [0.112, 0.76], [0.124, 0.765], [0.126, 0.66], [0.112, 0.61], [0.102, 0.615]], "#f5f2ea", { round: true, glow: 0.15 });
+    line(b, S2, "b", [[0.1, 0.86], [0.115, 0.74], [0.105, 0.58], [-0.105, 0.58], [-0.115, 0.74], [-0.1, 0.86], [0.1, 0.86]], null, 0, { only: 1 });
+    mark(b, S2, "b", [[0, 0.9], [0.01, 0.895], [0.01, 0.88], [0, 0.875]], PIT17, {});
+    b.loft([[0.4, 0.375, 0.172], [0.33, 0.335, 0.19], [0.12, 0.32, 0.19], [-0.02, 0.325, 0.175], [-0.1, 0.34, 0.15]].map(([z, y, w]) => [[-w, y - 6e-3, z], [-w * 0.55, y, z], [0, y + 0.01, z], [w * 0.55, y, z], [w, y - 6e-3, z], [w * 0.92, y - 0.055, z], [w * 0.5, y - 0.085, z], [-w * 0.5, y - 0.085, z], [-w * 0.92, y - 0.055, z]]), paint);
+    for (const x of [-0.155, -0.125, -0.095, 0.095, 0.125, 0.155]) b.bar([[x, 0.388, 0.395], [x, 0.342, 0.33], [x, 0.328, 0.2], [x, 0.326, 0.1], [x, 0.332, 0.01]], 8e-3, bare(MAT), 5, 14);
+    b.loft([[0.33, 0.356], [0.16, 0.342], [0.02, 0.35]].map(([z, y]) => [[-0.06, y - 0.02, z], [-0.055, y, z], [0.055, y, z], [0.06, y - 0.02, z]]), hull(MAT));
+    both((s) => b.bar([[s * 0.168, 0.366, 0.395], [s * 0.192, 0.326, 0.32], [s * 0.194, 0.31, 0.12], [s * 0.178, 0.316, -0.02], [s * 0.155, 0.328, -0.09]], 85e-4, chrome, 6, 18));
+    const B3 = new Form([[0.01, [[0, 0.52], [0.055, 0.51], [0.085, 0.45], [0.08, 0.38], [0.05, 0.3], [0, 0.29]]], [-0.045, [[0, 0.665], [0.075, 0.655], [0.118, 0.58], [0.116, 0.44], [0.085, 0.3], [0, 0.28]]], [-0.14, [[0, 0.705], [0.1, 0.698], [0.158, 0.62], [0.182, 0.49], [0.14, 0.345], [0, 0.325]]], [-0.3, [[0, 0.715], [0.115, 0.71], [0.182, 0.645], [0.22, 0.515], [0.182, 0.385], [0, 0.365]]], [-0.5, [[0, 0.73], [0.115, 0.724], [0.182, 0.662], [0.218, 0.545], [0.178, 0.425], [0, 0.41]]], [-0.68, [[0, 0.73], [0.1, 0.722], [0.158, 0.665], [0.184, 0.568], [0.148, 0.47], [0, 0.458]]], [-0.8, [[0, 0.68], [0.075, 0.672], [0.118, 0.625], [0.134, 0.56], [0.105, 0.505], [0, 0.498]]], [-0.865, [[0, 0.605], [0.05, 0.6], [0.076, 0.578], [0.08, 0.55], [0.06, 0.528], [0, 0.522]]]], 3, 3).draw(b, paint);
+    line(b, B3, "s", [[-0.1, 0.34], [-0.085, 0.45], [-0.11, 0.56], [-0.19, 0.65], [-0.33, 0.672], [-0.52, 0.66], [-0.68, 0.6], [-0.8, 0.54]], null, 0, { round: true });
+    line(b, B3, "s", [[-0.3, 0.5], [-0.46, 0.512], [-0.62, 0.532]], CHROME5, 5e-3, { round: true, only: -1 });
+    for (let i = 0; i < 5; i++) line(b, B3, "s", [[-0.24 - i * 0.012, 0.58 - i * 0.026], [-0.44 - i * 0.01, 0.594 - i * 0.026]], PIT17, 55e-4, { only: 1 });
+    word(b, B3, "VESPA", -0.66, 0.525, 0.032, "#e9edf2", { slant: 0.35 });
+    mark(b, B3, "b", [[0, 0.655], [0.05, 0.65], [0.062, 0.6], [0.045, 0.565], [0, 0.56]], "#d8342c", { round: false, glow: 0.55, lift: 0.012, thick: 0.012 });
+    mark(b, B3, "s", [[-0.735, 0.64], [-0.795, 0.6], [-0.815, 0.575], [-0.77, 0.59]], "#ffc27a", { glow: 0.2 });
     both((s) => {
-      b.ball(0.09, 0.15, 0.285, s * 0.15, 0.455, -0.45, shine(C), 0, 13);
-      b.bar([[s * 0.205, 0.555, -0.26], [s * 0.232, 0.505, -0.45], [s * 0.205, 0.475, -0.66]], 8e-3, chrome, 5);
-      if (s < 0) for (let i = 0; i < 4; i++) b.bar([[-0.236, 0.455 - i * 0.026, -0.4 - i * 0.01], [-0.236, 0.45 - i * 0.026, -0.51 + i * 0.01]], 6e-3, bare(DARK2), 4);
+      b.bar([[s * 0.07, 0.48, -0.8], [s * 0.105, 0.42, -0.85]], 8e-3, black, 5);
+      b.ball(0.02, 0.024, 0.018, s * 0.108, 0.415, -0.855, hull(AMBER, { glow: 0.3 }), 0, 7);
     });
-    pod(b, [[0.02, 0.745, 0.07, 0.685], [-0.12, 0.775, 0.13, 0.69], [-0.28, 0.775, 0.145, 0.7], [-0.4, 0.795, 0.14, 0.71], [-0.56, 0.8, 0.13, 0.715], [-0.72, 0.765, 0.085, 0.7]], hull("#8a4b34", { top: "#a55d42" }), 0.5);
-    both((s) => b.bar([[s * 0.07, 0.7, 0.01], [s * 0.142, 0.715, -0.14], [s * 0.148, 0.722, -0.4], [s * 0.1, 0.715, -0.7]], 6e-3, bare(W2), 5));
-    both((s) => b.bar([[s * 0.1, 0.735, -0.7], [s * 0.1, 0.8, -0.8], [s * 0.1, 0.805, -0.98]], 0.01, chrome, 6));
-    for (const z of [-0.82, -0.9, -0.98]) b.bar([[-0.1, 0.803, z], [0.1, 0.803, z]], 8e-3, chrome, 5);
-    b.rbox(0.085, 0.07, 0.035, 0, 0.585, -0.855, 0.015, hull(TAIL2, { glow: 0.5 }));
-    b.at(0, 0.46, -0.875, Math.PI, () => b.box(0.17, 0.1, 0.01, 0, -0.05, 0, { c: "#f6e7bf", ink: "thin" }), -0.12);
-    both((s) => b.ball(0.022, 0.022, 0.018, s * 0.105, 0.575, -0.8, hull(AMBER, { glow: 0.3 }), 0, 6));
-    b.bar([[0, 0.3, -0.1], [0, 0.25, -0.3], [0.075, F.rear.r, F.rear.z]], 0.034, hull(IRON), 8);
-    b.rbox(0.1, 0.13, 0.22, 0.1, 0.18, -0.42, 0.035, hull(IRON));
-    b.bar([[-0.02, 0.2, -0.2], [-0.11, 0.165, -0.36], [-0.125, 0.175, -0.72]], 0.036, hull("#8d929c"), 9);
-    b.bar([[-0.125, 0.174, -0.71], [-0.126, 0.177, -0.735]], 0.018, bare("#121117"), 7);
+    b.loft([[0.5, -0.845, 0.07], [0.4, -0.89, 0.085], [0.29, -0.945, 0.08]].map(([y, z, w]) => [[-w, y, z], [-w * 0.5, y, z - 0.016], [w * 0.5, y, z - 0.016], [w, y, z], [w, y, z + 0.012], [-w, y, z + 0.012]]), hull("#2b2a33"));
+    plate(b, 0.44, -0.905, -0.45, 0.17, 0.14, "ABR");
+    const Q = body(b, [[0.07, [[0, 0.735], [0.045, 0.73], [0.062, 0.7], [0.048, 0.665], [0, 0.66]]], [0, [[0, 0.78], [0.085, 0.772], [0.118, 0.728], [0.09, 0.668], [0, 0.655]]], [-0.14, [[0, 0.785], [0.118, 0.778], [0.152, 0.74], [0.128, 0.7], [0, 0.69]]], [-0.33, [[0, 0.79], [0.122, 0.784], [0.156, 0.75], [0.132, 0.712], [0, 0.705]]], [-0.44, [[0, 0.826], [0.12, 0.82], [0.15, 0.78], [0.126, 0.73], [0, 0.722]]], [-0.62, [[0, 0.842], [0.105, 0.836], [0.132, 0.796], [0.108, 0.742], [0, 0.735]]], [-0.735, [[0, 0.815], [0.065, 0.808], [0.085, 0.78], [0.065, 0.745], [0, 0.74]]]], hull(TAN, { top: "#d9ab78" }));
+    line(b, Q, "s", [[0.04, 0.69], [-0.14, 0.722], [-0.33, 0.735], [-0.46, 0.765], [-0.7, 0.79]], "#f3e6cf", 35e-4, { round: true });
+    b.bar([[0.105, 0.735, -0.46], [0.135, 0.775, -0.62], [0.1, 0.8, -0.77], [0, 0.805, -0.815], [-0.1, 0.8, -0.77], [-0.135, 0.775, -0.62], [-0.105, 0.735, -0.46]], 0.0105, chrome, 7, 30);
+    b.rbox(0.15, 0.14, 0.24, 0, 0.2, -0.34, 0.04, hull(IRON));
+    {
+      const e2 = [[-0.16, 0.315, 0.255, 0.105, 0.12], [-0.28, 0.345, 0.215, 0.105, 0.15], [-0.42, 0.325, 0.18, 0.105, 0.155], [-0.56, 0.315, 0.15, 0.105, 0.16], [-0.66, 0.29, 0.165, 0.105, 0.15], [-0.72, 0.25, 0.2, 0.105, 0.13]];
+      b.loft(e2.map(([z, t, l, x0, x1]) => [[x0 - 0.03, t, z], [x1 - 0.012, t - 0.012, z], [x1, (t + l) / 2, z], [x1 - 0.012, l + 0.012, z], [x0 - 0.03, l, z]]), shine(SILVER4));
+      b.rbox(6e-3, 0.035, 0.1, 0.158, 0.225, -0.5, 3e-3, hull("#dfe3e8"));
+      for (const [y, z] of [[0.3, -0.24], [0.215, -0.24], [0.19, -0.64], [0.275, -0.66]]) b.ball(6e-3, 0.01, 0.01, 0.148, y, z, bare(DARK2), 0, 5);
+    }
+    b.bar([[-0.03, 0.22, -0.22], [-0.09, 0.17, -0.3], [-0.125, 0.175, -0.4]], 0.022, hull("#8d929c"), 8);
+    b.bar([[-0.125, 0.18, -0.39], [-0.128, 0.215, -0.48], [-0.128, 0.215, -0.72], [-0.126, 0.19, -0.77]], 0.062, hull("#2f2e38"), 12);
+    b.loft([[-0.46, 0.245, 0.185], [-0.58, 0.262, 0.168], [-0.72, 0.25, 0.18]].map(([z, t, l]) => [[-0.184, t, z], [-0.198, (t + l) / 2, z], [-0.184, l, z], [-0.176, l, z], [-0.176, t, z]]), shine(SILVER4));
+    for (const y of [0.197, 0.217, 0.237]) b.bar([[-0.197, y, -0.52], [-0.198, y, -0.67]], 55e-4, bare(PIT17), 5);
+    b.bar([[-0.125, 0.165, -0.76], [-0.125, 0.155, -0.805]], 0.014, hull(DARK2), 7);
+    shock(b, [0.1, 0.44, -0.66], [0.1, F6.rear.r + 0.04, F6.rear.z - 0.03], 0.024, CHROME5);
+    guard(b, F6.rear, 0.9, 2.5, 0.06, 0.045, hull("#2b2a33"), { deep: 0.02, n: 8 });
   });
   on(PART.BARS, (b) => {
-    b.bar([[0, 1.02, Z(1.02)], [0, 0.5, Z(0.5)]], 0.03, cream, 9);
-    b.bar([[0, 0.5, Z(0.5)], [0.062, 0.44, Z(0.44)], [0.075, F.front.r, F.front.z]], 0.019, hull(STEEL2), 7);
-    shock(b, [0.075, 0.44, Z(0.42) + 0.01], [0.075, 0.25, F.front.z - 0.03], 0.02, CHROME);
-    guard(b, F.front, 0.1, 3, 0.088, 0.03, cream, { deep: 0.085, taper: 0.3, n: 13 });
-    b.bar([[0, F.front.r + 0.305, F.front.z + 0.06], [0, F.front.r + 0.27, F.front.z + 0.15]], 9e-3, chrome, 5);
-    pod(b, [[Z(1.05) + 0.1, 1.11, 0.062, 1.01], [Z(1.05) + 0.04, 1.14, 0.098, 0.985], [Z(1.05) - 0.04, 1.135, 0.092, 0.985], [Z(1.05) - 0.105, 1.09, 0.05, 1.01]], cream, 0.5);
-    lamp(b, 0, 1.062, Z(1.05) + 0.1, 0.064, CHROME, 0.05);
-    b.at(0, 1.13, Z(1.05) - 0.035, 0, () => {
-      b.lathe([[0.042, 0], [0.042, 0.012]], 0, 0, 0, chrome, 14);
-      b.lathe([[0.038, 0.012], [0, 0.013]], 0, 0, 0, bare("#f6efe0"), 12);
-    }, -0.35);
-    both((s) => b.loft([[0.07, 1.065, 0.315, 0.042], [0.16, 1.062, 0.285, 0.032], [0.245, 1.057, 0.25, 0.024]].map(([x, y, z, r]) => [[s * x, y + r, z], [s * x, y, z + r], [s * x, y - r, z], [s * x, y, z - r]]), cream));
-    bars(b, F, [[0.23, 1.057, 0.255]], { c: CHROME, mirror: CHROME, grip: "#8a4b34", r: 0.017, lift: 0.15 });
+    b.bar([[0, 1, Z(1)], [0, 0.5, Z(0.5)]], 0.03, paint, 9);
+    b.bar([[0, 0.5, Z(0.5)], [0.062, 0.44, Z(0.44)], [0.078, 0.3, F6.front.z - 0.075], [0.078, F6.front.r, F6.front.z]], 0.021, hull(STEEL2), 8);
+    shock(b, [0.078, 0.44, Z(0.42) + 0.02], [0.078, 0.25, F6.front.z - 0.01], 0.021, CHROME5);
+    across(b, 0.06, 0.098, F6.front.r, F6.front.z, 0.03, hull(BRONZE2), 0.026, 12);
+    const M = body(b, [[0.93, [[0, 0.405], [0.025, 0.4], [0.034, 0.385], [0.026, 0.375], [0, 0.378]]], [0.88, [[0, 0.462], [0.055, 0.45], [0.072, 0.405], [0.066, 0.372], [0, 0.385]]], [0.8, [[0, 0.512], [0.075, 0.496], [0.098, 0.425], [0.092, 0.35], [0, 0.4]]], [0.68, [[0, 0.545], [0.085, 0.526], [0.112, 0.43], [0.104, 0.3], [0, 0.465]]], [0.56, [[0, 0.535], [0.08, 0.516], [0.104, 0.42], [0.098, 0.29], [0, 0.47]]], [0.475, [[0, 0.49], [0.06, 0.474], [0.08, 0.4], [0.076, 0.31], [0, 0.42]]], [0.43, [[0, 0.42], [0.035, 0.412], [0.05, 0.38], [0.046, 0.34], [0, 0.36]]]], paint);
+    line(b, M, "t", [[0, 0.9], [0, 0.79], [0, 0.7]], CHROME5, 6e-3);
+    b.bar([[-0.02, 0.5, 0.838], [0, 0.508, 0.842], [0.02, 0.5, 0.838]], 7e-3, chrome, 5);
+    const HD = body(b, [[0.44, [[0, 1.142], [0.058, 1.12], [0.082, 1.062], [0.058, 1.004], [0, 0.982]]], [0.37, [[0, 1.16], [0.076, 1.135], [0.102, 1.064], [0.074, 0.985], [0, 0.962]]], [0.28, [[0, 1.158], [0.086, 1.13], [0.116, 1.06], [0.072, 0.985], [0, 0.962]]], [0.205, [[0, 1.105], [0.076, 1.092], [0.104, 1.05], [0.06, 1], [0, 0.985]]]], paint);
+    lamp(b, 0, 1.062, 0.44, 0.078, CHROME5, 0.03);
+    mark(b, HD, "t", [[0, 0.305], [0.05, 0.3], [0.062, 0.262], [0.045, 0.225], [0, 0.218]], "#d5d9e0", { lift: 6e-3 });
+    mark(b, HD, "t", [[0, 0.292], [0.04, 0.288], [0.048, 0.262], [0.034, 0.238], [0, 0.232]], "#2b3a45", { lift: 0.01 });
+    both((s) => {
+      b.loft([[0.085, 1.058, 0.262, 0.04], [0.16, 1.054, 0.25, 0.033], [0.235, 1.048, 0.236, 0.026]].map(([x, y, z, r]) => Array.from({ length: 8 }, (_, i) => [s * x, y + Math.sin(i * 0.785) * r, z + Math.cos(i * 0.785) * r])), paint);
+      b.rbox(0.05, 0.046, 0.05, s * 0.245, 1.022, 0.23, 0.014, chrome);
+    });
+    bars(b, F6, [[0.235, 1.048, 0.236]], { c: CHROME5, mirror: CHROME5, grip: MAT, r: 0.017, lift: 0.2 });
   });
   on(PART.STAND, (b) => {
-    for (const s of [-1, 1]) b.bar([[s * F.stand.x, F.stand.y, F.stand.z], [s * 0.12, 0.012, F.stand.z - 0.05]], 0.012, hull(BLACK2), 6);
+    for (const s of [-1, 1]) b.bar([[s * F6.stand.x, F6.stand.y, F6.stand.z], [s * 0.12, 0.012, F6.stand.z - 0.05]], 0.012, hull(BLACK2), 6);
   });
 } };
-var W2 = "#f6efe0";
-var BIKES = [panigale, cruiser, gs, ktm, thruxton, vespa];
+
+// src/world/bikeModels.ts
+var BIKES = [panigale, softail, gs, ktm, thruxton, vespa];
 
 // src/world/Speedway.ts
-import * as THREE10 from "three";
+import * as THREE11 from "three";
 
 // src/world/Environment.ts
-import * as THREE9 from "three";
+import * as THREE10 from "three";
 
 // src/world/Sharks.ts
-import * as THREE6 from "three";
+import * as THREE7 from "three";
 
 // src/world/sharkBody.ts
-import * as THREE4 from "three";
+import * as THREE5 from "three";
 var RIG2 = (
   /* glsl */
   `
@@ -2970,23 +4215,23 @@ var FRAG = (
     float gloss=smoothstep(.93,.95,dot(N,normalize(uKey+normalize(cameraPosition-vW)))); c+=gloss*.22*step(.5,vSkin)*uKeyCol;
     c=mix(c,vec3(.98,.98,.94)*mix(1.,.6,uNight),(1.-smoothstep(.0,.035,abs(vW.y-uSea-.012)))*.85*step(-50.,uSea)); gl_FragColor=vec4(sea(c)*(1.+(hash(floor(gl_FragCoord.xy))-.5)*.04),1.); }`
 );
-var INK = (
+var INK2 = (
   /* glsl */
   `varying vec3 vW; uniform vec3 uInk; ${SEA} void main(){ gl_FragColor=vec4(sea(uInk),1.); }`
 );
 
 // src/world/attack.ts
-import * as THREE5 from "three";
-var e = new THREE5.Euler();
-var v2 = new THREE5.Vector3();
-var JAWS = new THREE5.Vector3(0, -0.13, 1.16);
-var ACROSS = new THREE5.Quaternion().setFromRotationMatrix(new THREE5.Matrix4().makeBasis(new THREE5.Vector3(0, 0, 1), new THREE5.Vector3(1, 0, 0), new THREE5.Vector3(0, 1, 0)));
+import * as THREE6 from "three";
+var e = new THREE6.Euler();
+var v2 = new THREE6.Vector3();
+var JAWS = new THREE6.Vector3(0, -0.13, 1.16);
+var ACROSS = new THREE6.Quaternion().setFromRotationMatrix(new THREE6.Matrix4().makeBasis(new THREE6.Vector3(0, 0, 1), new THREE6.Vector3(1, 0, 0), new THREE6.Vector3(0, 1, 0)));
 
 // src/world/ShoreLife.ts
 import "three";
 
 // src/world/creatures.ts
-import * as THREE7 from "three";
+import * as THREE8 from "three";
 var PAINT = { PLAIN: 0, CLOWN: 1, TANG: 2, BUTTERFLY: 3, PARROT: 4, SHELL: 5, BELLY: 6, JELLY: 7, SPOTS: 8 };
 var TAU = Math.PI * 2;
 var RIG3 = (
@@ -3039,7 +4284,7 @@ var FRAG2 = (
     if(vW.y<uSea+.05&&uSea>-50.) c=mix(c,vec3(.98,.98,.94)*mix(1.,.6,uNight),(1.-smoothstep(.0,.022,abs(vW.y-uSea-.008)))*.8);
     gl_FragColor=vec4(sea(c)*(1.+(hash(floor(gl_FragCoord.xy))-.5)*.04),1.); }`
 );
-var INK2 = (
+var INK3 = (
   /* glsl */
   `varying vec3 vW; uniform vec3 uInk; ${SEA2} void main(){ gl_FragColor=vec4(sea(uInk),1.); }`
 );
@@ -3085,13 +4330,13 @@ function palm(b, h = 4.4, lean = 0.9, seed = 0) {
       return [cx + s * (r - out * 0.25) + c * w, cy + 0.06 + y - out * 0.62, cz + c * (r - out * 0.25) - s * w];
     };
     b.surface(2, rows, (u, v3) => ({ p: put(u, v3), n: [s * 0.25 + c * (u - 0.5) * 0.9, 0.85, c * 0.25 - s * (u - 0.5) * 0.9], c: i % 2 ? LEAF : LEAF2 }), { fx: FX.LEAF });
-    const L = [], R = [];
+    const L = [], R4 = [];
     for (let j = 0; j <= rows; j++) {
       L.push(put(0, j / rows));
-      R.push(put(1, j / rows));
+      R4.push(put(1, j / rows));
     }
     b.polyline(L, false, true);
-    b.polyline(R, false, true);
+    b.polyline(R4, false, true);
     b.polyline([put(0.5, 0), put(0.5, 0.3), put(0.5, 0.65), put(0.5, 1)], false, true);
   }
 }
@@ -3113,7 +4358,7 @@ var LEAF22 = "#9dbf58";
 var grain = (c, o = {}) => ({ c, fx: FX.GRAIN, ...o });
 var hull3 = (c, o = {}) => ({ c, ink: "hull", ...o });
 var START2 = 0;
-var GREEN = 5;
+var GREEN2 = 5;
 var NIGHT = 8;
 var Signs = class {
   texture;
@@ -3130,10 +4375,10 @@ var Signs = class {
     canvas.width = this.W;
     canvas.height = this.H;
     this.c = canvas.getContext("2d");
-    const F = '"Nunito Variable","Segoe UI",sans-serif';
+    const F7 = '"Nunito Variable","Segoe UI",sans-serif';
     const text = (s, x, y, size, col, max, align = "center", w = 900) => {
       const c = this.c;
-      c.font = `${w} ${size}px ${F}`;
+      c.font = `${w} ${size}px ${F7}`;
       c.textAlign = align;
       c.textBaseline = "middle";
       c.fillStyle = col;
@@ -3184,10 +4429,10 @@ var Signs = class {
       c.stroke();
     });
     this.jobs.forEach((f) => f());
-    this.texture = new THREE10.CanvasTexture(canvas);
-    this.texture.colorSpace = THREE10.NoColorSpace;
+    this.texture = new THREE11.CanvasTexture(canvas);
+    this.texture.colorSpace = THREE11.NoColorSpace;
     this.texture.generateMipmaps = true;
-    this.texture.minFilter = THREE10.LinearMipmapLinearFilter;
+    this.texture.minFilter = THREE11.LinearMipmapLinearFilter;
     this.texture.anisotropy = 4;
     void document.fonts?.ready.then(() => {
       this.jobs.forEach((f) => f());
@@ -3213,15 +4458,15 @@ var Speedway = class {
     const U = house.uniforms, M = house.mats, keep = (o) => {
       this.own.push(o);
       return o;
-    }, signs = new Signs(cars), dark = keep(new THREE10.DataTexture(new Uint8Array(4), 1, 1));
+    }, signs = new Signs(cars), dark = keep(new THREE11.DataTexture(new Uint8Array(4), 1, 1));
     dark.needsUpdate = true;
     keep(signs.texture);
-    const size = high ? 2048 : 1024, rt = keep(shadowTarget(size)), cam = new THREE10.OrthographicCamera(-66, 66, 60, -60, 1, 200), key = U.uKey.value;
-    cam.position.copy(key).multiplyScalar(90).add(new THREE10.Vector3(SPEEDWAY.cx - 2, 0, SPEEDWAY.cz));
+    const size = high ? 2048 : 1024, rt = keep(shadowTarget(size)), cam = new THREE11.OrthographicCamera(-66, 66, 60, -60, 1, 200), key = U.uKey.value;
+    cam.position.copy(key).multiplyScalar(90).add(new THREE11.Vector3(SPEEDWAY.cx - 2, 0, SPEEDWAY.cz));
     cam.lookAt(SPEEDWAY.cx - 2, 0, SPEEDWAY.cz);
     cam.updateMatrixWorld();
-    const my = this.uniforms = { ...U, uShadow: { value: rt.depthTexture }, uShMat: { value: new THREE10.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse) }, uShCfg: { value: new THREE10.Vector3(1 / size, 14e-4, 1) }, uAO: { value: dark }, uAORect: { value: new THREE10.Vector4(0, 0, 1, 1) }, uCast: { value: dark }, uCastRect: { value: new THREE10.Vector4(0, 0, 1, 1) }, uAtlas: { value: signs.texture }, uLamp: { value: this.lights } };
-    const paint = (s) => keep(new THREE10.ShaderMaterial({ uniforms: my, vertexShader: s.vertexShader, fragmentShader: s.fragmentShader, defines: { ...s.defines }, side: s.side }));
+    const my = this.uniforms = { ...U, uShadow: { value: rt.depthTexture }, uShMat: { value: new THREE11.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse) }, uShCfg: { value: new THREE11.Vector3(1 / size, 14e-4, 1) }, uAO: { value: dark }, uAORect: { value: new THREE11.Vector4(0, 0, 1, 1) }, uCast: { value: dark }, uCastRect: { value: new THREE11.Vector4(0, 0, 1, 1) }, uAtlas: { value: signs.texture }, uLamp: { value: this.lights } };
+    const paint = (s) => keep(new THREE11.ShaderMaterial({ uniforms: my, vertexShader: s.vertexShader, fragmentShader: s.fragmentShader, defines: { ...s.defines }, side: s.side }));
     this.mats = { fill: paint(M.fill), decal: paint(M.decal) };
     const b = new MeshBatch((x, y, z, _nx, ny) => {
       const hall = HALL.wings.some((w) => x > HALL.x0 - 0.3 && x < HALL.x1 + 2.5 && z > w.z0 - 1 && z < w.z1 + 1) ? 0.62 * Math.min(1, 1 - Math.max(0, x - HALL.x1) / 2.8) * (0.7 + 0.3 * ny) : 0;
@@ -3236,7 +4481,7 @@ var Speedway = class {
     this.furniture(b, signs.uv);
     this.roofs(b, signs.uv);
     const add = (g, m, order, close) => {
-      const x = new THREE10.Mesh(keep(g), m);
+      const x = new THREE11.Mesh(keep(g), m);
       x.frustumCulled = false;
       x.matrixAutoUpdate = false;
       x.renderOrder = order;
@@ -3252,10 +4497,10 @@ var Speedway = class {
       for (const [q, n] of [[drawn, top.fill], [this.hulls, top.hull], [this.boards, top.decal]]) q.geometry.setDrawRange(0, off ? n : Infinity);
       ink.geometry.instanceCount = off ? top.edge : all;
     };
-    this.grass = add(this.meadow(), keep(new THREE10.ShaderMaterial({ uniforms: my, vertexShader: GRASS_VERT, fragmentShader: GRASS_FRAG, side: THREE10.DoubleSide })), 1, true);
+    this.grass = add(this.meadow(), keep(new THREE11.ShaderMaterial({ uniforms: my, vertexShader: GRASS_VERT, fragmentShader: GRASS_FRAG, side: THREE11.DoubleSide })), 1, true);
     this.tufts = this.grass.geometry.instanceCount;
     {
-      const x = new THREE10.Mesh(fill, M.depth);
+      const x = new THREE11.Mesh(fill, M.depth);
       x.frustumCulled = false;
       this.scene.add(x);
       const r = house.renderer, was = r.getRenderTarget();
@@ -3267,16 +4512,16 @@ var Speedway = class {
     house.group.add(this.group);
   }
   house;
-  group = new THREE10.Group();
+  group = new THREE11.Group();
   uniforms;
   mats;
   near = [];
   own = [];
-  scene = new THREE10.Scene();
+  scene = new THREE11.Scene();
   lights = new Float32Array(LIGHT_SLOTS * 4);
-  ball = new THREE10.Sphere(new THREE10.Vector3(SPEEDWAY.cx - 3, 1, SPEEDWAY.cz), 74);
-  pyramid = new THREE10.Frustum();
-  m = new THREE10.Matrix4();
+  ball = new THREE11.Sphere(new THREE11.Vector3(SPEEDWAY.cx - 3, 1, SPEEDWAY.cz), 74);
+  pyramid = new THREE11.Frustum();
+  m = new THREE11.Matrix4();
   grass;
   tufts;
   /** close enough for ink and small things */
@@ -3317,11 +4562,11 @@ var Speedway = class {
     const { z, half, w0, w1, x0, x1 } = BRIDGE, a = 20.2, e2 = YARD.x0 + 0.02, n = 70, at = (u) => a + (e2 - a) * u, ease = (x, p, q) => {
       const k = Math.min(1, Math.max(0, (x - p) / (q - p)));
       return k * k * (3 - 2 * k);
-    }, wide = (x) => 1.95 + (half - 1.95) * ease(x, 20.4, 25.5), slope = (x) => (deckAt(x + 0.1) - deckAt(x - 0.1)) / 0.2, C = { fx: FX.ROAD };
+    }, wide = (x) => 1.95 + (half - 1.95) * ease(x, 20.4, 25.5), slope = (x) => (deckAt(x + 0.1) - deckAt(x - 0.1)) / 0.2, C5 = { fx: FX.ROAD };
     const strip = (p, q, c, y2 = 0.014) => b.surface(n, 1, (u, v3) => {
       const x = at(u), s = slope(x), l = Math.hypot(1, s), w = wide(x), k = v3 ? q : p;
       return { p: [x, deckAt(x) + y2, z + (Math.abs(k) >= 1 ? k * w : k * (w - 0.32 * ease(x, 20.6, 24)))], n: [-s / l, 1 / l, 0], c };
-    }, C);
+    }, C5);
     strip(-1, -0.9999, WHITE);
     strip(0.9999, 1, WHITE);
     strip(-0.9999, 0.9999, ASPHALT);
@@ -3364,24 +4609,24 @@ var Speedway = class {
     }
   }
   road(b) {
-    const T2 = TRACK, n = SAMPLES / 2, P = (i, side, y) => {
+    const T2 = TRACK, n = SAMPLES / 2, P2 = (i, side, y) => {
       const k = i * 2 % SAMPLES;
       return [T2.x[k] + T2.dz[k] * side, y, T2.z[k] - T2.dx[k] * side];
     }, up = [0, 1, 0];
-    const line = new Float32Array(SAMPLES);
+    const line2 = new Float32Array(SAMPLES);
     for (let i = 0; i < SAMPLES; i++) {
       let s = 0;
       for (let o = -14; o <= 14; o++) s += T2.bend[(i + o + SAMPLES) % SAMPLES];
-      line[i] = Math.max(-1, Math.min(1, s / 29 * 16)) * (HALF - 1.7);
+      line2[i] = Math.max(-1, Math.min(1, s / 29 * 16)) * (HALF - 1.7);
     }
     const cross = [-HALF, -HALF + 0.22, -HALF + 0.2201, -3, -1.9, -0.9, 0, 0.9, 1.9, 3, HALF - 0.2201, HALF - 0.22, HALF], mix = (t) => t > 0.66 ? "#5a5560" : t > 0.33 ? "#635e68" : ASPHALT;
     b.surface(n, cross.length - 1, (u, v3) => {
       const i = Math.round(u * n), s = cross[Math.round(v3 * (cross.length - 1))], edge = Math.abs(s) > HALF - 0.2201 && Math.abs(s) >= HALF - 0.22;
-      return { p: P(i, s, 0.016), n: up, c: edge ? WHITE : mix(1 - Math.abs(s - line[i * 2 % SAMPLES]) / 1.7) };
+      return { p: P2(i, s, 0.016), n: up, c: edge ? WHITE : mix(1 - Math.abs(s - line2[i * 2 % SAMPLES]) / 1.7) };
     }, { fx: FX.ROAD });
     const curb = (from, to, side) => {
       for (let i = from; i < to; i++) {
-        const c = i % 2 ? RED : WHITE, s0 = side * HALF, s1 = side * (HALF + 0.8), a = P(i, s0, 0.018), d = P(i + 1, s0, 0.018), e2 = P(i, s1, 0.075), f = P(i + 1, s1, 0.075), g = P(i, s1 + side * 0.1, -0.04), h = P(i + 1, s1 + side * 0.1, -0.04);
+        const c = i % 2 ? RED : WHITE, s0 = side * HALF, s1 = side * (HALF + 0.8), a = P2(i, s0, 0.018), d = P2(i + 1, s0, 0.018), e2 = P2(i, s1, 0.075), f = P2(i + 1, s1, 0.075), g = P2(i, s1 + side * 0.1, -0.04), h = P2(i + 1, s1 + side * 0.1, -0.04);
         b.surface(1, 2, (u, v3) => ({ p: v3 === 0 ? u ? d : a : v3 < 1 ? u ? f : e2 : u ? h : g, n: up, c }), {});
         if (i === from) b.polyline([a, e2], false, true);
         b.polyline([e2, f], false, true);
@@ -3531,7 +4776,7 @@ var Speedway = class {
           const x = (i - 2) * 0.7;
           b.ball(0.25, 0.25, 0.06, x, 4.58, 0.2, { c: "#ff3b2a", glow: 1, ink: "none", lamp: START2 + i + 1 }, 0, 9);
         }
-        b.box(3.7, 0.12, 0.14, 0, 4.06, 0.1, { c: "#5dff7a", glow: 1, lamp: GREEN + 1, bottom: true });
+        b.box(3.7, 0.12, 0.14, 0, 4.06, 0.1, { c: "#5dff7a", glow: 1, lamp: GREEN2 + 1, bottom: true });
       });
     });
     for (const s of [-1, 1]) {
@@ -3649,21 +4894,21 @@ var Speedway = class {
       tint.push(c[0], c[1], c[2], flower ? 1 : 0);
       i++;
     }
-    const g = new THREE10.InstancedBufferGeometry(), P = [], I = [];
+    const g = new THREE11.InstancedBufferGeometry(), P2 = [], I = [];
     for (let i = 0; i < 5; i++) {
-      const a = i * 1.257, r = 0.2 + 0.06 * (i % 2), h = 0.72 + 0.28 * (i * 3 % 5) / 4, s = Math.sin(a), c = Math.cos(a), n = P.length / 3;
-      P.push(s * 0.1 - c * 0.09, 0, c * 0.1 + s * 0.09, s * 0.1 + c * 0.09, 0, c * 0.1 - s * 0.09, s * r * 1.7, h, c * r * 1.7);
+      const a = i * 1.257, r = 0.2 + 0.06 * (i % 2), h = 0.72 + 0.28 * (i * 3 % 5) / 4, s = Math.sin(a), c = Math.cos(a), n = P2.length / 3;
+      P2.push(s * 0.1 - c * 0.09, 0, c * 0.1 + s * 0.09, s * 0.1 + c * 0.09, 0, c * 0.1 - s * 0.09, s * r * 1.7, h, c * r * 1.7);
       I.push(n, n + 1, n + 2);
     }
     for (let i = 0; i < 5; i++) {
-      const n = P.length / 3, a = i * 1.257, b = a + 1;
-      P.push(0, 3.1, 0, Math.sin(a) * 0.26, 3.22, Math.cos(a) * 0.26, Math.sin(b) * 0.26, 3.22, Math.cos(b) * 0.26);
+      const n = P2.length / 3, a = i * 1.257, b = a + 1;
+      P2.push(0, 3.1, 0, Math.sin(a) * 0.26, 3.22, Math.cos(a) * 0.26, Math.sin(b) * 0.26, 3.22, Math.cos(b) * 0.26);
       I.push(n, n + 1, n + 2);
     }
-    g.setAttribute("position", new THREE10.BufferAttribute(new Float32Array(P), 3));
+    g.setAttribute("position", new THREE11.BufferAttribute(new Float32Array(P2), 3));
     g.setIndex(I);
-    g.setAttribute("aAt", new THREE10.InstancedBufferAttribute(new Float32Array(at), 4));
-    g.setAttribute("aTint", new THREE10.InstancedBufferAttribute(new Float32Array(tint), 4));
+    g.setAttribute("aAt", new THREE11.InstancedBufferAttribute(new Float32Array(at), 4));
+    g.setAttribute("aTint", new THREE11.InstancedBufferAttribute(new Float32Array(tint), 4));
     g.instanceCount = at.length / 4;
     return g;
   }
@@ -3671,7 +4916,7 @@ var Speedway = class {
   /** The start lights: how many red ones burn, and the green bar. */
   signal(red, green) {
     for (let i = 0; i < 5; i++) this.lights[(START2 + i) * 4 + 3] = i < red ? 1 : 0;
-    this.lights[GREEN * 4 + 3] = green ? 1 : 0;
+    this.lights[GREEN2 * 4 + 3] = green ? 1 : 0;
   }
   setQuality(high) {
     this.grass.geometry.instanceCount = high ? this.tufts : Math.round(this.tufts * 0.35);
@@ -3699,20 +4944,20 @@ var Speedway = class {
 };
 
 // src/reference/paintbox.ts
-import * as THREE11 from "three";
+import * as THREE12 from "three";
 var Paintbox = class {
-  bones = Array.from({ length: BONE.COUNT }, () => new THREE11.Matrix4());
+  bones = Array.from({ length: BONE.COUNT }, () => new THREE12.Matrix4());
   uniforms;
   mats;
-  size = new THREE11.Vector2();
+  size = new THREE12.Vector2();
   constructor(ink = 1.35, shadows = false) {
-    const v3 = (x, y, z) => ({ value: new THREE11.Vector3(x, y, z) }), none = new THREE11.DataTexture(new Uint8Array(4), 1, 1);
+    const v3 = (x, y, z) => ({ value: new THREE12.Vector3(x, y, z) }), none = new THREE12.DataTexture(new Uint8Array(4), 1, 1);
     none.needsUpdate = true;
     this.none = none;
-    const U = this.uniforms = { uBones: { value: this.bones }, uTime: { value: 0 }, uKey: { value: new THREE11.Vector3(...KEY_LIGHT).normalize() }, uKeyCol: v3(1.08, 1.02, 0.9), uShadeCol: v3(0.7, 0.63, 0.72), uRoomCol: v3(0.93, 0.84, 0.76), uRoof: { value: 0 }, uLamp: { value: new Float32Array(LIGHT_SLOTS * 4) }, uShadow: { value: null }, uShMat: { value: new THREE11.Matrix4() }, uShCfg: v3(1 / 2048, 11e-4, 0), uAO: { value: none }, uAORect: { value: new THREE11.Vector4(0, 0, 1, 1) }, uCast: { value: none }, uCastRect: { value: new THREE11.Vector4(0, 0, 1, 1) }, uHaze: v3(0.97, 0.78, 0.52), uGlow: { value: 1 }, uAch: { value: new Float32Array(achievements.length + 1) }, uAtlas: { value: none }, uPx: { value: 1 }, uUnitPx: { value: 1e-3 }, uInkPx: { value: ink }, uRes: { value: new THREE11.Vector2(1, 1) }, uInk: v3(0.165, 0.1, 0.08), uNight: { value: 0 } };
-    const mat = (vertexShader, fragmentShader, side, defines = {}) => new THREE11.ShaderMaterial({ uniforms: U, vertexShader, fragmentShader, side, defines: shadows ? defines : { ...defines, NO_SHADOW: "" } });
+    const U = this.uniforms = { uBones: { value: this.bones }, uTime: { value: 0 }, uKey: { value: new THREE12.Vector3(...KEY_LIGHT).normalize() }, uKeyCol: v3(1.08, 1.02, 0.9), uShadeCol: v3(0.7, 0.63, 0.72), uRoomCol: v3(0.93, 0.84, 0.76), uRoof: { value: 0 }, uLamp: { value: new Float32Array(LIGHT_SLOTS * 4) }, uShadow: { value: null }, uShMat: { value: new THREE12.Matrix4() }, uShCfg: v3(1 / 2048, 11e-4, 0), uAO: { value: none }, uAORect: { value: new THREE12.Vector4(0, 0, 1, 1) }, uCast: { value: none }, uCastRect: { value: new THREE12.Vector4(0, 0, 1, 1) }, uHaze: v3(0.97, 0.78, 0.52), uGlow: { value: 1 }, uAch: { value: new Float32Array(achievements.length + 1) }, uAtlas: { value: none }, uPx: { value: 1 }, uUnitPx: { value: 1e-3 }, uInkPx: { value: ink }, uRes: { value: new THREE12.Vector2(1, 1) }, uInk: v3(0.165, 0.1, 0.08), uNight: { value: 0 } };
+    const mat = (vertexShader, fragmentShader, side, defines = {}) => new THREE12.ShaderMaterial({ uniforms: U, vertexShader, fragmentShader, side, defines: shadows ? defines : { ...defines, NO_SHADOW: "" } });
     this.ink = ink;
-    this.mats = { fill: mat(HOUSE_VERT, HOUSE_FRAG, THREE11.DoubleSide), hull: mat(HULL_VERT, INK_FRAG, THREE11.BackSide), edge: mat(EDGE_VERT, EDGE_FRAG, THREE11.DoubleSide), decal: mat(HOUSE_VERT, HOUSE_FRAG, THREE11.DoubleSide, { DECAL: "" }), depth: mat(DEPTH_VERT, DEPTH_FRAG, THREE11.DoubleSide) };
+    this.mats = { fill: mat(HOUSE_VERT, HOUSE_FRAG, THREE12.DoubleSide), hull: mat(HULL_VERT, INK_FRAG, THREE12.BackSide), edge: mat(EDGE_VERT, EDGE_FRAG, THREE12.DoubleSide), decal: mat(HOUSE_VERT, HOUSE_FRAG, THREE12.DoubleSide, { DECAL: "" }), depth: mat(DEPTH_VERT, DEPTH_FRAG, THREE12.DoubleSide) };
   }
   none;
   ink;
@@ -3882,7 +5127,7 @@ function bounce(s, nx, nz, arm) {
 
 // src/reference/trackModel.ts
 var TrackModel = class {
-  group = new THREE12.Group();
+  group = new THREE13.Group();
   paint;
   /** what stands in the way: `collisions.free(x, z, radius)` */
   collisions = new CollisionSystem();

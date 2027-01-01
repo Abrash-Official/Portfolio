@@ -27,10 +27,10 @@
    AS A PICTURE ON A PAGE: <iframe src="moves.html?embed&move=swim"> is transparent, with no buttons.
    ===================================================================== */
 // src/reference/movesModel.ts
-import * as THREE8 from "three";
+import * as THREE9 from "three";
 
 // src/avatar/GhibliAvatar.ts
-import * as THREE7 from "three";
+import * as THREE8 from "three";
 
 // src/avatar/geo.ts
 import * as THREE from "three";
@@ -256,7 +256,171 @@ function bucket(pieces, defaults) {
 }
 
 // src/avatar/body.ts
+import * as THREE3 from "three";
+
+// src/avatar/grasp.ts
 import * as THREE2 from "three";
+
+// src/avatar/handShape.ts
+var KNUCKLES = [V(0.335, 0.96, 0.03), V(0.115, 1.04, 0.065), V(-0.105, 1.01, 0.045), V(-0.315, 0.9, -0.01)];
+function fingerBones() {
+  const fingers = [[0.48, 0.31, 0.22, 0.117, 10, 20, 10, 0.07], [0.53, 0.35, 0.23, 0.119, 17, 25, 12, 0.015], [0.49, 0.33, 0.22, 0.114, 25, 29, 14, -0.045], [0.38, 0.24, 0.19, 0.1, 33, 30, 14, -0.12]].map(([l1, l2, l3, w, b1, b2, b3, side], i) => {
+    const pts = [KNUCKLES[i]], ups = [];
+    let ang = 0;
+    [[l1, b1], [l2, b2], [l3, b3]].forEach(([l, b]) => {
+      ang += rad(b);
+      const d = V(side, Math.cos(ang), -Math.sin(ang)).normalize();
+      pts.push(pts[pts.length - 1].clone().addScaledVector(d, l));
+      ups.push(V(0, Math.sin(ang), Math.cos(ang)));
+    });
+    return { pts, ups, up: ups[2], w: [w, w * 0.94, w * 0.86, w * 0.74] };
+  });
+  fingers.push({ pts: [V(0.37, 0.58, -0.12), V(0.535, 0.86, -0.17), V(0.62, 1.13, -0.21), V(0.645, 1.35, -0.26)], ups: [], up: V(0.8, 0.05, 0.6).normalize(), w: [0.132, 0.122, 0.112, 0.088] });
+  return fingers;
+}
+
+// src/avatar/grasp.ts
+var HAND_MARK = { thumb: 1.0001, skin: 1.0002 };
+var barIn = (r) => V(0.1, 0.7, -0.185 - r);
+var Grasp = class {
+  constructor(geos, palms) {
+    this.palms = palms;
+    const F = fingerBones();
+    F[4].pts.unshift(V(0.16, 0.18, -0.06));
+    this.width = F.map((f) => f.w);
+    for (const f of F) for (let i = 0; i + 1 < f.pts.length; i++) this.rest.push({ from: f.pts[i], to: f.pts[i + 1], q: new THREE2.Quaternion(), at: V() });
+    this.hands = palms.map((P2, n) => geos.map((geo) => this.patch(geo, n, P2)));
+  }
+  palms;
+  rest = [];
+  hands;
+  now = [{ r: 0, k: 0 }, { r: 0, k: 0 }];
+  want = [{ r: 0, k: 0 }, { r: 0, k: 0 }];
+  width;
+  patch(geo, n, P2) {
+    const L = geo.attributes.aLimb, X = geo.attributes.position, N2 = geo.attributes.normal, out = { geo, idx: [], p: [], n: [], a: [], b: [], w: [] }, v2 = V();
+    for (let i = 0; i < L.count; i++) {
+      const z = L.getZ(i);
+      if (L.getW(i) !== n || z < 1.00005) continue;
+      v2.fromBufferAttribute(X, i).sub(P2.at);
+      const p = V(v2.dot(P2.f), v2.dot(P2.d), v2.dot(P2.o));
+      v2.fromBufferAttribute(N2, i);
+      const [a, b, w] = this.weigh(p, z < 1.00015);
+      out.idx.push(i);
+      out.p.push(p);
+      out.n.push(V(v2.dot(P2.f), v2.dot(P2.d), v2.dot(P2.o)));
+      out.a.push(a);
+      out.b.push(b);
+      out.w.push(w);
+    }
+    return out;
+  }
+  /** Which bones a point hangs on: bone a, and with weight w bone b. -1 is the palm. */
+  weigh(p, thumb) {
+    const first = thumb ? [12] : [0, 3, 6, 9];
+    let best = 9, at = -1, t = 0;
+    for (const f2 of first) for (let i = f2; i < f2 + (thumb ? 4 : 3); i++) {
+      const B2 = this.rest[i], d = B2.to.clone().sub(B2.from), u = clamp(p.clone().sub(B2.from).dot(d) / d.lengthSq(), 0, 1), q = B2.from.clone().addScaledVector(d, u).distanceTo(p);
+      if (q < best - 1e-6) {
+        best = q;
+        at = i;
+        t = u;
+      }
+    }
+    const f = thumb ? 12 : at - at % 3, last = f + (thumb ? 3 : 2), B = this.rest[at], l = B.to.distanceTo(B.from), e = 0.11;
+    if (!thumb) {
+      if (at === f && t * l < 0.16) {
+        const k = this.rest[f], s = p.clone().sub(k.from).dot(k.to.clone().sub(k.from).normalize()), ball = this.rest[12], d = ball.to.clone().sub(ball.from), u = clamp(p.clone().sub(ball.from).dot(d) / d.lengthSq(), 0, 1), w = smooth(-0.13, 0.16, s);
+        if (w > 0.01) return [-1, f, w];
+        return [-1, 12, smooth(0.36, 0.16, ball.from.clone().addScaledVector(d, u).distanceTo(p)) * smooth(0.05, 0.5, u)];
+      }
+    } else if (at === f && t * l < 0.2) return [-1, 12, mix(0.5, 1, t * l / 0.2)];
+    const into = t * l, left = l - into;
+    if (into < e && at > f) return [at - 1, at, 0.5 + 0.5 * into / e];
+    if (left < e && at < last) return [at, at + 1, 0.5 - 0.5 * left / e];
+    return [at, at, 0];
+  }
+  /** Asks for a grip on a bar of radius `r` (in the figure's units), closed by `k`. It lasts until the next `settle`. */
+  take(n, r, k) {
+    this.want[n].r = r;
+    this.want[n].k = k;
+  }
+  /** Closes or opens the hands, if anything about them has changed. */
+  settle() {
+    for (let n = 0; n < 2; n++) {
+      const W = this.want[n], O = this.now[n], r = W.k ? W.r : O.r;
+      if (Math.abs(W.k - O.k) > 4e-3 || W.k === 0 !== (O.k === 0) || W.k > 0 && Math.abs(r - O.r) > 2e-3) {
+        this.lay(r, W.k);
+        for (const h of this.hands[n]) this.write(h, this.palms[n]);
+        O.k = W.k;
+        O.r = r;
+      }
+      W.k = 0;
+    }
+  }
+  /** Lays the bones round the bar: every joint sits as far from its middle as lets the bone in front of it rest on the surface. */
+  lay(r, k) {
+    const C = barIn(r), x = V(1, 0, 0);
+    for (let f = 0; f < 5; f++) {
+      const thumb = f > 3, first = thumb ? 12 : f * 3, count = thumb ? 4 : 3, W = this.width[f], way = thumb ? -1 : 1, aside = [0.4, 0.52, 0.6, 0.62], goal = this.rest[first].from.clone(), walk = goal.clone();
+      for (let i = 0; i < count; i++) {
+        const B = this.rest[first + i], d = B.to.clone().sub(B.from), l = d.length(), dx = thumb ? aside[i] - goal.x : d.x, flat = Math.sqrt(Math.max(0.01, l * l - dx * dx)), skin = r + W[Math.min(3, thumb ? Math.max(0, i - 1) : i)] * (thumb ? 1.02 : 0.96), R = Math.sqrt(skin * skin + flat * flat * 0.25);
+        const y = goal.y - C.y, z = goal.z - C.z, D = Math.hypot(y, z) || 1e-3, cos = clamp((D * D + R * R - flat * flat) / (2 * D * R), -1, 1), a = Math.atan2(y, z) + way * Math.acos(cos), to = V(0, C.y + Math.sin(a) * R, C.z + Math.cos(a) * R), T = to.clone().sub(goal).setX(0).setLength(flat).setX(dx).normalize(), D0 = d.clone().normalize();
+        const q = new THREE2.Quaternion();
+        if (thumb) {
+          q.setFromUnitVectors(D0, T);
+          if (i) {
+            const nail = V(0.8, 0.05, 0.6).applyQuaternion(q), mid = goal.clone().addScaledVector(T, l * 0.5), away = V(0, mid.y - C.y, mid.z - C.z).normalize();
+            nail.addScaledVector(T, -nail.dot(T)).normalize();
+            away.addScaledVector(T, -away.dot(T)).normalize();
+            const turn = Math.atan2(nail.clone().cross(away).dot(T), nail.dot(away));
+            q.premultiply(new THREE2.Quaternion().setFromAxisAngle(T, turn * [0, 0.5, 0.85, 1][i]));
+          }
+        } else {
+          const a0 = Math.atan2(-D0.z, D0.y), a1 = Math.atan2(-T.z, T.y);
+          const turn = ((a1 - a0) % 6.28319 + 7.5) % 6.28319 - 1.2169;
+          q.setFromAxisAngle(x, -turn);
+          B.q.setFromAxisAngle(x, -turn * k);
+        }
+        goal.addScaledVector(thumb ? T : D0.clone().applyQuaternion(q), l);
+        if (thumb) B.q.identity().slerp(q, k);
+        B.at.copy(walk);
+        walk.add(d.applyQuaternion(B.q));
+      }
+    }
+  }
+  write(h, P2) {
+    if (!h.idx.length) return;
+    const X = h.geo.attributes.position, N2 = h.geo.attributes.normal, p = V(), n = V(), u = V(), m = V();
+    let lo = Infinity, hi = 0;
+    h.idx.forEach((i, j) => {
+      p.set(0, 0, 0);
+      n.set(0, 0, 0);
+      for (const [b, w] of [[h.a[j], 1 - h.w[j]], [h.b[j], h.w[j]]]) {
+        if (w <= 0) continue;
+        if (b < 0) {
+          p.addScaledVector(h.p[j], w);
+          n.addScaledVector(h.n[j], w);
+          continue;
+        }
+        const B = this.rest[b];
+        p.addScaledVector(u.copy(h.p[j]).sub(B.from).applyQuaternion(B.q).add(B.at), w);
+        n.addScaledVector(m.copy(h.n[j]).applyQuaternion(B.q), w);
+      }
+      n.normalize();
+      u.copy(P2.at).addScaledVector(P2.f, p.x).addScaledVector(P2.d, p.y).addScaledVector(P2.o, p.z);
+      X.setXYZ(i, u.x, u.y, u.z);
+      u.set(0, 0, 0).addScaledVector(P2.f, n.x).addScaledVector(P2.d, n.y).addScaledVector(P2.o, n.z);
+      N2.setXYZ(i, u.x, u.y, u.z);
+      lo = Math.min(lo, i);
+      hi = Math.max(hi, i);
+    });
+    for (const A of [X, N2]) {
+      A.addUpdateRange(lo * 3, (hi - lo + 1) * 3);
+      A.needsUpdate = true;
+    }
+  }
+};
 
 // src/avatar/handData.ts
 var P = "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";
@@ -363,13 +527,13 @@ async function buildBody(onProgress) {
   const bones = (g, fn) => {
     const q = g.attributes.position, A = new Float32Array(q.count * 4), p = V();
     for (let i = 0; i < q.count; i++) A.set(fn(p.fromBufferAttribute(q, i), i), i * 4);
-    g.setAttribute("aLimb", new THREE2.BufferAttribute(A, 4));
+    g.setAttribute("aLimb", new THREE3.BufferAttribute(A, 4));
     return g;
   };
   const flex = (g, kind, limb2 = kind.limb ?? fixed) => {
     const q = g.attributes.position, A = new Float32Array(q.count * 3), p = V();
     for (let i = 0; i < q.count; i++) A.set(kind(p.fromBufferAttribute(q, i)), i * 3);
-    g.setAttribute("aFlex", new THREE2.BufferAttribute(A, 3));
+    g.setAttribute("aFlex", new THREE3.BufferAttribute(A, 3));
     return g.attributes.aLimb ? g : bones(g, limb2);
   };
   const JOINT = [
@@ -510,7 +674,7 @@ async function buildBody(onProgress) {
   const foldB = [[1.3, 1.665], [1.35, 1.695], [1.385, 1.66], [1.395, 1.56], [1.385, 1.43], [1.32, 1.32], [1.245, 1.245]];
   const bowlA = [[1.3, 1.655], [1.275, 1.6], [1.25, 1.54], [1.245, 1.45], [1.215, 1.375], [1.18, 1.3], [1.2, 1.225]];
   const dipOut = [[1.33, 1.72], [1.4, 1.825], [1.475, 1.84], [1.53, 1.73], [1.52, 1.58], [1.455, 1.43], [1.33, 1.29]];
-  const EC = [1.37, 1.48], earLoop = new THREE2.CatmullRomCurve3(earOut.map((p) => V(p[0], p[1], 0)), true, "centripetal").getPoints(96).map((p) => [Math.atan2(p.y - EC[1], p.x - EC[0]), Math.hypot(p.x - EC[0], p.y - EC[1])]).sort((a, b) => a[0] - b[0]);
+  const EC = [1.37, 1.48], earLoop = new THREE3.CatmullRomCurve3(earOut.map((p) => V(p[0], p[1], 0)), true, "centripetal").getPoints(96).map((p) => [Math.atan2(p.y - EC[1], p.x - EC[0]), Math.hypot(p.x - EC[0], p.y - EC[1])]).sort((a, b) => a[0] - b[0]);
   const earR = (ph) => {
     const phi = Math.atan2(Math.sin(ph), Math.cos(ph));
     let i = 0;
@@ -537,7 +701,7 @@ async function buildBody(onProgress) {
       const phi = u * TAU, back = v2 > 0.5, rho = back ? 2 - 2 * v2 : 2 * v2, r = earR(phi) * rho;
       return { p: place(EC[0] + Math.cos(phi) * r, EC[1] + Math.sin(phi) * r, back ? -0.17 * Math.sqrt(Math.max(0, 1 - rho * rho)) : lift(rho)) };
     }, { closed: true })), "aMat", [s > 0 ? 1 : 0]));
-    const line2 = (pts) => new THREE2.CatmullRomCurve3(pts.map((p) => V(p[0], p[1], 0)), false, "centripetal");
+    const line2 = (pts) => new THREE3.CatmullRomCurve3(pts.map((p) => V(p[0], p[1], 0)), false, "centripetal");
     const fill = (a, b, hex2, d) => {
       const A = line2(a), B = line2(b);
       onHead(grid(12, 3, (u, v2) => {
@@ -617,7 +781,7 @@ async function buildBody(onProgress) {
   const HC = V(0, 2.74, -0.5), HR = V(1.74, 1.6, 2.14), locks = [];
   const onHair = (az, el, k = 1) => V(HC.x + HR.x * k * Math.sin(az) * Math.cos(el), HC.y + HR.y * k * Math.sin(el), HC.z + HR.z * k * Math.cos(az) * Math.cos(el));
   const lock = (a, b, c, d, width, o = {}) => {
-    const cv = new THREE2.CubicBezierCurve3(a, b, c, d), nu = 6, nv = o.nv ?? 10, sd = o.seed ?? rnd(), th = o.thick ?? 0.36, P2 = [], S = [], O = [];
+    const cv = new THREE3.CubicBezierCurve3(a, b, c, d), nu = 6, nv = o.nv ?? 10, sd = o.seed ?? rnd(), th = o.thick ?? 0.36, P2 = [], S = [], O = [];
     for (let j = 0; j <= nv; j++) {
       const t = j / nv, p = cv.getPoint(t), tan = cv.getTangent(t), n = p.clone().sub(HC).divide(HR).divide(HR);
       n.addScaledVector(tan, -n.dot(tan)).normalize();
@@ -633,7 +797,7 @@ async function buildBody(onProgress) {
     }, { closed: true });
     const A = [];
     for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) A.push(Math.cos(i % nu / nu * TAU), j / nv, sd, o.ink ?? 0.55);
-    g.setAttribute("aLock", new THREE2.Float32BufferAttribute(A, 4));
+    g.setAttribute("aLock", new THREE3.Float32BufferAttribute(A, 4));
     fillAttr(g, "aGive", [o.give ?? 1]);
     locks.push(g);
   };
@@ -739,7 +903,7 @@ async function buildBody(onProgress) {
   const BOLD = 1.75;
   const folds = (list, across) => {
     const F = list.map(([pts, w0, d = 0.05]) => {
-      const w = w0 * BOLD, q = new THREE2.CatmullRomCurve3(pts.map((p) => V(p[0] * across, p[1], 0)), false, "centripetal").getPoints(10), ys = q.map((p) => p.y);
+      const w = w0 * BOLD, q = new THREE3.CatmullRomCurve3(pts.map((p) => V(p[0] * across, p[1], 0)), false, "centripetal").getPoints(10), ys = q.map((p) => p.y);
       return { q, w, d, lo: Math.min(...ys) - w * 4, hi: Math.max(...ys) + w * 4 };
     });
     return (a, y) => {
@@ -988,7 +1152,7 @@ async function buildBody(onProgress) {
     const al = Math.asin(Math.pow(Math.min(1, Math.abs(x) / jk.w(y)), TN / 2)) * Math.sign(x), a = -Math.PI - al;
     return ring(jk, y, a).add(V(Math.sin(a) * h, 0, Math.cos(a) * h));
   };
-  const drop = onBackOf(-0.44, -2.75, 0.13), loose = new THREE2.CatmullRomCurve3([onBackOf(-0.86, -1.3, 0.02), onBackOf(-0.62, -2, 0.1), drop, ...[-3.9, -5.1, -6.3, -7.5].map((y, i) => V(drop.x + 0.015 * (i + 1), y, drop.z + 0.012 * (i + 1)))], false, "centripetal");
+  const drop = onBackOf(-0.44, -2.75, 0.13), loose = new THREE3.CatmullRomCurve3([onBackOf(-0.86, -1.3, 0.02), onBackOf(-0.62, -2, 0.1), drop, ...[-3.9, -5.1, -6.3, -7.5].map((y, i) => V(drop.x + 0.015 * (i + 1), y, drop.z + 0.012 * (i + 1)))], false, "centripetal");
   const looseW = curve([[0, 0.56], [0.14, 0.62], [0.34, 0.58], [0.6, 0.55], [0.85, 0.52], [1, 0.47]]), looseD = curve([[0, 0.2], [0.2, 0.2], [0.4, 0.135], [1, 0.125]]);
   const looseR = (t, a) => {
     const k = Math.sin(a), pleat = 1 + (0.16 * Math.cos(Math.cos(a) * 7.2 + t * 1.1) + 0.07 * Math.cos(Math.cos(a) * 13 + 2)) * smooth(0.12, 0.4, t);
@@ -1055,7 +1219,7 @@ async function buildBody(onProgress) {
   jkArmPen([[0.8, 1], [0.83, 0.5], [0.84, -0.1]], 0.014);
   fabric = FLEX.jacket;
   for (const [pts, w] of [[[[0.93, -2.7], [0.9, -3.8], [0.92, -5], [0.88, -6.2]], 0.014], [[[0.84, -3.1], [0.8, -4.2], [0.81, -5.3]], 0.013], [[[0.76, -5.6], [0.8, -6.6], [0.78, -7.8]], 0.013], [[[0.71, -2.9], [0.735, -3.6], [0.73, -4.5]], 0.014]])
-    chestPen(new THREE2.CatmullRomCurve3(pts.map((p) => V(p[0], p[1], 0))).getPoints(10).map((p) => jkPt(p.x, p.y, 0)), w);
+    chestPen(new THREE3.CatmullRomCurve3(pts.map((p) => V(p[0], p[1], 0))).getPoints(10).map((p) => jkPt(p.x, p.y, 0)), w);
   const backGlow = (u0, y0, u1, y1, w) => paintOn(grid(2, 9, (u, v2) => ({ p: jkPt(mix(u0, u1, v2) + leafShape(v2) * w * (u - 0.5), mix(y0, y1, v2), 0.03) }), { out: V(0, 0, -1) }), GLOW);
   backGlow(0.875, -3, 0.85, -4.6, 0.03);
   backGlow(0.8, -4.6, 0.785, -6.6, 0.026);
@@ -1075,19 +1239,19 @@ async function buildBody(onProgress) {
     const d = dir.clone().add(V(0, -1.1, 0)).normalize(), o0 = V(s, 0, 0).addScaledVector(d, -s * d.x).normalize(), f0 = V(0, 0, 1).addScaledVector(d, -d.z).normalize(), tw = rad(26);
     const f = f0.clone().multiplyScalar(Math.cos(tw)).addScaledVector(o0, -Math.sin(tw)), o = o0.clone().multiplyScalar(Math.cos(tw)).addScaledVector(f0, Math.sin(tw));
     const go = (p) => V().addScaledVector(f, p.x).addScaledVector(d, p.y).addScaledVector(o, p.z), put = (p) => go(p).add(at);
-    const kind = fabric, limb2 = s > 0 ? 1 : 0, grip = (g2, rigid) => flex(g2, kind, (p, i) => [1, 1, 1 + (rigid?.(i) ? 0 : smooth(1, 1.95, p.clone().sub(at).dot(d))), limb2]);
+    const kind = fabric, limb2 = s > 0 ? 1 : 0, grip = (g2, rigid) => flex(g2, kind, (p, i) => [1, 1, rigid?.(i) ? HAND_MARK.thumb : Math.max(HAND_MARK.skin, 1 + smooth(1, 1.95, p.clone().sub(at).dot(d))), limb2]);
     JOINT[limb2 * 4 + 3] = put(V(0, 1, 0.03));
     TIP[limb2] = V().crossVectors(o, d).normalize();
-    PALM[limb2] = { d: d.clone(), o: o.clone() };
-    const g = new THREE2.BufferGeometry(), P2 = HAND.P.map(put), N2 = HAND.N.map(go);
+    PALM[limb2] = { at: at.clone().sub(HIP), f: f.clone(), d: d.clone(), o: o.clone() };
+    const g = new THREE3.BufferGeometry(), P2 = HAND.P.map(put), N2 = HAND.N.map(go);
     const flat3 = (l) => {
       const a = new Float32Array(l.length * 3);
       l.forEach((p, i) => p.toArray(a, i * 3));
-      return new THREE2.BufferAttribute(a, 3);
+      return new THREE3.BufferAttribute(a, 3);
     };
     g.setAttribute("position", flat3(P2));
     g.setAttribute("normal", flat3(N2));
-    g.setAttribute("uv", new THREE2.Float32BufferAttribute(new Float32Array(P2.length * 2), 2));
+    g.setAttribute("uv", new THREE3.Float32BufferAttribute(new Float32Array(P2.length * 2), 2));
     const e1 = V(), e2 = V();
     g.setIndex(HAND.I.flatMap(([a, b, c]) => e1.subVectors(P2[b], P2[a]).cross(e2.subVectors(P2[c], P2[a])).dot(N2[a]) < 0 ? [a, c, b] : [a, b, c]));
     cloth_(grip(g, (i) => HAND.thumb[i]), skinM < 0 ? skinM = mat({ base: PAL.skin, lit: PAL.skinLit, shade: PAL.skinTint, rim: 0.74, thick: 0.022 }) : skinM);
@@ -1221,7 +1385,7 @@ async function buildBody(onProgress) {
     return upper(tz(1.62 - 0.42 * c * c), ph, 4e-3);
   }), 0.013, { taper: 0.2, nv: 30 });
   for (const k of [-1, 1]) {
-    const side = (z, off) => upper(tz(z), Math.PI * (0.5 - k * off), 4e-3), sew = (l, w, taper) => shoePen(new THREE2.CatmullRomCurve3(l.map((q) => side(q[0], q[1]))).getPoints(10), w, { taper });
+    const side = (z, off) => upper(tz(z), Math.PI * (0.5 - k * off), 4e-3), sew = (l, w, taper) => shoePen(new THREE3.CatmullRomCurve3(l.map((q) => side(q[0], q[1]))).getPoints(10), w, { taper });
     sew([[1.44, 0], [1.42, 0.07], [1.3, 0.135], [1, 0.165], [0.7, 0.19], [0.42, 0.21]], 0.012, 0.1);
     sew([[1.2, 0.15], [1.02, 0.27], [0.72, 0.38], [0.46, 0.455]], 0.012, 0.3);
     sew([[-0.62, 0.12], [-0.7, 0.26], [-0.86, 0.4], [-0.92, 0.47]], 0.012, 0.3);
@@ -1244,7 +1408,7 @@ async function buildBody(onProgress) {
     for (const g of laces) still3(g);
     const free = (p) => smooth(0.05, 0.5, p.distanceTo(K));
     const strand = (path, radius, nu, nv) => {
-      const fine = new THREE2.CatmullRomCurve3(path.map((q) => V(q[0], q[1], q[2]))).getPoints(20), lay = (dx, dz) => tube(fine.map((q) => {
+      const fine = new THREE3.CatmullRomCurve3(path.map((q) => V(q[0], q[1], q[2]))).getPoints(20), lay = (dx, dz) => tube(fine.map((q) => {
         const w = free(on(q.x, q.y, q.z)), wide = on(q.x, q.y + 0.02, q.z).distanceTo(on(q.x, q.y - 0.02, q.z)) / 0.04;
         return on(q.x + dz * w, q.y - dx * w / wide, q.z);
       }), () => radius, { nu, nv });
@@ -1345,10 +1509,10 @@ async function buildBody(onProgress) {
 }
 
 // src/avatar/coconut.ts
-import * as THREE4 from "three";
+import * as THREE5 from "three";
 
 // src/world/MeshBatch.ts
-import * as THREE3 from "three";
+import * as THREE4 from "three";
 var cache = /* @__PURE__ */ new Map();
 function hex(c) {
   let v2 = cache.get(c);
@@ -1396,12 +1560,12 @@ var MeshBatch = class {
   veil = 0;
   /** Parts of the house that can be drawn on their own, in the order they were built. */
   zones = [];
-  m = new THREE3.Matrix4();
+  m = new THREE4.Matrix4();
   stack = [];
-  v = new THREE3.Vector3();
-  n = new THREE3.Vector3();
-  t = new THREE3.Matrix4();
-  e = new THREE3.Euler();
+  v = new THREE4.Vector3();
+  n = new THREE4.Vector3();
+  t = new THREE4.Matrix4();
+  e = new THREE4.Euler();
   /** From here on, everything built belongs to the zone `name`. */
   begin(name) {
     this.zones.push({ name, fill: this.fill.idx.length, hull: this.hull.idx.length, decal: this.decals.idx.length, edge: this.edgeMeta.length / 4 });
@@ -1435,6 +1599,13 @@ var MeshBatch = class {
     for (let j = start, k = 0; j < idx.length; j++) for (let a = 0; a < 3; a++) tri[k++] = pos[idx[j] * 3 + a];
     this.solids.push(tri);
   }
+  /** Everything drawn in here, its ink too, belongs to trophy number `n`. */
+  asTrophy(n, fn) {
+    this.trophy = n;
+    fn();
+    this.trophy = 0;
+  }
+  trophy = 0;
   withBone(bone, fn) {
     const b = this.bone;
     this.bone = bone;
@@ -1442,7 +1613,7 @@ var MeshBatch = class {
     this.bone = b;
   }
   world(x, y, z) {
-    return new THREE3.Vector3(x, y, z).applyMatrix4(this.m);
+    return new THREE4.Vector3(x, y, z).applyMatrix4(this.m);
   }
   vert(b, x, y, z, nx, ny, nz, c, k, u = 0, w = 0) {
     const p = this.v.set(x, y, z).applyMatrix4(this.m), n = this.n.set(nx, ny, nz).transformDirection(this.m), i = b.count;
@@ -1461,7 +1632,7 @@ var MeshBatch = class {
     const b = this.hull, p = this.v.set(x, y, z).applyMatrix4(this.m), n = this.n.set(nx, ny, nz).transformDirection(this.m), i = b.count;
     b.pos.push(p.x, p.y, p.z);
     b.nor.push(n.x, n.y, n.z);
-    b.meta.push(this.bone, 0, 0, this.veil);
+    b.meta.push(this.bone, 0, this.trophy, this.veil);
     return i;
   }
   edge(x0, y0, z0, x1, y1, z1, thin = false) {
@@ -1469,7 +1640,7 @@ var MeshBatch = class {
     this.edgeA.push(a.x, a.y, a.z);
     const b = this.v.set(x1, y1, z1).applyMatrix4(this.m);
     this.edgeB.push(b.x, b.y, b.z);
-    this.edgeMeta.push(this.bone, 0, thin ? 1 : 0, this.veil);
+    this.edgeMeta.push(this.bone, 0, (thin ? 1 : 0) + 2 * this.trophy, this.veil);
   }
   polyline(p, closed = false, thin = false) {
     for (let i = 0; i < p.length - (closed ? 0 : 1); i++) {
@@ -1640,12 +1811,12 @@ var MeshBatch = class {
   /** A round bar bent along points. */
   bar(pts, r, k, seg = 7, steps = 0) {
     this.fill.marks.push(this.fill.idx.length);
-    const c = pts.length === 2 ? new THREE3.LineCurve3(new THREE3.Vector3(...pts[0]), new THREE3.Vector3(...pts[1])) : new THREE3.CatmullRomCurve3(pts.map((p) => new THREE3.Vector3(p[0], p[1], p[2])), false, "centripetal");
-    const nv = steps || (pts.length === 2 ? 1 : (pts.length - 1) * 4), C = hex(k.c), n = new THREE3.Vector3(0.31, 0.83, 0.46), fb = this.fill.count, hb = this.hull.count;
+    const c = pts.length === 2 ? new THREE4.LineCurve3(new THREE4.Vector3(...pts[0]), new THREE4.Vector3(...pts[1])) : new THREE4.CatmullRomCurve3(pts.map((p) => new THREE4.Vector3(p[0], p[1], p[2])), false, "centripetal");
+    const nv = steps || (pts.length === 2 ? 1 : (pts.length - 1) * 4), C = hex(k.c), n = new THREE4.Vector3(0.31, 0.83, 0.46), fb = this.fill.count, hb = this.hull.count;
     for (let j = 0; j <= nv; j++) {
       const p = c.getPointAt(j / nv), t = c.getTangentAt(j / nv);
       n.addScaledVector(t, -n.dot(t)).normalize();
-      const q = new THREE3.Vector3().crossVectors(t, n);
+      const q = new THREE4.Vector3().crossVectors(t, n);
       for (let i = 0; i <= seg; i++) {
         const a = i / seg * Math.PI * 2, x = n.x * Math.cos(a) + q.x * Math.sin(a), y = n.y * Math.cos(a) + q.y * Math.sin(a), z = n.z * Math.cos(a) + q.z * Math.sin(a);
         this.vert(this.fill, p.x + x * r, p.y + y * r, p.z + z * r, x, y, z, C, k);
@@ -1689,7 +1860,7 @@ var MeshBatch = class {
       face([[j, i], [j, e], [j + 1, e], [j + 1, i]], (m, f) => dot(sub(m, c), f));
     }
     for (const [j, o] of [[0, 1], [rings.length - 1, rings.length - 2]]) {
-      const w = sub(mid[j], mid[o]), tris = THREE3.ShapeUtils.triangulateShape(rings[j].map((p) => new THREE3.Vector2(p[0], p[1])), []);
+      const w = sub(mid[j], mid[o]), tris = THREE4.ShapeUtils.triangulateShape(rings[j].map((p) => new THREE4.Vector2(p[0], p[1])), []);
       for (const t of tris) face(t.map((i) => [j, i]), (_m, f) => dot(w, f), j && cap ? hex(cap) : void 0);
     }
     const round = /* @__PURE__ */ new Map();
@@ -1719,7 +1890,7 @@ var MeshBatch = class {
   /** A flat outline pushed out along z: for stars, cups' handles, signs. pts run anticlockwise seen from +z. */
   extrude(pts, depth, x, y, z, k) {
     this.fill.marks.push(this.fill.idx.length);
-    const C = hex(k.c), S = k.px ? hex(k.px) : C, shape = THREE3.ShapeUtils.triangulateShape(pts.map((p) => new THREE3.Vector2(p[0], p[1])), []), z1 = z + depth / 2, z0 = z - depth / 2, n = pts.length, I2 = this.fill.idx;
+    const C = hex(k.c), S = k.px ? hex(k.px) : C, shape = THREE4.ShapeUtils.triangulateShape(pts.map((p) => new THREE4.Vector2(p[0], p[1])), []), z1 = z + depth / 2, z0 = z - depth / 2, n = pts.length, I2 = this.fill.idx;
     for (const s of [1, -1]) {
       const b = this.fill.count;
       for (const p of pts) this.vert(this.fill, x + p[0], y + p[1], s > 0 ? z1 : z0, 0, 0, s, C, k);
@@ -1791,6 +1962,66 @@ var MeshBatch = class {
       else this.fill.idx.push(at[a], at[c], at[b]);
     }
   }
+  /** Cuts holes into what was drawn since `from`. `see` lays a corner flat ([u, v]), `hit` says whether a triangle round this point with this normal belongs to the skin that is being cut, `T` are the triangles of the hole. */
+  cut(from, T, see, hit) {
+    const b = this.fill, I2 = b.idx, to = I2.length, all = T.flat(), u0 = Math.min(...all.map((p) => p[0])), u1 = Math.max(...all.map((p) => p[0])), v0 = Math.min(...all.map((p) => p[1])), v1 = Math.max(...all.map((p) => p[1])), turn = T.map((t) => (t[1][0] - t[0][0]) * (t[2][1] - t[0][1]) - (t[1][1] - t[0][1]) * (t[2][0] - t[0][0]) < 0 ? [t[0], t[2], t[1]] : t);
+    const P2 = b.pos, N2 = b.nor;
+    for (let i = from; i < to; i += 3) {
+      const k = [I2[i], I2[i + 1], I2[i + 2]];
+      if (k[0] === k[1] || b.meta[k[0] * 4] !== this.bone) continue;
+      const f = k.map((a, j) => {
+        const [u, v2] = see(P2[a * 3], P2[a * 3 + 1], P2[a * 3 + 2]);
+        return { w: [+(j === 0), +(j === 1), +(j === 2)], u, v: v2 };
+      });
+      if (f.every((c) => c.u <= u0) || f.every((c) => c.u >= u1) || f.every((c) => c.v <= v0) || f.every((c) => c.v >= v1)) continue;
+      const mid = (A) => [0, 1, 2].map((c) => (A[k[0] * 3 + c] + A[k[1] * 3 + c] + A[k[2] * 3 + c]) / 3);
+      if (!hit(mid(P2), mid(N2))) continue;
+      let left = [f], touched = false;
+      for (const t of turn) {
+        const next = [];
+        for (const q of left) {
+          let inside2 = q;
+          const out = [];
+          for (let e = 0; e < 3 && inside2.length; e++) {
+            const a = t[e], c = t[(e + 1) % 3], d = (r) => (c[0] - a[0]) * (r.v - a[1]) - (c[1] - a[1]) * (r.u - a[0]), keep = [], off = [];
+            inside2.forEach((r, j) => {
+              const s = inside2[(j + 1) % inside2.length], x = d(r), y = d(s);
+              (x >= 0 ? keep : off).push(r);
+              if (x >= 0 !== y >= 0) {
+                const g = x / (x - y), h = { w: r.w.map((o, l) => o + (s.w[l] - o) * g), u: r.u + (s.u - r.u) * g, v: r.v + (s.v - r.v) * g };
+                keep.push(h);
+                off.push(h);
+              }
+            });
+            if (off.length > 2) out.push(off);
+            inside2 = keep;
+          }
+          if (inside2.length > 2) {
+            touched = true;
+            next.push(...out);
+          } else next.push(q);
+        }
+        left = next;
+      }
+      if (!touched) continue;
+      I2[i + 1] = I2[i + 2] = k[0];
+      const made = /* @__PURE__ */ new Map(), vertex = (c) => {
+        const one = c.w.findIndex((w) => w > 0.9999);
+        if (one >= 0) return k[one];
+        const key = c.w.map((w) => w.toFixed(4)).join();
+        let id = made.get(key);
+        if (id !== void 0) return id;
+        id = b.count;
+        made.set(key, id);
+        for (const [A, n] of [[b.pos, 3], [b.nor, 3], [b.col, 4], [b.lamp, 4], [b.lamp2, 4], [b.sw, 4], [b.meta, 4]]) for (let j = 0; j < n; j++) A.push(A === b.meta || A === b.sw ? A[k[0] * n + j] : A[k[0] * n + j] * c.w[0] + A[k[1] * n + j] * c.w[1] + A[k[2] * n + j] * c.w[2]);
+        return id;
+      };
+      for (const q of left) {
+        const v2 = q.map(vertex);
+        for (let j = 1; j < v2.length - 1; j++) if (v2[0] !== v2[j] && v2[j] !== v2[j + 1] && v2[0] !== v2[j + 1]) I2.push(v2[0], v2[j], v2[j + 1]);
+      }
+    }
+  }
   /** A picture: centre at (x,y,z), facing +z before the current transform. uv: [u0,v0,u1,v1]. */
   decal(w, h, x, y, z, uv, glow = 0, tint = "#ffffff", lamp = 0) {
     const b = this.decals, k = { c: tint, glow, lamp }, C = hex(tint), i = this.vert(b, x - w / 2, y - h / 2, z, 0, 0, 1, C, k, uv[0], uv[1]);
@@ -1850,33 +2081,33 @@ var MeshBatch = class {
   }
   /* ---------- output ---------- */
   static geometry(b) {
-    const g = new THREE3.BufferGeometry(), n = b.count, u8 = (a, s) => {
+    const g = new THREE4.BufferGeometry(), n = b.count, u8 = (a, s) => {
       const o = new Uint8Array(a.length);
       for (let i = 0; i < a.length; i++) o[i] = Math.max(0, Math.min(255, Math.round(a[i] * s)));
       return o;
     };
-    g.setAttribute("position", new THREE3.BufferAttribute(new Float32Array(b.pos), 3));
+    g.setAttribute("position", new THREE4.BufferAttribute(new Float32Array(b.pos), 3));
     const N2 = new Int8Array(n * 4);
     for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) N2[i * 4 + k] = Math.round(b.nor[i * 3 + k] * 127);
-    g.setAttribute("normal", new THREE3.BufferAttribute(N2, 4, true));
-    if (b.col.length) g.setAttribute("aCol", new THREE3.BufferAttribute(u8(b.col, 255), 4, true));
+    g.setAttribute("normal", new THREE4.BufferAttribute(N2, 4, true));
+    if (b.col.length) g.setAttribute("aCol", new THREE4.BufferAttribute(u8(b.col, 255), 4, true));
     if (b.lamp.length) {
-      g.setAttribute("aLamp", new THREE3.BufferAttribute(u8(b.lamp, 255), 4, true));
-      g.setAttribute("aLamp2", new THREE3.BufferAttribute(u8(b.lamp2, 255), 4, true));
-      g.setAttribute("aSwitch", new THREE3.BufferAttribute(u8(b.sw, 1), 4, false));
+      g.setAttribute("aLamp", new THREE4.BufferAttribute(u8(b.lamp, 255), 4, true));
+      g.setAttribute("aLamp2", new THREE4.BufferAttribute(u8(b.lamp2, 255), 4, true));
+      g.setAttribute("aSwitch", new THREE4.BufferAttribute(u8(b.sw, 1), 4, false));
     }
-    if (b.meta.length) g.setAttribute("aMeta", new THREE3.BufferAttribute(u8(b.meta, 1), 4, false));
-    if (b.uv.length) g.setAttribute("uv", new THREE3.BufferAttribute(new Float32Array(b.uv), 2));
-    g.setIndex(n > 65535 ? new THREE3.BufferAttribute(new Uint32Array(b.idx), 1) : new THREE3.BufferAttribute(new Uint16Array(b.idx), 1));
+    if (b.meta.length) g.setAttribute("aMeta", new THREE4.BufferAttribute(u8(b.meta, 1), 4, false));
+    if (b.uv.length) g.setAttribute("uv", new THREE4.BufferAttribute(new Float32Array(b.uv), 2));
+    g.setIndex(n > 65535 ? new THREE4.BufferAttribute(new Uint32Array(b.idx), 1) : new THREE4.BufferAttribute(new Uint16Array(b.idx), 1));
     return g;
   }
   edgeGeometry(from = 0, to = this.edgeMeta.length / 4) {
-    const g = new THREE3.InstancedBufferGeometry();
-    g.setAttribute("position", new THREE3.BufferAttribute(new Float32Array([0, -1, 0, 1, -1, 0, 0, 1, 0, 1, 1, 0]), 3));
+    const g = new THREE4.InstancedBufferGeometry();
+    g.setAttribute("position", new THREE4.BufferAttribute(new Float32Array([0, -1, 0, 1, -1, 0, 0, 1, 0, 1, 1, 0]), 3));
     g.setIndex([0, 1, 2, 1, 3, 2]);
-    g.setAttribute("aA", new THREE3.InstancedBufferAttribute(new Float32Array(this.edgeA.slice(from * 3, to * 3)), 3));
-    g.setAttribute("aB", new THREE3.InstancedBufferAttribute(new Float32Array(this.edgeB.slice(from * 3, to * 3)), 3));
-    g.setAttribute("aMeta", new THREE3.InstancedBufferAttribute(new Uint8Array(this.edgeMeta.slice(from * 4, to * 4)), 4));
+    g.setAttribute("aA", new THREE4.InstancedBufferAttribute(new Float32Array(this.edgeA.slice(from * 3, to * 3)), 3));
+    g.setAttribute("aB", new THREE4.InstancedBufferAttribute(new Float32Array(this.edgeB.slice(from * 3, to * 3)), 3));
+    g.setAttribute("aMeta", new THREE4.InstancedBufferAttribute(new Uint8Array(this.edgeMeta.slice(from * 4, to * 4)), 4));
     g.instanceCount = to - from;
     return g;
   }
@@ -1885,9 +2116,9 @@ var MeshBatch = class {
 // src/avatar/coconut.ts
 var VERT = `attribute vec3 aTint; attribute float aInk; uniform float uUnit,uScale; varying vec3 vN,vC; varying float vInk; void main(){ vN=normalize(mat3(modelMatrix)*normal); vC=aTint; vInk=aInk; vec4 w=modelMatrix*vec4(position,1.); w.xyz+=vN*aInk*max(.024,uUnit*.8)*uScale; gl_Position=projectionMatrix*viewMatrix*w; }`;
 var FRAG = `varying vec3 vN,vC; varying float vInk; uniform vec3 uKey,uKeyTint,uInk; void main(){ float l=smoothstep(.0,.06,dot(normalize(vN),uKey)); gl_FragColor=vec4(vInk>.5?uInk:vC*mix(vec3(.66,.60,.72),vec3(1.),l)*min(uKeyTint*.86,vec3(1.1)),1.); }`;
-var STRAW = new THREE4.Vector3(0.055, 0.285, -0.03);
+var STRAW = new THREE5.Vector3(0.055, 0.285, -0.03);
 function buildCoconut(light) {
-  const b = new MeshBatch(() => [0, 0, 0, 0]), hull = "hull", group = new THREE4.Group();
+  const b = new MeshBatch(() => [0, 0, 0, 0]), hull = "hull", group = new THREE5.Group();
   b.lathe([[0, 0], [0.055, 0], [0.092, 0.05], [0.098, 0.1], [0.08, 0.15], [0.072, 0.152], [0.06, 0.138], [0, 0.132]], 0, 0, 0, { c: "#8a5a34", top: "#fbf1dc", ink: hull }, 14);
   b.bar([[0.012, 0.06, 0.012], [0.03, 0.2, -4e-3], [STRAW.x, STRAW.y, STRAW.z]], 85e-4, { c: "#e0523f", ink: hull }, 6, 6);
   const pos = [], nor = [], tint = [], ink = [], idx = [];
@@ -1904,10 +2135,10 @@ function buildCoconut(light) {
       idx.push(at + p, at + (line ? r : q2), at + (line ? q2 : r));
     }
   }
-  const g = new THREE4.BufferGeometry();
-  for (const [name, list, n] of [["position", pos, 3], ["normal", nor, 3], ["aTint", tint, 3], ["aInk", ink, 1]]) g.setAttribute(name, new THREE4.Float32BufferAttribute(list, n));
+  const g = new THREE5.BufferGeometry();
+  for (const [name, list, n] of [["position", pos, 3], ["normal", nor, 3], ["aTint", tint, 3], ["aInk", ink, 1]]) g.setAttribute(name, new THREE5.Float32BufferAttribute(list, n));
   g.setIndex(idx);
-  const m = new THREE4.ShaderMaterial({ uniforms: light, vertexShader: VERT, fragmentShader: FRAG }), q = new THREE4.Mesh(g, m), own = [g, m];
+  const m = new THREE5.ShaderMaterial({ uniforms: light, vertexShader: VERT, fragmentShader: FRAG }), q = new THREE5.Mesh(g, m), own = [g, m];
   q.frustumCulled = false;
   group.add(q);
   group.visible = false;
@@ -1915,20 +2146,23 @@ function buildCoconut(light) {
 }
 
 // src/world/bikeFrame.ts
-import * as THREE5 from "three";
-var STEM = new THREE5.Vector3(0, 0.86, 0.41);
-var RAKE = new THREE5.Vector3(0, 0.56, -0.3).normalize();
+import * as THREE6 from "three";
+var STEM = new THREE6.Vector3(0, 0.86, 0.41);
+var RAKE = new THREE6.Vector3(0, 0.56, -0.3).normalize();
 var WHEELS = { front: { z: 0.74, r: 0.3 }, rear: { z: -0.7, r: 0.32 } };
-var STAND = new THREE5.Vector3(0.12, 0.25, -0.1);
+var STAND = new THREE6.Vector3(0.12, 0.25, -0.1);
 var SADDLE = { y: 0.815, z: -0.27 };
 var GRIP = { x: 0.335, y: 0.905, z: 0.235 };
 var PEG = { x: 0.215, y: 0.37, z: -0.3 };
-var PILLION = { y: 0.925, z: -0.61 };
-var GRIP_HOLD = { x: 0, y: 0.035, z: -0.075, wrist: 12, fist: 72 };
+var PILLION = { y: 0.95, z: -0.6 };
+var GRIP_R = 0.0195;
 var SUPER = { stem: STEM, rake: RAKE, ...WHEELS, stand: STAND, saddle: SADDLE, grip: GRIP, peg: PEG, pillion: PILLION, lean: 0.72, hang: 0.9 };
-var v = new THREE5.Vector3();
+var v = new THREE6.Vector3();
 function gripAt(side, steer, out, F = SUPER) {
   return out.copy(v.set(side * F.grip.x, F.grip.y, F.grip.z).sub(F.stem).applyAxisAngle(F.rake, steer).add(F.stem));
+}
+function gripAxis(side, steer, out, F = SUPER) {
+  return out.set(side * 0.062, -1e-3, -0.034).normalize().applyAxisAngle(F.rake, steer);
 }
 
 // src/world/mount.ts
@@ -1968,7 +2202,7 @@ function mountPose(m, from, F = SUPER) {
 }
 
 // src/avatar/shaders.ts
-import * as THREE6 from "three";
+import * as THREE7 from "three";
 var AVATAR_VERT = (
   /* glsl */
   `
@@ -2109,10 +2343,10 @@ var AVATAR_VERT = (
   }`
 );
 function shadowTarget(size) {
-  const n = size || 1, d = new THREE6.DepthTexture(n, n, THREE6.UnsignedShortType);
-  d.compareFunction = THREE6.LessEqualCompare;
-  d.minFilter = d.magFilter = THREE6.LinearFilter;
-  return new THREE6.WebGLRenderTarget(n, n, { depthTexture: d, minFilter: THREE6.NearestFilter, magFilter: THREE6.NearestFilter });
+  const n = size || 1, d = new THREE7.DepthTexture(n, n, THREE7.UnsignedShortType);
+  d.compareFunction = THREE7.LessEqualCompare;
+  d.minFilter = d.magFilter = THREE7.LinearFilter;
+  return new THREE7.WebGLRenderTarget(n, n, { depthTexture: d, minFilter: THREE7.NearestFilter, magFilter: THREE7.NearestFilter });
 }
 var SHADOW_GLSL = (
   /* glsl */
@@ -2318,13 +2552,13 @@ var SEAT_REACH = 4.54 * SCALE;
 var SHADOW_LAYER = 2;
 var HOP = 3.95;
 var GRAVITY = 11;
-var quat = () => new THREE7.Quaternion();
+var quat = () => new THREE8.Quaternion();
 var XAX = V(1, 0, 0);
 var YAX = V(0, 1, 0);
 var ZAX = V(0, 0, 1);
 var vPool = Array.from({ length: 96 }, () => V());
 var qPool = Array.from({ length: 48 }, quat);
-var mPool = Array.from({ length: 12 }, () => new THREE7.Matrix4());
+var mPool = Array.from({ length: 12 }, () => new THREE8.Matrix4());
 var vi = 0;
 var qi = 0;
 var mi = 0;
@@ -2333,7 +2567,7 @@ var tc = (v2) => vPool[vi++ % vPool.length].copy(v2);
 var tq = () => qPool[qi++ % qPool.length].identity();
 var tcq = (q) => tq().copy(q);
 var tm = () => mPool[mi++ % mPool.length];
-var tmpE = new THREE7.Euler();
+var tmpE = new THREE8.Euler();
 function basis(hinge, bone, out) {
   const y = tc(bone).normalize().negate(), x = tc(hinge);
   x.addScaledVector(y, -x.dot(y)).normalize();
@@ -2350,7 +2584,7 @@ var handOf = (d, o) => {
   const y = tc(d).normalize(), z = tc(o).addScaledVector(y, -o.dot(y)).normalize();
   return tq().setFromRotationMatrix(tm().makeBasis(tv().crossVectors(y, z), y, z));
 };
-var HOLD = { back: 1.02, palm: -0.24, tip: rad(20), fist: 98 };
+var INWARD = rad(20);
 var AFLOAT = 1.3;
 var CRAWL = { x: curve([[0, -0.06], [0.16, -0.02], [0.32, 0.1], [0.46, -0.04], [0.6, 0.12], [0.68, 0.34], [0.78, 0.58], [0.88, 0.42], [1, -0.06]]), y: curve([[0, 0.93], [0.16, 0.97], [0.32, 0.6], [0.46, 0.02], [0.6, -0.72], [0.68, -0.78], [0.78, -0.32], [0.88, 0.36], [1, 0.93]]), z: curve([[0, 0.16], [0.16, 0.2], [0.32, 0.62], [0.46, 0.74], [0.6, 0.38], [0.68, 0.04], [0.78, -0.2], [0.88, -0.2], [1, 0.16]]) };
 var TAU2 = Math.PI * 2;
@@ -2363,17 +2597,17 @@ var riding = (F) => {
 var GhibliAvatar = class _GhibliAvatar {
   constructor(body) {
     this.body = body;
-    const u4 = (n) => Array.from({ length: n }, () => new THREE7.Vector4());
+    const u4 = (n) => Array.from({ length: n }, () => new THREE8.Vector4());
     this.setW = new Array(16).fill(1);
     this.G = {
       uTime: { value: 0 },
       uSun: { value: V(0.42, 0.22, -0.88).normalize() },
       uKey: { value: V(0, 1, 0) },
       uShadow: { value: null },
-      uShMat: { value: new THREE7.Matrix4() },
+      uShMat: { value: new THREE8.Matrix4() },
       uShCfg: { value: V(1 / 1024, 9e-4, 0) },
-      uHead: { value: new THREE7.Matrix4() },
-      uChest: { value: new THREE7.Matrix4() },
+      uHead: { value: new THREE8.Matrix4() },
+      uChest: { value: new THREE8.Matrix4() },
       uHairA: { value: V() },
       uHairB: { value: V() },
       uHairP: { value: V() },
@@ -2384,7 +2618,7 @@ var GhibliAvatar = class _GhibliAvatar {
       uSeat: { value: 0 },
       uSea: { value: -1e4 },
       uDusk: { value: 0 },
-      uWet: { value: new THREE7.Vector2(-99, 0) },
+      uWet: { value: new THREE8.Vector2(-99, 0) },
       uJ: { value: new Float32Array(48) },
       uQ: { value: new Float32Array(64) },
       uPants: { value: V() },
@@ -2418,7 +2652,7 @@ var GhibliAvatar = class _GhibliAvatar {
     man.position.y = -FLOOR;
     this.root.scale.setScalar(SCALE);
     const mk = (uniforms, defines, side, vert = AVATAR_VERT, frag = AVATAR_FRAG) => {
-      const m = new THREE7.ShaderMaterial({ uniforms, vertexShader: vert, fragmentShader: frag, defines, side, transparent: !defines.DEPTH && !("DEPTH" in defines) });
+      const m = new THREE8.ShaderMaterial({ uniforms, vertexShader: vert, fragmentShader: frag, defines, side, transparent: !defines.DEPTH && !("DEPTH" in defines) });
       this.materials.push(m);
       return m;
     };
@@ -2434,11 +2668,11 @@ var GhibliAvatar = class _GhibliAvatar {
         Object.assign(multi, { uBaseA: { value: list.map((m) => rgb(m.base)) }, uLitA: { value: list.map((m) => rgb(m.lit ?? m.base)) }, uShadeA: { value: list.map(shade) }, uParA: { value: par }, uFxA: { value: fx } });
       }
       const u = { ...G, uBase: { value: rgb(d.base) }, uLit: { value: rgb(d.lit ?? d.base) }, uShade: { value: shade(d) }, uRim: { value: d.rim ?? 0.62 }, uCast: { value: d.cast ?? 1 }, uThick: { value: d.thick ?? 0.026 }, uProxyC: { value: V() }, uProxyR: { value: V(1, 1, 1) }, ...multi, ...extra };
-      return { fill: mk(u, defs, THREE7.DoubleSide), line: mk(u, { ...defs, OUTLINE: "" }, THREE7.BackSide), shadow: mk(u, { ...defs, DEPTH: "" }, THREE7.DoubleSide, AVATAR_VERT, "void main(){ gl_FragColor=vec4(1.); }") };
+      return { fill: mk(u, defs, THREE8.DoubleSide), line: mk(u, { ...defs, OUTLINE: "" }, THREE8.BackSide), shadow: mk(u, { ...defs, DEPTH: "" }, THREE8.DoubleSide, AVATAR_VERT, "void main(){ gl_FragColor=vec4(1.); }") };
     };
-    const ink = (defines) => mk({ ...G, uThick: { value: 0 }, uProxyC: { value: V() }, uProxyR: { value: V(1, 1, 1) } }, { OUTLINE: "", FOLD: "0.", INKCOL: "", ...defines }, THREE7.DoubleSide);
+    const ink = (defines) => mk({ ...G, uThick: { value: 0 }, uProxyC: { value: V() }, uProxyR: { value: V(1, 1, 1) } }, { OUTLINE: "", FOLD: "0.", INKCOL: "", ...defines }, THREE8.DoubleSide);
     const mesh = (parent, geo, m, layer = 0) => {
-      const o = new THREE7.Mesh(geo, m);
+      const o = new THREE8.Mesh(geo, m);
       o.frustumCulled = false;
       o.renderOrder = -0.6;
       o.layers.set(layer);
@@ -2469,20 +2703,21 @@ var GhibliAvatar = class _GhibliAvatar {
     mesh(head, body.headPaint, paint);
     this.mouthMesh = mesh(head, body.mouthAt(1), paint);
     this.jawU = { ...G, uThick: { value: 0 }, uProxyC: { value: V() }, uProxyR: { value: V(1, 1, 1) } };
-    mesh(head, body.jaw, mk(this.jawU, { OUTLINE: "", FOLD: "0.", JAW: "", ONSKIN: ".045" }, THREE7.DoubleSide));
-    const eyeU = this.eyeU = { uGaze: { value: new THREE7.Vector2() }, uBlink: { value: 0 }, uHappy: { value: 0 }, uWide: { value: 0 }, uPx: G.uPx, uScale: G.uScale, uKeyTint: G.uKeyTint, cInk: { value: rgb(PAL.ink) }, cW: { value: rgb(PAL.sclera) }, cWs: { value: rgb(PAL.scleraShade) }, cI: { value: rgb(PAL.iris) }, cG: { value: rgb(PAL.glint) }, cT: { value: rgb("#8f4f22") } };
-    const eyeM = new THREE7.ShaderMaterial({ uniforms: eyeU, vertexShader: EYE_VERT, fragmentShader: EYE_FRAG, transparent: true, depthWrite: false });
+    mesh(head, body.jaw, mk(this.jawU, { OUTLINE: "", FOLD: "0.", JAW: "", ONSKIN: ".045" }, THREE8.DoubleSide));
+    const eyeU = this.eyeU = { uGaze: { value: new THREE8.Vector2() }, uBlink: { value: 0 }, uHappy: { value: 0 }, uWide: { value: 0 }, uPx: G.uPx, uScale: G.uScale, uKeyTint: G.uKeyTint, cInk: { value: rgb(PAL.ink) }, cW: { value: rgb(PAL.sclera) }, cWs: { value: rgb(PAL.scleraShade) }, cI: { value: rgb(PAL.iris) }, cG: { value: rgb(PAL.glint) }, cT: { value: rgb("#8f4f22") } };
+    const eyeM = new THREE8.ShaderMaterial({ uniforms: eyeU, vertexShader: EYE_VERT, fragmentShader: EYE_FRAG, transparent: true, depthWrite: false });
     this.materials.push(eyeM);
     mesh(head, body.eyes, eyeM).renderOrder = 4;
-    this.groundU = { uFoot: { value: u4(2) }, uBody: { value: new THREE7.Vector4(0, 0, 5.2, 0) }, uDark: { value: 1 }, uShadow: G.uShadow, uShMat: G.uShMat, uShCfg: G.uShCfg };
-    const gm = new THREE7.ShaderMaterial({ uniforms: this.groundU, vertexShader: GROUND_VERT, fragmentShader: GROUND_FRAG, transparent: true, depthWrite: false });
+    this.groundU = { uFoot: { value: u4(2) }, uBody: { value: new THREE8.Vector4(0, 0, 5.2, 0) }, uDark: { value: 1 }, uShadow: G.uShadow, uShMat: G.uShMat, uShCfg: G.uShCfg };
+    const gm = new THREE8.ShaderMaterial({ uniforms: this.groundU, vertexShader: GROUND_VERT, fragmentShader: GROUND_FRAG, transparent: true, depthWrite: false });
     this.materials.push(gm);
-    const ground = mesh(this.root, new THREE7.PlaneGeometry(80, 80).rotateX(-Math.PI / 2).translate(0, 0.32, 0), gm);
+    const ground = mesh(this.root, new THREE8.PlaneGeometry(80, 80).rotateX(-Math.PI / 2).translate(0, 0.32, 0), gm);
     ground.renderOrder = 2;
     this.shade = ground;
     this.cup = buildCoconut({ uKey: G.uKey, uKeyTint: G.uKeyTint, uUnit: G.uUnit, uScale: G.uScale, uInk: G.uInk });
     this.cup.group.scale.setScalar(1 / SCALE);
     man.add(this.cup.group);
+    this.grasp = new Grasp([body.chest.fill, body.chestInk], body.PALM);
     const J = body.JOINT, plane = (d, u, v2) => {
       const pole = u.clone().addScaledVector(d, -u.dot(d) / d.lengthSq()).normalize(), hinge = pole.clone().cross(d).normalize().negate();
       return { pole, q1: basis(hinge, u, quat()).invert(), q2: basis(hinge, v2, quat()).invert() };
@@ -2493,7 +2728,7 @@ var GhibliAvatar = class _GhibliAvatar {
     });
     this.armRest = [0, 1].map((i) => {
       const [S, E, W] = [0, 1, 2].map((k) => J[i * 4 + k]), u = E.clone().sub(S), v2 = W.clone().sub(E);
-      return { S: S.clone().sub(HIP), a: u.length(), b: v2.length(), reach: (u.length() + v2.length()) * 0.998, l1: u.lengthSq(), l2: v2.lengthSq(), q1: basis(XAX, u, quat()).invert(), q2: basis(XAX, v2, quat()).invert() };
+      return { S: S.clone().sub(HIP), W: W.clone().sub(HIP), a: u.length(), b: v2.length(), reach: (u.length() + v2.length()) * 0.998, l1: u.lengthSq(), l2: v2.lengthSq(), q1: basis(XAX, u, quat()).invert(), q2: basis(XAX, v2, quat()).invert() };
     });
     J.forEach((j, i) => (i < 8 ? j.clone().sub(HIP) : j).toArray(G.uJ.value, i * 3));
     for (let i = 0; i < 16; i++) G.uQ.value[i * 4 + 3] = 1;
@@ -2501,7 +2736,7 @@ var GhibliAvatar = class _GhibliAvatar {
     this.setKeyLight(V(-0.3, 0.7, 0.65), 0);
   }
   body;
-  root = new THREE7.Group();
+  root = new THREE8.Group();
   state = {
     v: 0,
     go: 0,
@@ -2576,10 +2811,10 @@ var GhibliAvatar = class _GhibliAvatar {
   scale = SCALE;
   /** Distance walked so far, in world units. */
   walked = 0;
-  man = new THREE7.Group();
-  chest = new THREE7.Group();
-  head = new THREE7.Group();
-  legs = new THREE7.Group();
+  man = new THREE8.Group();
+  chest = new THREE8.Group();
+  head = new THREE8.Group();
+  legs = new THREE8.Group();
   G;
   eyeU;
   groundU;
@@ -2593,7 +2828,7 @@ var GhibliAvatar = class _GhibliAvatar {
   shadowRT = null;
   shadowSize = 0;
   shadowTick = 0;
-  shadowCam = new THREE7.OrthographicCamera(-13.5 * SCALE, 13.5 * SCALE, 13.5 * SCALE, -13.5 * SCALE, 0.1 * SCALE, 90 * SCALE);
+  shadowCam = new THREE8.OrthographicCamera(-13.5 * SCALE, 13.5 * SCALE, 13.5 * SCALE, -13.5 * SCALE, 0.1 * SCALE, 90 * SCALE);
   key = V();
   cup;
   bar = { y: 0.98, z: 0.46 };
@@ -2610,12 +2845,15 @@ var GhibliAvatar = class _GhibliAvatar {
   seatState = "none";
   seatWait = 0;
   onSeated = null;
+  grasp;
+  /** how far each hand is from what it reaches for */
+  short = [0, 0];
   ride = null;
   armRest;
   pointer = null;
   night = 0;
   nightT = 0;
-  lamp = new THREE7.Vector3();
+  lamp = new THREE8.Vector3();
   hairY = [17, 14, 11.5].map((k) => ({ k, a: 0, v: 0, b: 0, w: 0 }));
   hairX = [18, 15, 13].map((k) => ({ k, a: 0, v: 0, b: 0, w: 0 }));
   legs3 = [9.5, 14].map((k) => ({ k, a: 0, v: 0, b: 0, w: 0 }));
@@ -2635,8 +2873,8 @@ var GhibliAvatar = class _GhibliAvatar {
     sink: 0,
     shift: V()
   };
-  pelvis = new THREE7.Matrix4();
-  pelvisInv = new THREE7.Matrix4();
+  pelvis = new THREE8.Matrix4();
+  pelvisInv = new THREE8.Matrix4();
   hipQ = quat();
   f3a = [0, 0, 0];
   f3b = [0, 0, 0];
@@ -2975,10 +3213,11 @@ var GhibliAvatar = class _GhibliAvatar {
     this.setMouth(1 + S.wide * 0.12 + la * (0.75 + 0.12 * Math.sin(t * 22)));
     chest.updateMatrix();
     head.updateMatrix();
-    if (R) this.holdBars(R);
+    if (R) this.reachOut(R);
     else if (S.sip >= 0) this.holdCup();
     else if (S.sit > 0) this.loll();
     else if (S.swim > 0.02 && S.flat > 0 && !S.lost) this.crawlArms();
+    this.grasp.settle();
     if (S.sip < 0) this.cup.group.visible = false;
     G.uSeat.value = R ? R.mount ? smooth(0.44, 0.62, R.k) : 1 : S.sit * (1 - S.lie);
     G.uChest.value.copy(legs.matrix).invert().multiply(chest.matrix).multiply(tm().makeTranslation(-HIP.x, -HIP.y, -HIP.z));
@@ -3457,11 +3696,10 @@ var GhibliAvatar = class _GhibliAvatar {
       this.onLap(C.y + 0.135, 0.33, 1);
       return;
     }
-    const a = clamp(C.turn, -1.15, 1.15), R = C.r ?? 0.165, c = Math.cos(0.38), q = Math.sin(0.38), b = HOLD.tip;
+    const a = clamp(C.turn, -0.62, 0.62), R = C.r ?? 0.165, c = Math.cos(0.38), q = Math.sin(0.38), b = INWARD;
     for (let n = 0; n < 2; n++) {
       const s = n ? 1 : -1, x = Math.cos(a) * s, up = -Math.sin(a) * s, out = tv(x, up * c, up * q), on = tv(0, -q, c), d = tc(on).multiplyScalar(Math.cos(b)).addScaledVector(out, -Math.sin(b)), o = tc(out).multiplyScalar(Math.cos(b)).addScaledVector(on, Math.sin(b));
-      const D = tv(x * R / SCALE, (C.y + C.hy + up * c * R) / SCALE + FLOOR, (C.hz + up * q * R) / SCALE).addScaledVector(d, -HOLD.back).addScaledVector(o, (C.thick ?? 0.0165) / SCALE + HOLD.palm);
-      this.grab(n, D, 1, tv(s * 0.62, -0.76, -0.2), 0, HOLD.fist, { d, o });
+      this.hold(n, tv(x * R / SCALE, (C.y + C.hy + up * c * R) / SCALE + FLOOR, (C.hz + up * q * R) / SCALE), d, o, (C.thick ?? 0.0165) / SCALE, 1, tv(s * 0.62, -0.76, -0.2));
     }
   }
   /** Hands on his thighs, this high and this far in front of his hips. */
@@ -3475,6 +3713,7 @@ var GhibliAvatar = class _GhibliAvatar {
   grab(n, D, k, pole, wrist, fist, palm) {
     const Q = this.G.uQ.value, R = this.armRest[n];
     D.applyMatrix4(tm().copy(this.chest.matrix).invert()).sub(R.S);
+    this.short[n] = Math.max(0, D.length() - R.reach * 0.985) * k;
     if (D.length() > R.reach) D.setLength(R.reach);
     const dist = Math.max(1.4, D.length()), dir = tc(D).normalize();
     pole.addScaledVector(dir, -pole.dot(dir)).normalize();
@@ -3488,6 +3727,30 @@ var GhibliAvatar = class _GhibliAvatar {
     } else put(2, tq().setFromAxisAngle(XAX, rad(wrist)));
     put(3, tq().setFromAxisAngle(this.body.TIP[n], rad(fist)));
   }
+  /** A hand closed round a bar of radius `r` whose middle is at `C`: fingers along `d`, back towards `o`. The wrist goes where the bar lies in the palm. */
+  hold(n, C, d, o, r, k, pole) {
+    const P2 = this.body.PALM[n], m = barIn(r), W = this.armRest[n].W, away = tc(P2.at).addScaledVector(P2.f, m.x).addScaledVector(P2.d, m.y).addScaledVector(P2.o, m.z).sub(W).applyQuaternion(handOf(d, o).multiply(handOf(P2.d, P2.o).invert()));
+    this.grab(n, C.sub(away), k, pole, 0, 0, { d, o });
+    this.grasp.take(n, r, k);
+  }
+  /** Holds on to the bars or the wheel. Where an arm is too short, he leans and turns his shoulders until both hands are there. */
+  reachOut(r) {
+    const { chest, head, short } = this;
+    short[0] = short[1] = 0;
+    this.holdBars(r);
+    for (let i = 0, lean = 0, twist = 0; i < 6 && short[0] + short[1] > 0.01; i++) {
+      const a = Math.min(0.5 - lean, (short[0] + short[1]) / 11), b = clamp(twist + (short[0] - short[1]) / 4.2, -0.7, 0.7) - twist;
+      lean += a;
+      twist += b;
+      chest.rotation.x += a;
+      chest.rotation.y += b;
+      head.rotation.x -= a * 0.82;
+      head.rotation.y -= b * 0.9;
+      chest.updateMatrix();
+      head.updateMatrix();
+      this.holdBars(r);
+    }
+  }
   /** Both hands reach for the grips, wherever the bars are turned and wherever he stands. */
   holdBars(r) {
     if (r.car) {
@@ -3499,8 +3762,12 @@ var GhibliAvatar = class _GhibliAvatar {
     if (M.hands * (1 - rear) <= 0) return;
     const c = Math.cos(M.yaw), q = Math.sin(M.yaw);
     for (let n = 0; n < 2; n++) {
-      const s = n ? 1 : -1, g = gripAt(s, r.steer, tv(), F), dx = g.x + s * GRIP_HOLD.x - M.x, dz = g.z + GRIP_HOLD.z - M.z;
-      this.grab(n, tv((dx * c - dz * q) / SCALE, (g.y + GRIP_HOLD.y) / SCALE + FLOOR, (dx * q + dz * c) / SCALE), M.hands * (1 - rear), tv(s * 0.75, -0.62, -0.42), -GRIP_HOLD.wrist, GRIP_HOLD.fist);
+      const s = n ? 1 : -1, g = gripAt(s, r.steer, tv(), F), dx = g.x - M.x, dz = g.z - M.z, C = tv((dx * c - dz * q) / SCALE, g.y / SCALE + FLOOR, (dx * q + dz * c) / SCALE), w = gripAxis(s, r.steer, tv(), F), f = tv(-(w.x * c - w.z * q), -w.y, -(w.x * q + w.z * c));
+      const d = tc(C).sub(tc(this.armRest[n].S).applyMatrix4(this.chest.matrix)).normalize();
+      d.y *= 0.55;
+      d.addScaledVector(f, -d.dot(f)).normalize();
+      const o = n ? tv().crossVectors(f, d) : tv().crossVectors(d, f);
+      this.hold(n, C, d, o, GRIP_R / SCALE, M.hands * (1 - rear), tv(s * 0.75, -0.62, -0.42));
     }
   }
   /** How far he bends towards the counter, lifts the coconut and tips his head to the straw. */
@@ -3626,8 +3893,8 @@ var Character = class _Character {
   group;
   view = { camera: null, azimuth: 0, elevation: 0, width: 1, height: 1, dpr: 1 };
   bike = null;
-  at = new THREE8.Vector3();
-  size = new THREE8.Vector2();
+  at = new THREE9.Vector3();
+  size = new THREE9.Vector2();
   static async create(onProgress) {
     return new _Character(await GhibliAvatar.create(onProgress));
   }

@@ -4,6 +4,19 @@ import type { Vec3 } from './geo';
 /** One right hand: skin (P, N, I), which vertices belong to the thumb, a 4x5 patch per nail, and the knuckle lines. */
 export interface HandData { P: Vec3[]; N: Vec3[]; I: number[][]; thumb: boolean[]; nails: { thumb: boolean; pts: Vec3[] }[]; marks: Vec3[][] }
 
+const KNUCKLES = [V(.335, .96, .03), V(.115, 1.04, .065), V(-.105, 1.01, .045), V(-.315, .90, -.01)];
+/** One finger at rest: its joints from the knuckle to the tip, what is up at every bone and at the nail, and how thick it is. */
+export interface Finger { pts: Vec3[]; up: Vec3; ups: Vec3[]; w: number[] }
+/** The four fingers, the first one first, and the thumb. */
+export function fingerBones(): Finger[] {
+  const fingers: Finger[] = [[.48, .31, .22, .117, 10, 20, 10, .07], [.53, .35, .23, .119, 17, 25, 12, .015], [.49, .33, .22, .114, 25, 29, 14, -.045], [.38, .24, .19, .100, 33, 30, 14, -.12]].map(([l1, l2, l3, w, b1, b2, b3, side], i) => {
+    const pts = [KNUCKLES[i]], ups: Vec3[] = []; let ang = 0; [[l1, b1], [l2, b2], [l3, b3]].forEach(([l, b]) => { ang += rad(b); const d = V(side, Math.cos(ang), -Math.sin(ang)).normalize(); pts.push(pts[pts.length - 1].clone().addScaledVector(d, l)); ups.push(V(0, Math.sin(ang), Math.cos(ang))); });
+    return { pts, ups, up: ups[2], w: [w, w * .94, w * .86, w * .74] };
+  });
+  fingers.push({ pts: [V(.37, .58, -.12), V(.535, .86, -.17), V(.62, 1.13, -.21), V(.645, 1.35, -.26)], ups: [], up: V(.80, .05, .60).normalize(), w: [.132, .122, .112, .088] });
+  return fingers;
+}
+
 /**
  * Sculpts the hand: a smooth skin over palm, thumb and finger bones (surface nets on a coarse signed-distance grid).
  * Too slow to repeat on every visit, so scripts/bake-hand.mjs runs it once and stores the result in handData.ts.
@@ -17,14 +30,9 @@ export function handShape(): HandData {
     };
   };
   const smin = (a: number, b: number, k: number) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * .25; };
-  const K = [V(.335, .96, .03), V(.115, 1.04, .065), V(-.105, 1.01, .045), V(-.315, .90, -.01)];
+  const K = KNUCKLES;
   const palm = K.map((q, i) => cone(V(mix(.13, -.13, i / 3), .02, 0), q, .19, [.150, .150, .142, .128][i])).concat([cone(V(.0, -.6, 0), V(0, .1, 0), .235, .225), cone(V(.15, .22, -.05), V(.36, .60, -.12), .17, .150)]);
-  interface Finger { pts: Vec3[]; up: Vec3; ups: Vec3[]; w: number[] }
-  const fingers: Finger[] = [[.48, .31, .22, .117, 10, 20, 10, .07], [.53, .35, .23, .119, 17, 25, 12, .015], [.49, .33, .22, .114, 25, 29, 14, -.045], [.38, .24, .19, .100, 33, 30, 14, -.12]].map(([l1, l2, l3, w, b1, b2, b3, side], i) => {
-    const pts = [K[i]], ups: Vec3[] = []; let ang = 0; [[l1, b1], [l2, b2], [l3, b3]].forEach(([l, b]) => { ang += rad(b); const d = V(side, Math.cos(ang), -Math.sin(ang)).normalize(); pts.push(pts[pts.length - 1].clone().addScaledVector(d, l)); ups.push(V(0, Math.sin(ang), Math.cos(ang))); });
-    return { pts, ups, up: ups[2], w: [w, w * .94, w * .86, w * .74] };
-  });
-  fingers.push({ pts: [V(.37, .58, -.12), V(.535, .86, -.17), V(.62, 1.13, -.21), V(.645, 1.35, -.26)], ups: [], up: V(.80, .05, .60).normalize(), w: [.132, .122, .112, .088] });
+  const fingers = fingerBones();
   const skin = fingers.map(f => [0, 1, 2].map(i => cone(f.pts[i], f.pts[i + 1], f.w[i], f.w[i + 1])));
   const ball = fingers.map(f => { const c = f.pts[0].clone().add(f.pts[3]).multiplyScalar(.5); return { c, r: Math.max(...f.pts.map((q, i) => q.distanceTo(c) + f.w[i])) }; });
   const sdf = (p: Vec3) => { let m = 9; for (const c of palm) m = smin(m, c(p), .16); let d = m; for (let i = 0; i < 5; i++) { if (p.distanceTo(ball[i].c) - ball[i].r > d + .15) continue; const f = skin[i], g = smin(smin(f[0](p), f[1](p), .03), f[2](p), .03); d = Math.min(d, smin(m, g, i > 3 ? .14 : .05)); } return d; };

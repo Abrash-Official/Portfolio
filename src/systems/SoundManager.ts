@@ -123,7 +123,11 @@ export class SoundManager {
   motor(rpm: number, load: number, rush: number, near = 1, ground: Ground = 'road', voice?: Voice, slip = 0): void { if (!this.ctx || this.ctx.state !== 'running') return; (this.bike ??= new SuperbikeEngine(this.ctx, this.out, voice)).update(rpm, load, rush, near, ground, slip); }
   gear(hard: number): void { this.bike?.shift(hard); }
   /** Presses the horn of a vehicle, or lets go of it with null. */
-  horn(kind: string | null): void { this.hoot?.stop(); this.hoot = kind && this.ready ? new Horn(this.ctx!, this.out, HORNS[kind] ?? HORNS.superbike) : null; }
+  horn(kind: string | null): void {
+    this.hoot?.stop(); this.hoot = null; this.pressed = kind; const c = this.ctx; if (!kind || !c || this.muted) return; const play = (): void => { this.hoot = new Horn(c, this.out, HORNS[kind] ?? HORNS.superbike); };
+    if (c.state === 'running') play(); else void c.resume().then(() => { if (this.pressed === kind && !this.hoot) play(); });   // the browser may have put the sound to sleep: wake it, then sound the horn if it is still pressed
+  }
+  private pressed: string | null = null;
   private hoot: Horn | null = null;
   motorOff(): void { this.bike?.stop(); this.bike = null; }
   /** The bike runs into something. */

@@ -53,8 +53,9 @@ export const DOORS: DoorDef[] = [
 /** The roll-up garage door, in the east wall. */
 export const GATE = { x: 13, z0: 1.6, z1: 5.0, h: 2.1, panels: 5 };
 
-/** Where a house achievement's trophy stands: two rows of six, the back row higher and half a step along. */
-export const trophyAt = (i: number): [number, number, number] => { const back = i > 5; return [6.35 + (i % 6 - 2.5) * .94 + (back ? .235 : -.235), back ? 1.0 : .36, back ? -6.72 : -6.16]; };
+/** Where a house achievement's trophy stands: three steps of eight, each higher, further back and half a step along. */
+export const STEPS = { per: 8, gap: .70, y: [.30, .68, 1.06], z: [-6.02, -6.52, -7.02] };
+export const trophyAt = (i: number): [number, number, number] => { const row = Math.floor(i / STEPS.per); return [6.35 + (i % STEPS.per - (STEPS.per - 1) / 2 + (row % 2 ? .25 : -.25)) * STEPS.gap, STEPS.y[row], STEPS.z[row]]; };
 
 /** The cat's corner of the living room: its bed and its bowls. */
 export const CAT_BED: [number, number] = [4.55, 6.6], BOWLS = { food: [4.98, 5.10], water: [4.98, 5.56] } as { food: [number, number]; water: [number, number] };
@@ -126,4 +127,4 @@ export const KEY_LIGHT: [number, number, number] = [-.36, .72, .60];
 export const CAMERA_AZIMUTH = .50, CAMERA_PITCH = .74;
 
 /* Bones: rigid parts animated inside the one house mesh. */
-export const BONE = { STATIC: 0, WALL: 1, DOOR: 8, GATE: 13, TROPHY: 18, /** what is left in the cat's bowls */ FOOD: 30, LAMP: 31, ROOF: 32, /** motorbike: frame, bars, front wheel, back wheel, stand */ BIKE: 33, WATER: 38, /** the cat flap in each door */ FLAP: 39, COUNT: 44 } as const;
+export const BONE = { STATIC: 0, WALL: 1, DOOR: 8, GATE: 13, /** what is left in the cat's bowls */ FOOD: 30, LAMP: 31, ROOF: 32, /** motorbike: frame, bars, front wheel, back wheel, stand */ BIKE: 33, WATER: 38, /** the cat flap in each door */ FLAP: 39, COUNT: 44 } as const;

@@ -4,7 +4,8 @@ import type { Bucket } from './geo';
 import { buildBody, PAL, HIP, PIVOT, LIFT, FLOOR, FEET, DRAG } from './body';
 import type { Body, ToonDef } from './body';
 import { buildCoconut, STRAW } from './coconut';
-import { GRIP_HOLD, SUPER, gripAt } from '../world/bikeFrame';
+import { barIn, Grasp } from './grasp';
+import { GRIP_R, SUPER, gripAt, gripAxis } from '../world/bikeFrame';
 import type { BikeFrame } from '../world/bikeFrame';
 import { mountPose } from '../world/mount';
 import type { MountPose } from '../world/mount';
@@ -58,8 +59,8 @@ const GAIT = {
 const HUB = V(0, -9.3, -.25);
 /** The turn that brings a hand's fingers along `d` and its back towards `o`. */
 const handOf = (d: THREE.Vector3, o: THREE.Vector3): THREE.Quaternion => { const y = tc(d).normalize(), z = tc(o).addScaledVector(y, -o.dot(y)).normalize(); return tq().setFromRotationMatrix(tm().makeBasis(tv().crossVectors(y, z), y, z)); };
-/** A hand on a steering wheel: from the wrist to where the rim lies in it, how thick the palm is, how far it points inwards, and how far the fingers close. */
-const HOLD = { back: 1.02, palm: -.24, tip: rad(20), fist: 98 };
+/** How far the fingers on a steering wheel point inwards. */
+const INWARD = rad(20);
 /** In water deeper than this, in metres, his feet leave the ground. */
 const AFLOAT = 1.30;
 /** Front crawl, one hand, from the shoulder, in arm lengths: out to the side, up past his head, and in front of him (towards the bottom of the sea). It goes in ahead of him, pulls under his body to the hip, and comes back over the water. */
@@ -124,7 +125,7 @@ export class GhibliAvatar {
   private seatState: SeatState = 'none';
   private seatWait = 0;
   private onSeated: (() => void) | null = null;
-  private ride: Ride | null = null; private readonly armRest: { S: THREE.Vector3; a: number; b: number; l1: number; l2: number; reach: number; q1: THREE.Quaternion; q2: THREE.Quaternion }[];
+  private readonly grasp: Grasp; /** how far each hand is from what it reaches for */ private readonly short = [0, 0]; private ride: Ride | null = null; private readonly armRest: { S: THREE.Vector3; W: THREE.Vector3; a: number; b: number; l1: number; l2: number; reach: number; q1: THREE.Quaternion; q2: THREE.Quaternion }[];
   private pointer: { x: number; y: number } | null = null;
   private night = 0; private nightT = 0;
   private readonly lamp = new THREE.Vector3();
@@ -204,9 +205,10 @@ export class GhibliAvatar {
 
     this.cup = buildCoconut({ uKey: G.uKey, uKeyTint: G.uKeyTint, uUnit: G.uUnit, uScale: G.uScale, uInk: G.uInk }); this.cup.group.scale.setScalar(1 / SCALE); man.add(this.cup.group);
     /* ---- joints ---- */
+    this.grasp = new Grasp([body.chest.fill, body.chestInk], body.PALM);
     const J = body.JOINT, plane = (d: THREE.Vector3, u: THREE.Vector3, v: THREE.Vector3) => { const pole = u.clone().addScaledVector(d, -u.dot(d) / d.lengthSq()).normalize(), hinge = pole.clone().cross(d).normalize().negate(); return { pole, q1: basis(hinge, u, quat()).invert(), q2: basis(hinge, v, quat()).invert() }; };
     this.legRest = [2, 3].map(i => { const [H, K, A, B] = [0, 1, 2, 3].map(k => J[i * 4 + k]), u = K.clone().sub(H), v = A.clone().sub(K); return { H, A, B, a: u.length(), b: v.length(), reach: (u.length() + v.length()) * .9995, l1: u.lengthSq(), l2: v.lengthSq(), ...plane(u.clone().add(v), u, v) }; });
-    this.armRest = [0, 1].map(i => { const [S, E, W] = [0, 1, 2].map(k => J[i * 4 + k]), u = E.clone().sub(S), v = W.clone().sub(E); return { S: S.clone().sub(HIP), a: u.length(), b: v.length(), reach: (u.length() + v.length()) * .998, l1: u.lengthSq(), l2: v.lengthSq(), q1: basis(XAX, u, quat()).invert(), q2: basis(XAX, v, quat()).invert() }; });
+    this.armRest = [0, 1].map(i => { const [S, E, W] = [0, 1, 2].map(k => J[i * 4 + k]), u = E.clone().sub(S), v = W.clone().sub(E); return { S: S.clone().sub(HIP), W: W.clone().sub(HIP), a: u.length(), b: v.length(), reach: (u.length() + v.length()) * .998, l1: u.lengthSq(), l2: v.lengthSq(), q1: basis(XAX, u, quat()).invert(), q2: basis(XAX, v, quat()).invert() }; });
     J.forEach((j, i) => (i < 8 ? j.clone().sub(HIP) : j).toArray(G.uJ.value as Float32Array as unknown as number[], i * 3));
     for (let i = 0; i < 16; i++) (G.uQ.value as Float32Array)[i * 4 + 3] = 1;
     this.shadowCam.layers.set(SHADOW_LAYER);
@@ -347,7 +349,7 @@ export class GhibliAvatar {
     for (let i = 1; i < this.body.views.length; i++) this.setW[i] = this.body.views[i](A);
     this.setMouth(1 + S.wide * .12 + la * (.75 + .12 * Math.sin(t * 22)));
 
-    chest.updateMatrix(); head.updateMatrix(); if (R) this.holdBars(R); else if (S.sip >= 0) this.holdCup(); else if (S.sit > 0) this.loll(); else if (S.swim > .02 && S.flat > 0 && !S.lost) this.crawlArms(); if (S.sip < 0) this.cup.group.visible = false; G.uSeat.value = R ? R.mount ? smooth(.44, .62, R.k) : 1 : S.sit * (1 - S.lie);
+    chest.updateMatrix(); head.updateMatrix(); if (R) this.reachOut(R); else if (S.sip >= 0) this.holdCup(); else if (S.sit > 0) this.loll(); else if (S.swim > .02 && S.flat > 0 && !S.lost) this.crawlArms(); this.grasp.settle(); if (S.sip < 0) this.cup.group.visible = false; G.uSeat.value = R ? R.mount ? smooth(.44, .62, R.k) : 1 : S.sit * (1 - S.lie);
     (G.uChest.value as THREE.Matrix4).copy(legs.matrix).invert().multiply(chest.matrix).multiply(tm().makeTranslation(-HIP.x, -HIP.y, -HIP.z)); G.uWaistLow.value = mix(-14, -10.6, Math.max(S.go, S.sit, S.air, rk));
     (G.uHead.value as THREE.Matrix4).makeTranslation(PIVOT.x, PIVOT.y + LIFT, PIVOT.z).multiply(tm().makeRotationFromEuler(head.rotation)).multiply(tm().makeTranslation(-PIVOT.x, -PIVOT.y, -PIVOT.z));
     G.uTime.value = t;
@@ -559,26 +561,40 @@ export class GhibliAvatar {
   }
   /** Both hands round the rim of the steering wheel, at a quarter to three: backs outwards, thumbs up, fingers closed on the far side. In a tight turn they stop at the top and let it slide through. */
   private holdWheel(C: NonNullable<Ride['car']>): void {
-    if (C.wheel === false) { this.onLap(C.y + .135, .33, 1); return; } const a = clamp(C.turn, -1.15, 1.15), R = C.r ?? .165, c = Math.cos(.38), q = Math.sin(.38), b = HOLD.tip;   // the wheel leans back: up along it is (0, c, q), straight through it (0, -q, c)
+    if (C.wheel === false) { this.onLap(C.y + .135, .33, 1); return; } const a = clamp(C.turn, -.62, .62), R = C.r ?? .165, c = Math.cos(.38), q = Math.sin(.38), b = INWARD;   // the wheel leans back: up along it is (0, c, q), straight through it (0, -q, c)
     for (let n = 0; n < 2; n++) {
       const s = n ? 1 : -1, x = Math.cos(a) * s, up = -Math.sin(a) * s, out = tv(x, up * c, up * q), on = tv(0, -q, c), d = tc(on).multiplyScalar(Math.cos(b)).addScaledVector(out, -Math.sin(b)), o = tc(out).multiplyScalar(Math.cos(b)).addScaledVector(on, Math.sin(b));
-      const D = tv(x * R / SCALE, (C.y + C.hy + up * c * R) / SCALE + FLOOR, (C.hz + up * q * R) / SCALE).addScaledVector(d, -HOLD.back).addScaledVector(o, (C.thick ?? .0165) / SCALE + HOLD.palm); this.grab(n, D, 1, tv(s * .62, -.76, -.20), 0, HOLD.fist, { d, o });
+      this.hold(n, tv(x * R / SCALE, (C.y + C.hy + up * c * R) / SCALE + FLOOR, (C.hz + up * q * R) / SCALE), d, o, (C.thick ?? .0165) / SCALE, 1, tv(s * .62, -.76, -.20));
     }
   }
   /** Hands on his thighs, this high and this far in front of his hips. */
   private onLap(y: number, z: number, k: number): void { for (let n = 0; n < 2; n++) { const s = n ? 1 : -1; this.grab(n, tv(s * 1.72, y / SCALE + FLOOR, z / SCALE), k, tv(s * .80, -.35, -.48), -6, 26, { d: tv(-s * .22, -.18, .95).normalize(), o: tv(s * .30, .93, .20) }); } }
   /** Bends an arm until its wrist is at `D` (in the figure's space), `k` of the way from where it was; the elbow points along `pole`. Runs once the chest has settled, because the arms hang from it. */
   private grab(n: number, D: THREE.Vector3, k: number, pole: THREE.Vector3, wrist: number, fist: number, /** which way its fingers and its back shall point, in the figure's space; the wrist bends for it */ palm?: { d: THREE.Vector3; o: THREE.Vector3 }): void {
-    const Q = this.G.uQ.value as Float32Array, R = this.armRest[n]; D.applyMatrix4(tm().copy(this.chest.matrix).invert()).sub(R.S); if (D.length() > R.reach) D.setLength(R.reach);
+    const Q = this.G.uQ.value as Float32Array, R = this.armRest[n]; D.applyMatrix4(tm().copy(this.chest.matrix).invert()).sub(R.S); this.short[n] = Math.max(0, D.length() - R.reach * .985) * k; if (D.length() > R.reach) D.setLength(R.reach);
     const dist = Math.max(1.4, D.length()), dir = tc(D).normalize(); pole.addScaledVector(dir, -pole.dot(dir)).normalize(); const f = (R.l1 - R.l2 + dist * dist) / (2 * dist), T1 = tc(dir).multiplyScalar(f).addScaledVector(pole, Math.sqrt(Math.max(0, R.l1 - f * f))), T2 = tc(dir).multiplyScalar(dist).sub(T1), hinge = tv().crossVectors(T2, T1).normalize();
     const up = basis(hinge, T1, tq()).multiply(R.q1), fore = tq().copy(up).invert().multiply(basis(hinge, T2, tq())).multiply(R.q2), i = n * 4, put = (j: number, q: THREE.Quaternion) => this.setQ(i + j, tq().fromArray(Q as unknown as number[], (i + j) * 4).slerp(q, k));
     put(0, up); put(1, fore); if (palm) { const P = this.body.PALM[n]; put(2, tcq(up).multiply(fore).invert().multiply(tq().setFromRotationMatrix(this.chest.matrix).invert()).multiply(handOf(palm.d, palm.o)).multiply(handOf(P.d, P.o).invert())); } else put(2, tq().setFromAxisAngle(XAX, rad(wrist))); put(3, tq().setFromAxisAngle(this.body.TIP[n], rad(fist)));
+  }
+  /** A hand closed round a bar of radius `r` whose middle is at `C`: fingers along `d`, back towards `o`. The wrist goes where the bar lies in the palm. */
+  private hold(n: number, C: THREE.Vector3, d: THREE.Vector3, o: THREE.Vector3, r: number, k: number, pole: THREE.Vector3): void {
+    const P = this.body.PALM[n], m = barIn(r), W = this.armRest[n].W, away = tc(P.at).addScaledVector(P.f, m.x).addScaledVector(P.d, m.y).addScaledVector(P.o, m.z).sub(W).applyQuaternion(handOf(d, o).multiply(handOf(P.d, P.o).invert()));
+    this.grab(n, C.sub(away), k, pole, 0, 0, { d, o }); this.grasp.take(n, r, k);
+  }
+  /** Holds on to the bars or the wheel. Where an arm is too short, he leans and turns his shoulders until both hands are there. */
+  private reachOut(r: Ride): void {
+    const { chest, head, short } = this; short[0] = short[1] = 0; this.holdBars(r);
+    for (let i = 0, lean = 0, twist = 0; i < 6 && short[0] + short[1] > .01; i++) { const a = Math.min(.5 - lean, (short[0] + short[1]) / 11), b = clamp(twist + (short[0] - short[1]) / 4.2, -.7, .7) - twist; lean += a; twist += b; chest.rotation.x += a; chest.rotation.y += b; head.rotation.x -= a * .82; head.rotation.y -= b * .9; chest.updateMatrix(); head.updateMatrix(); this.holdBars(r); }
   }
   /** Both hands reach for the grips, wherever the bars are turned and wherever he stands. */
   private holdBars(r: Ride): void {
     if (r.car) { this.holdWheel(r.car); return; }
     const F = r.bike ?? SUPER, M = r.mount ?? riding(F), rear = r.pillion ?? 0; if (rear > 0) this.onLap(F.saddle.y + .17, .28, rear * M.hip); if (M.hands * (1 - rear) <= 0) return; const c = Math.cos(M.yaw), q = Math.sin(M.yaw);
-    for (let n = 0; n < 2; n++) { const s = n ? 1 : -1, g = gripAt(s, r.steer, tv(), F), dx = g.x + s * GRIP_HOLD.x - M.x, dz = g.z + GRIP_HOLD.z - M.z; this.grab(n, tv((dx * c - dz * q) / SCALE, (g.y + GRIP_HOLD.y) / SCALE + FLOOR, (dx * q + dz * c) / SCALE), M.hands * (1 - rear), tv(s * .75, -.62, -.42), -GRIP_HOLD.wrist, GRIP_HOLD.fist); }
+    for (let n = 0; n < 2; n++) {
+      const s = n ? 1 : -1, g = gripAt(s, r.steer, tv(), F), dx = g.x - M.x, dz = g.z - M.z, C = tv((dx * c - dz * q) / SCALE, g.y / SCALE + FLOOR, (dx * q + dz * c) / SCALE), w = gripAxis(s, r.steer, tv(), F), f = tv(-(w.x * c - w.z * q), -w.y, -(w.x * q + w.z * c));
+      const d = tc(C).sub(tc(this.armRest[n].S).applyMatrix4(this.chest.matrix)).normalize(); d.y *= .55; d.addScaledVector(f, -d.dot(f)).normalize(); const o = n ? tv().crossVectors(f, d) : tv().crossVectors(d, f);   // the hand lies across the grip, in line with his arm
+      this.hold(n, C, d, o, GRIP_R / SCALE, M.hands * (1 - rear), tv(s * .75, -.62, -.42));
+    }
   }
   /** How far he bends towards the counter, lifts the coconut and tips his head to the straw. */
   private sipping(): { reach: number; lift: number; suck: number; hands: number } { const t = this.state.sip; return t < 0 ? { reach: 0, lift: 0, suck: 0, hands: 0 } : { hands: smooth(.05, .50, t) * (1 - smooth(4.15, 4.6, t)), reach: smooth(.05, .50, t) * (1 - smooth(.62, 1.15, t)) + smooth(3.35, 3.85, t) * (1 - smooth(4.10, 4.5, t)), lift: smooth(.58, 1.35, t) * (1 - smooth(3.05, 3.85, t)), suck: smooth(1.25, 1.6, t) * (1 - smooth(2.8, 3.1, t)) }; }

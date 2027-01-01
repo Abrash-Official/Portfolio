@@ -7,8 +7,10 @@ import { achievements } from '../data/portfolioData';
 export const FX = { NONE: 0, LEAF: 1, PLANKS: 2, TILES: 3, CONCRETE: 4, CARPET: 5, GRASS: 6, GRAIN: 7, LED: 8, ROCK: 9, PAVING: 10, NEON: 11, GOLD: 12, SHINGLE: 13, BRICK: 14, GLOSS: 15, SAND: 16, FLAME: 17, ROAD: 18 } as const;
 
 const RIG = /* glsl */ `
-  uniform mat4 uBones[${BONE.COUNT}]; uniform float uTime;
-  vec3 rig(vec3 p,vec4 meta,out mat4 B){ B=uBones[int(meta.x+.5)]; vec3 w=(B*vec4(p,1.)).xyz;
+  uniform mat4 uBones[${BONE.COUNT}]; uniform float uTime,uHopY; uniform vec4 uHop;   // a trophy that has just been won: which one, where it stands, how far it has turned
+  vec3 rig(vec3 p,vec4 meta,out mat4 B){ B=uBones[int(meta.x+.5)];
+    if(meta.z>.5&&abs(meta.z-uHop.x)<.5&&abs(meta.y-17.)>.5){ float c=cos(uHop.w),s=sin(uHop.w); B=mat4(c,0.,-s,0., 0.,1.,0.,0., s,0.,c,0., uHop.y-c*uHop.y-s*uHop.z,uHopY,uHop.z+s*uHop.y-c*uHop.z,1.)*B; }
+    vec3 w=(B*vec4(p,1.)).xyz;
     if(abs(meta.y-1.)<.5){ float s=uTime*1.3+w.x*.7+w.z*.5; w+=vec3(sin(s),.35*sin(s*1.7+1.),cos(s*.8))*.022*clamp(w.y,0.,3.); } return w; }`;
 
 /** Things in the garden dissolve in a fine dot pattern when they hide him. Built with VEIL (how many there are) only while something is dissolving: `discard` slows a phone down. */
@@ -124,13 +126,13 @@ export const HULL_VERT = /* glsl */ `attribute vec4 aMeta; ${RIG} ${VEIL_IN} uni
 /** Ink along hard edges: one screen-facing quad per edge, a constant width in pixels. */
 export const EDGE_VERT = /* glsl */ `
   attribute vec3 aA,aB; attribute vec4 aMeta; ${RIG} ${VEIL_IN} uniform vec2 uRes; uniform float uInkPx; varying float vY;
-  void main(){ ${VEIL_SET} mat4 M; vec3 a=rig(aA,aMeta,M), b=rig(aB,aMeta,M), w=mix(a,b,position.x); vY=w.y;
+  void main(){ ${VEIL_SET} mat4 M; vec4 meta=vec4(aMeta.xy,floor(aMeta.z*.5),aMeta.w); vec3 a=rig(aA,meta,M), b=rig(aB,meta,M), w=mix(a,b,position.x); vY=w.y;
     a+=normalize(cameraPosition-a)*.018; b+=normalize(cameraPosition-b)*.018;
     vec4 va=viewMatrix*vec4(a,1.), vb=viewMatrix*vec4(b,1.); const float n0=-.09;   // clipped here: a line that runs behind the camera would smear across the screen
     if(va.z>n0&&vb.z>n0){ gl_Position=vec4(2.,2.,2.,1.); return; } if(va.z>n0) va=mix(vb,va,(vb.z-n0)/(vb.z-va.z)); else if(vb.z>n0) vb=mix(va,vb,(va.z-n0)/(va.z-vb.z));
     vec4 ca=projectionMatrix*va, cb=projectionMatrix*vb; vec4 c=mix(ca,cb,position.x);
     vec2 d=(cb.xy/max(cb.w,.01)-ca.xy/max(ca.w,.01))*uRes; float l=length(d); d=l>1e-4?d/l:vec2(1.,0.); vec2 n=vec2(-d.y,d.x);
-    float px=uInkPx*(aMeta.z>.5?.62:1.)*clamp(26./c.w,.55,1.5); c.xy+=(n*position.y+d*(position.x*2.-1.)*.5)*px*2./uRes*c.w; gl_Position=c; ${veilEnd('.35')} }`;
+    float px=uInkPx*(mod(aMeta.z,2.)>.5?.62:1.)*clamp(26./c.w,.55,1.5); c.xy+=(n*position.y+d*(position.x*2.-1.)*.5)*px*2./uRes*c.w; gl_Position=c; ${veilEnd('.35')} }`;
 export const INK_FRAG = /* glsl */ `uniform vec3 uInk; ${VEIL_OUT} void main(){ INK_VEIL; gl_FragColor=vec4(uInk,1.); }`;
 export const EDGE_FRAG = /* glsl */ `uniform vec3 uInk,uHaze; varying float vY; ${VEIL_OUT} void main(){ INK_VEIL; gl_FragColor=vec4(mix(uInk,uHaze,smoothstep(-1.4,-8.,vY)),1.); }`;
 

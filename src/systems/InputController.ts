@@ -10,18 +10,20 @@ export class InputController {
   constructor(private readonly el: HTMLElement, private readonly on: InputHandlers) {
     const listen = <K extends keyof WindowEventMap>(t: EventTarget, type: K, fn: (e: WindowEventMap[K]) => void, o?: AddEventListenerOptions) => { t.addEventListener(type, fn as EventListener, o); this.off.push(() => t.removeEventListener(type, fn as EventListener, o)); };
     listen(window, 'keydown', e => this.keydown(e)); listen(window, 'keyup', e => { if (e.code === 'KeyH') on.horn(false); this.keys.delete(e.code); this.vector(); }); listen(window, 'blur', () => this.release());
-    listen(el, 'pointerdown', e => { on.gesture(); if (!this.enabled || e.button > 0) return; if (this.locked) { on.press(); return; } this.touch = e.pointerType !== 'mouse'; if (this.touch) on.touched(); el.setPointerCapture?.(e.pointerId); this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t: e.timeStamp, moved: false }); this.pinch = this.spread(); });
+    listen(el, 'pointerdown', e => { on.gesture(); if (!this.enabled || e.button > 0) return; if (this.locked) { this.pushed = true; on.press(); return; } this.touch = e.pointerType !== 'mouse'; if (this.touch) on.touched(); el.setPointerCapture?.(e.pointerId); this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t: e.timeStamp, moved: false }); this.pinch = this.spread(); });
     listen(el, 'pointermove', e => {
       if (this.locked) { if (this.enabled) on.look(Math.max(-160, Math.min(160, e.movementX)) * .0024, Math.max(-160, Math.min(160, e.movementY)) * .0021); return; } const p = this.pointers.get(e.pointerId); if (!p) { if (e.pointerType === 'mouse') on.hover(e.clientX, e.clientY); return; }
       const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; if (Math.hypot(p.x - p.x0, p.y - p.y0) > (e.pointerType === 'mouse' ? 7 : 13)) p.moved = true; if (!this.enabled) return;
       if (this.pointers.size > 1) { for (const q of this.pointers.values()) q.moved = true; const s = this.spread(); if (this.pinch > 0 && s > 0) on.zoom(this.pinch / s); this.pinch = s; } else if (p.moved) { if (this.lookMode) { const k = e.pointerType === 'mouse' ? .0046 : .0062; on.look(dx * k, dy * k * .8); } else on.orbit(-dx * .0032); }
     });
     const up = (e: PointerEvent, ok: boolean) => { const p = this.pointers.get(e.pointerId); if (!p) return; this.pointers.delete(e.pointerId); this.pinch = this.spread(); if (ok && this.enabled && !p.moved && e.timeStamp - p.t < 600) on.tap(e.clientX, e.clientY); };
-    listen(el, 'pointerup', e => up(e, true)); listen(el, 'pointercancel', e => up(e, false)); listen(el, 'pointerleave', () => on.leave()); const changed = () => { this.pointers.clear(); on.lock(this.locked); }; document.addEventListener('pointerlockchange', changed); this.off.push(() => document.removeEventListener('pointerlockchange', changed));
+    listen(el, 'pointerup', e => up(e, true)); listen(window, 'pointerup', () => { if (this.pushed) { this.pushed = false; on.horn(false); } }); listen(el, 'pointercancel', e => up(e, false)); listen(el, 'pointerleave', () => on.leave()); const changed = () => { this.pointers.clear(); on.lock(this.locked); }; document.addEventListener('pointerlockchange', changed); this.off.push(() => document.removeEventListener('pointerlockchange', changed));
     listen(el, 'wheel', e => { e.preventDefault(); if (this.enabled) on.zoom(Math.exp(Math.max(-90, Math.min(90, e.deltaY * (e.deltaMode ? 24 : 1))) * .0016)); }, { passive: false }); listen(el, 'contextmenu', e => e.preventDefault());
   }
   /** The thumbstick is in use, so x and y point somewhere instead of being keys. */
   get pointing(): boolean { return this.stickId >= 0; }
+  /** The mouse button is down while the mouse turns the view: in a vehicle that is the horn. */
+  private pushed = false;
   get locked(): boolean { return document.pointerLockElement === this.el; }
   /** Asks the browser to hand over the mouse. Resolves false where that is not allowed. */
   async capture(): Promise<boolean> { if (this.locked) return true; if (!this.el.requestPointerLock) return false; try { await this.el.requestPointerLock(); return true; } catch { return false; } }
@@ -40,7 +42,7 @@ export class InputController {
     if (this.stickId >= 0) { x = this.stickX; y = this.stickY; this.run = Math.hypot(x, y) > .92; } const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } this.x = x; this.y = y;
   }
   /** Let go of everything, e.g. when a window opens over the house. */
-  release(): void { this.on.horn(false); this.keys.clear(); this.pointers.clear(); this.stickId = -1; this.stickX = this.stickY = 0; this.pad = false; this.rest?.(); this.vector(); }
+  release(): void { this.pushed = false; this.on.horn(false); this.keys.clear(); this.pointers.clear(); this.stickId = -1; this.stickX = this.stickY = 0; this.pad = false; this.rest?.(); this.vector(); }
 
   /** A thumbstick that comes to the thumb: put a finger down anywhere in `zone` and `base` moves under it. Its first child is the knob. A quick tap there still counts as a tap on the house. */
   attachStick(zone: HTMLElement, base: HTMLElement): void {

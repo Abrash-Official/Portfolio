@@ -40,7 +40,7 @@ function cloudMap(n = 512): THREE.DataTexture {
 
 /** Sky, wind-blown grass and drifting pollen or fireflies. */
 export class Environment {
-  readonly group = new THREE.Group(); private readonly own: { dispose(): void }[] = []; private readonly clouds: THREE.DataTexture; private readonly sky: THREE.ShaderMaterial; private readonly grass: THREE.Mesh; private readonly full: number; private readonly motes: THREE.Points; private readonly calm: boolean; private readonly skyMesh: THREE.Mesh; private dome: THREE.Mesh | null = null; private readonly quad: THREE.PlaneGeometry; private readonly ray = new THREE.Matrix3(); private readonly water: THREE.Mesh; /** how far out the sea melts into the sky */ private readonly edge = { value: 145 }; readonly sharks: Sharks; /** fish, turtles, crabs, birds */ readonly life: ShoreLife;
+  readonly group = new THREE.Group(); private readonly own: { dispose(): void }[] = []; private readonly clouds: THREE.DataTexture; private readonly sky: THREE.ShaderMaterial; private readonly grass: THREE.Mesh; private readonly full: number; private readonly motes: THREE.Points; private glint = true; private readonly calm: boolean; private readonly skyMesh: THREE.Mesh; private dome: THREE.Mesh | null = null; private readonly quad: THREE.PlaneGeometry; private readonly ray = new THREE.Matrix3(); private readonly water: THREE.Mesh; /** how far out the sea melts into the sky */ private readonly edge = { value: 145 }; readonly sharks: Sharks; /** fish, turtles, crabs, birds */ readonly life: ShoreLife;
 
   constructor(private readonly U: Uniforms, col: CollisionSystem) {
     this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches; const quad = this.quad = this.keep(new THREE.PlaneGeometry(2, 2));
@@ -72,7 +72,7 @@ export class Environment {
   private keep<T extends { dispose(): void }>(o: T): T { this.own.push(o); return o; }
   private add(o: THREE.Object3D, order: number): void { o.frustumCulled = false; o.renderOrder = order; this.group.add(o); }
 
-  setQuality(high: boolean): void { (this.grass.geometry as THREE.InstancedBufferGeometry).instanceCount = high ? this.full : Math.round(this.full * .4); this.motes.visible = high || !this.calm; }
+  setQuality(high: boolean): void { (this.grass.geometry as THREE.InstancedBufferGeometry).instanceCount = high ? this.full : Math.round(this.full * .4); this.glint = high || !this.calm; }
   resize(w: number, h: number, dpr: number): void { this.sky.uniforms.uAspect.value = w / h; (this.motes.material as THREE.ShaderMaterial).uniforms.uSize.value = h * dpr * .085; this.sharks.resize(h, dpr); }
   /** A sky that surrounds the visitor, for the third-person camera; the painted backdrop otherwise. */
   setDome(on: boolean): void {
@@ -84,6 +84,7 @@ export class Environment {
   setOutdoors(on: boolean): void { this.outdoors = on; this.grass.visible = on; this.water.visible = this.sharks.group.visible = this.life.group.visible = on; }
   /** `near`: leave out sharks that are far off, while something else needs their draw calls. */
   update(camera: THREE.PerspectiveCamera, near = false): void {
+    this.motes.visible = this.glint && camera.position.x < 29;   // they float round the house only, up to x = 24
     this.sharks.cull(camera, this.outdoors, this.dome?.visible ? near ? 50 : 72 : 400);
     if (this.dome?.visible) { const e = camera.matrixWorld.elements, t = Math.tan(camera.fov * Math.PI / 360), a = t * camera.aspect; this.ray.set(e[0] * a, e[4] * t, -e[8], e[1] * a, e[5] * t, -e[9], e[2] * a, e[6] * t, -e[10]); return; }
     (this.sky.uniforms.uShift.value as THREE.Vector2).set(camera.position.x * .006, -camera.position.z * .004); }

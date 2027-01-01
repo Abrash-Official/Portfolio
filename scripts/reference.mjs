@@ -1,11 +1,14 @@
 // Writes a page (one file, opens on its own) and a module for other three.js projects into reference/ for the bike, the shark, the beach, the animals, the cars, the showroom's motorbikes, the race track and the character's moves,
+// and one of each for every single car and motorbike, under its own name, in reference/cars/ and reference/bikes/, with a list of all of them in reference/index.html,
 // from the same source the portfolio uses. Run it after changing one of them:  npm run reference
 import { build } from 'esbuild';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 const VERSION = JSON.parse(readFileSync('package.json', 'utf8')).dependencies.three;
 const onlyPaintNames = { name: 'fx', setup(b) {   // the house's own shaders are not needed here, only the list of surface effects
   b.onLoad({ filter: /world[\\/]shaders\.ts$/ }, a => ({ loader: 'ts', contents: readFileSync(a.path, 'utf8').match(/export const FX = .*/)[0] })); } };
-const bundle = async (entry, whole) => (await build({ entryPoints: [entry], bundle: true, write: false, format: 'esm', target: 'es2022', charset: 'utf8', external: ['three'], plugins: whole ? [] : [onlyPaintNames], legalComments: 'none' })).outputFiles[0].text;
+/** Leaves only one vehicle in the showroom's list, so that its page holds nothing of the others. */
+const only = (kind, file, name) => ({ name: 'only', setup(b) { b.onLoad({ filter: kind === 'cars' ? /world[\\/]carModels\.ts$/ : /world[\\/]bikeModels\.ts$/ }, () => ({ loader: 'ts', contents: `import { ${name} } from './${kind}/${file}'; export const ${kind.toUpperCase()} = [${name}];`, resolveDir: 'src/world' })); } });
+const bundle = async (entry, whole, ...more) => (await build({ entryPoints: [entry], bundle: true, write: false, format: 'esm', target: 'es2022', charset: 'utf8', external: ['three'], plugins: whole ? more : [onlyPaintNames, ...more], legalComments: 'none' })).outputFiles[0].text;
 const bike = `/* =====================================================================
    GHIBLI SUPERBIKE: no model, image or sound downloads. Every shape and
    the engine sound are built in code. The only outside file is three.js.
@@ -245,6 +248,7 @@ const page = ({ title, sky, label, controls, wait, about }, code) => `<!DOCTYPE 
   #stage canvas{display:block;width:100%;height:100%}
   #bar{position:fixed;left:16px;bottom:16px;display:flex;flex-wrap:wrap;gap:8px;max-width:calc(100vw - 32px)}
   #bar button{min-height:44px;padding:0 16px;border:0;border-radius:22px;font:inherit;cursor:pointer;color:#fbe9c8;background:#2a1c11d9;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+  #bar b{display:grid;place-items:center;min-height:44px;padding:0 16px;border-radius:22px;background:#fff6;font-weight:800}
   #bar button[aria-pressed=true],#b-rev:active{background:#fbe0a6;color:#2a1a0e}
   #bar button:focus-visible{outline:3px solid #1f5a86;outline-offset:2px}
   body.embed #bar,body.embed #msg{display:none}
@@ -315,3 +319,87 @@ await Promise.all(Object.entries(MODELS).map(async ([name, m]) => {
   const [demo, model] = await Promise.all([bundle(`src/reference/${name}Page.ts`, m.whole), bundle(`src/reference/${name}Model.ts`, m.whole)]), html = page(m, demo); writeFileSync(`reference/${name}.html`, html); writeFileSync(`reference/${name}.js`, m.about + model);
   console.log(`reference/${name}.html ${(html.length / 1024).toFixed(0)} KB, reference/${name}.js ${((m.about + model).length / 1024).toFixed(0)} KB`);
 }));
+
+/* ---- every car and motorbike by itself, under its own name ---- */
+const lists = { cars: 'src/world/carModels.ts', bikes: 'src/world/bikeModels.ts' }, slug = n => n.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''), menu = { cars: [], bikes: [] };
+const controls = (name, kind) => `  <button id="b-prev" hidden></button>
+  <b id="b-name">${name}</b>
+  <button id="b-next" hidden></button>
+  <button id="b-go" aria-pressed="false">${kind === 'cars' ? 'Drive' : 'Ride'}</button>
+  <button id="b-horn" aria-pressed="false">Horn</button>${kind === 'cars' ? `
+  <button id="b-in">Get in</button>` : ''}
+  <button id="b-spin" aria-pressed="true">Turn round</button>`;
+const head = (name, line, file, kind, source) => `/* =====================================================================
+   ${name.toUpperCase()}: ${line}
+   Built in code: no model, image or sound downloads. The only outside
+   file is three.js.
+
+   Made by scripts/reference.mjs from the portfolio's own source, so
+   change it there (${source}) and run: npm run reference
+
+   USE IT IN A THREE.JS PROJECT (copy ${file}.js next to your code):
+${kind === 'cars' ? `     import { createCar, CarEngine, Horn, HORNS } from './${file}.js';
+     const car = createCar(); scene.add(car.group);     a normal THREE.Group: move and turn it
+     car.speed = 12; car.steer = .2; car.rpm = .4;      metres a second, radians, 0 to 1
+     car.update(dt);                                    once a frame, after moving the group
+     car.seats                                          where the hips of everybody go, the driver first
+     car.plan.voice                                     its engine, for new CarEngine(audio, audio.destination, voice)
+     car.dispose();` : `     import { createBike, BIKE_LIST, SuperbikeEngine, Horn, HORNS, gripAt } from './${file}.js';
+     const bike = createBike(); scene.add(bike.group);  a normal THREE.Group: move and turn it
+     bike.pose.speed = 12; bike.pose.steer = .1;        metres a second, radians
+     bike.pose.lean = -.2; bike.pose.stand = 0;         radians; side stand: 1 out, 0 folded
+     bike.update(dt);                                   once a frame
+     BIKE_LIST[0].frame, BIKE_LIST[0].voice             where a rider touches it; its engine
+     bike.dispose();`}
+   It faces +z, stands on y = 0 and is in metres.
+   AS A PICTURE ON A PAGE: <iframe src="${file}.html?embed"> is transparent, with no buttons.
+   ===================================================================== */
+`;
+const SKY = 'linear-gradient(#7fb9bd,#cfe3cf 50%,#f5dfae)', save = (kind, file, name, html, js) => { writeFileSync(`reference/${kind}/${file}.html`, html); writeFileSync(`reference/${kind}/${file}.js`, js); console.log(`reference/${kind}/${file}.html ${(html.length / 1024).toFixed(0)} KB, .js ${(js.length / 1024).toFixed(0)} KB`); };
+await Promise.all(Object.entries(lists).map(async ([kind, list]) => {
+  mkdirSync(`reference/${kind}`, { recursive: true });
+  await Promise.all([...readFileSync(list, 'utf8').matchAll(/import \{ (\w+) \} from '\.\/(?:cars|bikes)\/(\w+)'/g)].map(async ([, id, src]) => {
+    const source = `src/world/${kind}/${src}.ts`, [, name, line] = readFileSync(source, 'utf8').match(/name: '((?:[^'\\]|\\.)*)', line: '((?:[^'\\]|\\.)*)'/).map(t => t.replaceAll("\\'", "'")), file = slug(name), one = only(kind, src, id), about = head(name, line, file, kind, source), whole = kind === 'cars';
+    const [demo, model] = await Promise.all([bundle(`src/reference/${kind}Page.ts`, whole, one), bundle(`src/reference/${kind}Model.ts`, whole, one)]);
+    menu[kind].push([list === lists.cars ? 0 : 1, name, `${kind}/${file}.html`, line]); save(kind, file, name, page({ title: name, sky: SKY, label: `Hand-painted 3D ${name}. Drag to turn it.`, wait: `Painting the ${name}…`, about, controls: controls(name, kind) }, demo), about + model);
+  }));
+}));
+{ // the motorbike in the garage has more buttons than the others, and its own paint shop
+  const name = 'Kawasaki Ninja H2R', file = slug(name), [demo, model] = await Promise.all([bundle('src/reference/bikePage.ts'), bundle('src/reference/bikeModel.ts')]), about = bike.replaceAll('bike.js', `${file}.js`).replaceAll('bike.html', `${file}.html`).replace('GHIBLI SUPERBIKE', name.toUpperCase());
+  save('bikes', file, name, page({ ...MODELS.bike, title: name, label: `Hand-painted 3D ${name}. Drag to turn it.`, about }, demo), about + model); menu.bikes.push([1, name, `bikes/${file}.html`, 'The one in the garage']); }
+const entry = ([, name, href]) => `<a href="${href}" target="view">${name}</a>`, byName = (a, b) => a[1].localeCompare(b[1]), group = (title, items) => `<h2>${title}</h2>\n${items.join('\n')}`;
+writeFileSync('reference/index.html', `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Everything in the reference folder</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{display:grid;grid-template-columns:270px 1fr;background:#f3e6cf;color:#2a1a0e;font:600 15px/1.4 "Nunito","Segoe UI",system-ui,sans-serif}
+  nav{overflow:auto;padding:16px}
+  h2{margin:18px 0 6px;font-size:16px}
+  h2:first-child{margin-top:0}
+  a{display:block;padding:9px 12px;border-radius:10px;color:inherit;text-decoration:none}
+  a:hover{background:#fff8}
+  a[aria-current]{background:#2a1c11;color:#fbe9c8}
+  a:focus-visible{outline:3px solid #1f5a86;outline-offset:-2px}
+  iframe{width:100%;height:100%;border:0;display:block}
+  @media(max-width:700px){body{grid-template-columns:1fr;grid-template-rows:38% 62%}}
+</style>
+</head>
+<body>
+<nav>
+${group('Cars', menu.cars.sort(byName).map(entry))}
+${group('Motorbikes', menu.bikes.sort(byName).map(entry))}
+${group('Everything else', [['Character', 'character'], ['Character: moves', 'moves'], ['Race track', 'track'], ['Beach', 'beach'], ['Beach animals', 'animals'], ['Shark', 'shark'], ['All cars on one page', 'cars'], ['All showroom bikes on one page', 'bikes']].map(([n, f]) => entry([0, n, f + '.html'])))}
+</nav>
+<iframe name="view" title="The chosen model" src="${menu.cars[0][2]}"></iframe>
+<script>
+  const links = [...document.querySelectorAll('a')], mark = a => links.forEach(l => l === a ? l.setAttribute('aria-current', 'true') : l.removeAttribute('aria-current'));
+  links.forEach(a => a.addEventListener('click', () => mark(a))); mark(links[0]);
+</script>
+</body>
+</html>
+`); console.log('reference/index.html');

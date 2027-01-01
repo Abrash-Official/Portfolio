@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { V, rgb, TAU, rad, clamp, mix, smooth, spow, run, curve, profile, power, ring, frontZ, inside, grid, tube, pen, spline, merge, fillAttr, bucket } from './geo';
+import { HAND_MARK } from './grasp';
 import { unpackHand } from './handData';
 import type { Vec3, Fn1, Pts, Piece, Profile } from './geo';
 
@@ -71,7 +72,7 @@ export async function buildBody(onProgress: (f: number) => void) {
   // shoulder, elbow, wrist, knuckles (jacket arm, shirt arm); hip, knee, ankle, ball of the foot (legs)
   const JOINT: Vec3[] = [[-2.35, -1.50, -.42], [-3.29, -4.85, -.30], [-2.98, -8.10, .40], [0, 0, 0], [2.30, -1.55, -.42], [2.80, -4.85, -.35], [2.67, -8.48, .50], [0, 0, 0],
     ...[-1, 1].flatMap(s => [[1.18 * s, -9.55, -.15], [1.47 * s, -14.10, -.14], [1.77 * s, -19.20, -.42], [0, 0, 0]])].map(q => V(q[0], q[1], q[2]));
-  const TIP: Vec3[] = []; /** each hand at rest: along the fingers, and out of its back */ const PALM: { d: Vec3; o: Vec3 }[] = [];
+  const TIP: Vec3[] = []; /** each hand at rest: where it begins, towards its thumb, along the fingers, and out of its back */ const PALM: { at: Vec3; f: Vec3; d: Vec3; o: Vec3 }[] = [];
 
   /* ---------- collectors: everything ends up in a dozen draw calls ---------- */
   const bodyMats: ToonDef[] = [], mat = (m: ToonDef) => bodyMats.push(m) - 1;
@@ -488,8 +489,8 @@ export async function buildBody(onProgress: (f: number) => void) {
     const d = dir.clone().add(V(0, -1.1, 0)).normalize(), o0 = V(s, 0, 0).addScaledVector(d, -s * d.x).normalize(), f0 = V(0, 0, 1).addScaledVector(d, -d.z).normalize(), tw = rad(26);
     const f = f0.clone().multiplyScalar(Math.cos(tw)).addScaledVector(o0, -Math.sin(tw)), o = o0.clone().multiplyScalar(Math.cos(tw)).addScaledVector(f0, Math.sin(tw));
     const go = (p: Vec3) => V().addScaledVector(f, p.x).addScaledVector(d, p.y).addScaledVector(o, p.z), put = (p: Vec3) => go(p).add(at);
-    const kind = fabric, limb = s > 0 ? 1 : 0, grip = (g: THREE.BufferGeometry, rigid?: (i: number) => boolean) => flex(g, kind, (p, i) => [1, 1, 1 + (rigid?.(i) ? 0 : smooth(1.0, 1.95, p.clone().sub(at).dot(d))), limb]);
-    JOINT[limb * 4 + 3] = put(V(0, 1.0, .03)); TIP[limb] = V().crossVectors(o, d).normalize(); PALM[limb] = { d: d.clone(), o: o.clone() };
+    const kind = fabric, limb = s > 0 ? 1 : 0, grip = (g: THREE.BufferGeometry, rigid?: (i: number) => boolean) => flex(g, kind, (p, i) => [1, 1, rigid?.(i) ? HAND_MARK.thumb : Math.max(HAND_MARK.skin, 1 + smooth(1.0, 1.95, p.clone().sub(at).dot(d))), limb]);
+    JOINT[limb * 4 + 3] = put(V(0, 1.0, .03)); TIP[limb] = V().crossVectors(o, d).normalize(); PALM[limb] = { at: at.clone().sub(HIP), f: f.clone(), d: d.clone(), o: o.clone() };
     const g = new THREE.BufferGeometry(), P = HAND.P.map(put), N = HAND.N.map(go);
     const flat3 = (l: Vec3[]) => { const a = new Float32Array(l.length * 3); l.forEach((p, i) => p.toArray(a, i * 3)); return new THREE.BufferAttribute(a, 3); };
     g.setAttribute('position', flat3(P)); g.setAttribute('normal', flat3(N)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(P.length * 2), 2));

@@ -87,7 +87,7 @@ export class Atlas {
     });
     this.add('labposter', 420, 300, (c, w, h) => { box(c, 0, 0, w, h, 0, '#f4e4c4'); box(c, 0, 0, w, 56, 0, ORANGE); text(c, 'AI & VISION LAB', w / 2, 30, 29, CREAM, 900, 'center'); lab.items.forEach((t, i) => { const y = 84 + i * 43; c.fillStyle = [ORANGE, TEAL, '#7a56c2', '#c23f55', '#5f8f3e'][i]; c.beginPath(); c.arc(30, y, 11, 0, 7); c.fill(); text(c, t.title, 54, y + 1, 21, INK, 800, 'left', w - 70); }); });
     skills.forEach((s, k) => this.add('skill' + k, 190, 200, (c, w, h, i) => {
-      box(c, 0, 0, w, h, 0, '#fdf4e0'); if (i) c.drawImage(i, w / 2 - 47, 14, 94, 94); else { box(c, w / 2 - 47, 14, 94, 94, 10, TEAL); text(c, s.name.slice(0, 2), w / 2, 62, 44, '#fff', 900, 'center'); }
+      box(c, 0, 0, w, h, 0, '#fdf4e0'); if (i) c.drawImage(i, w / 2 - 53, 7, 106, 106); else { box(c, w / 2 - 47, 14, 94, 94, 10, TEAL); text(c, s.name.slice(0, 2), w / 2, 62, 44, '#fff', 900, 'center'); }
       text(c, s.name, w / 2, 128, 23, INK, 900, 'center', w - 14); box(c, 16, 150, w - 32, 13, 6, '#e6d3ab'); box(c, 16, 150, (w - 32) * s.level / 100, 13, 6, ORANGE); text(c, `${s.level}%`, 17, 181, 17, '#8a5a34', 800); text(c, s.time, w - 17, 181, 17, '#8a5a34', 800, 'right');
     }, s.icon));
     milestones.forEach((m, k) => this.add('milestone' + k, 300, 150, (c, w, h) => { box(c, 0, 0, w, h, 0, '#3b2414'); c.strokeStyle = GOLD; c.lineWidth = 4; c.strokeRect(8, 8, w - 16, h - 16); text(c, m.value, w / 2, 48, 46, GOLD, 900, 'center'); text(c, m.title, w / 2, 88, 22, CREAM, 800, 'center', w - 34); text(c, m.text, w / 2, 117, 16, '#e8cfa2', 700, 'center', w - 30); }));
