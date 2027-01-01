@@ -1,3 +1,4 @@
+import { Horn, HORNS } from './horns';
 import { store } from './Storage';
 import { SuperbikeEngine } from './SuperbikeEngine';
 import type { Ground, Voice } from './SuperbikeEngine';
@@ -121,6 +122,9 @@ export class SoundManager {
   /** The motorbike engine: runs until motorOff. Engine speed, pull and road speed are 0 to 1; `near` is how close it sounds, `ground` what the tyres are on. */
   motor(rpm: number, load: number, rush: number, near = 1, ground: Ground = 'road', voice?: Voice, slip = 0): void { if (!this.ctx || this.ctx.state !== 'running') return; (this.bike ??= new SuperbikeEngine(this.ctx, this.out, voice)).update(rpm, load, rush, near, ground, slip); }
   gear(hard: number): void { this.bike?.shift(hard); }
+  /** Presses the horn of a vehicle, or lets go of it with null. */
+  horn(kind: string | null): void { this.hoot?.stop(); this.hoot = kind && this.ready ? new Horn(this.ctx!, this.out, HORNS[kind] ?? HORNS.superbike) : null; }
+  private hoot: Horn | null = null;
   motorOff(): void { this.bike?.stop(); this.bike = null; }
   /** The bike runs into something. */
   bump(hard: number): void { if (!this.ready) return; this.hiss('lowpass', 520, 110, .7, 0, .18, .16 + .28 * hard); this.tone('sine', 104, 44, 0, .20, .14 + .20 * hard); }

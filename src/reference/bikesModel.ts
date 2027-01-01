@@ -6,6 +6,7 @@ import type { BikeFrame } from '../world/bikeFrame';
 
 export { VOICES } from '../systems/voices';
 export { SuperbikeEngine } from '../systems/SuperbikeEngine';
+export { Horn, HORNS } from '../systems/horns';
 export { gripAt };
 export type { BikeFrame, BikeOptions, BikePose };
 /** What there is: `id` for createBike(id), name, a line about it, how it goes, what its engine sounds like, and `frame`, the places where a rider touches it. */

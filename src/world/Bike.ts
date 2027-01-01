@@ -47,6 +47,8 @@ const PLAIN: Tune = { top: 1, push: 1, lean: 0, quick: 1, dirt: 0 };
 /** What the visitor is asking for. `gas` and `turn` steer it like a bike; `to` points it at a direction in the world instead. */
 export interface Reins { gas: number; turn: number; to: [number, number] | null; fast: boolean; brake: boolean }
 
+const STILL: Reins = { gas: 0, turn: 0, to: null, fast: false, brake: true };
+
 /** The motorbike in the garage: a model with turning wheels and bars, simple riding physics, and getting on and off. */
 export class Bike {
   x = HOME.x; z = HOME.z; yaw = HOME.yaw; v = 0; phase: 'parked' | 'mount' | 'ride' | 'dismount' = 'parked';
@@ -59,7 +61,7 @@ export class Bike {
   readonly bones: THREE.Matrix4[]; private readonly m = new THREE.Matrix4(); private readonly n = new THREE.Matrix4(); private readonly p = { x: 0, z: 0 }; private readonly lamp = new THREE.Vector3(); /** the light where it is, as the one lamp its paint knows */ private readonly lit: Float32Array; private readonly beam: THREE.Mesh; private readonly beamU: Beam;
 
   constructor(private readonly house: HouseBuilder, berth?: Berth) {
-    const U = house.uniforms, M = house.mats, D = berth?.design; this.berth = berth; this.id = D ? 'bike-' + D.id : 'bike'; this.name = D?.name ?? 'Superbike'; this.voice = D?.voice; this.tune = D?.tune ?? PLAIN; const F = this.frame = this.rider.bike = D?.frame ?? SUPER; this.base = F.front.z - F.rear.z; this.home = berth?.home ?? HOME; Object.assign(this, this.home);
+    const U = house.uniforms, M = house.mats, D = berth?.design; this.berth = berth; this.id = D ? 'bike-' + D.id : 'bike'; this.name = D?.name ?? 'Superbike'; this.voice = D?.voice; this.tune = D?.tune ?? PLAIN; const F = this.frame = D?.frame ?? SUPER; this.place = this.rider.bike = { ...F, saddle: { ...F.saddle }, peg: { ...F.peg } }; this.base = F.front.z - F.rear.z; this.home = berth?.home ?? HOME; Object.assign(this, this.home);
     this.bones = berth?.bones ?? U.uBones.value as THREE.Matrix4[]; this.first = berth?.base ?? BONE.BIKE; this.lit = berth?.lit ?? new Float32Array(LIGHT_SLOTS * 4); this.beamU = berth?.beamU ?? { uOn: { value: 0 }, uNight: { value: 0 }, uReach: { value: 5.6 } };
     for (let i = 0; i < 4; i++) this.boxes.push(house.collisions.add(0, 0, .5, .5, this.id)); this.item = { id: this.id, kind: 'bike', room: 'garage', label: D ? `Ride the ${D.name}` : 'Ride the bike', spot: [0, 0], r: D ? .95 : 1.15, anchor: [0, 1.32, 0], box: [0, 0, 0, 0, 0, 0], ref: String(berth ? berth.index : 0) }; house.interactables.push(this.item);
     if (berth) { this.shape = berth.shape; this.range = berth.range; this.beam = berth.beam; this.park(); this.pose(); return; }
@@ -89,8 +91,15 @@ export class Bike {
   put(x: number, z: number, yaw: number): void { Object.assign(this, { x, z, yaw, v: 0, steer: 0, lean: 0, turning: 0, slide: 0, flick: 0 }); this.route.length = 0; this.settleOn(0); this.fillRider(); this.pose(); }
   state(out: VehicleState): VehicleState { out.kind = this.id; out.x = this.x; out.z = this.z; out.yaw = this.yaw; out.v = this.v; out.steer = this.bars; out.roll = this.lean; return out; }
 
-  mount(from: { x: number; z: number }, yaw: number): void {
-    if (this.phase !== 'parked') return; Object.assign(this.from, { x: from.x, z: from.z, yaw }); this.phase = 'mount'; this.k = 0; this.leaving = false; this.route.length = 0; this.house.collisions.setEnabled(this.id, false); this.cast(false);
+  /** He sits in front, so it does what he says. */
+  get front(): boolean { return !this.asPillion; }
+  /** Slides on to the other seat, as long as it stands still. */
+  swap(): boolean { if (this.phase !== 'ride' || this.leaving || Math.abs(this.v) > .5) return false; this.asPillion = !this.asPillion; this.route.length = 0; return true; }
+  private asPillion = false; private back = 0; private readonly place: BikeFrame;
+  /** Where he sits, between the saddle (0) and the seat behind it (1). */
+  private seatAt(k: number): void { const F = this.frame, P = this.place, m = (a: number, b: number): number => a + (b - a) * k; this.back = k; P.saddle.y = m(F.saddle.y, F.pillion.y); P.saddle.z = m(F.saddle.z, F.pillion.z); P.peg.x = F.peg.x + .03 * k; P.peg.y = m(F.peg.y, Math.max(F.peg.y, F.pillion.y - .50)); P.peg.z = m(F.peg.z, Math.min(F.peg.z, F.pillion.z + .22)); P.lean = m(F.lean, .06); this.rider.pillion = k; }
+  mount(from: { x: number; z: number }, yaw: number, behind = false): void {
+    if (this.phase !== 'parked') return; this.asPillion = behind; this.seatAt(behind ? 1 : 0); Object.assign(this.from, { x: from.x, z: from.z, yaw }); this.phase = 'mount'; this.k = 0; this.leaving = false; this.route.length = 0; this.house.collisions.setEnabled(this.id, false); this.cast(false);
   }
   /** Brakes if it is still rolling, then he steps off. */
   dismount(): void { if (this.phase === 'ride') { this.leaving = true; this.route.length = 0; } }
@@ -102,7 +111,7 @@ export class Bike {
 
   /** A free place to stand beside it: the left if possible, like any rider. */
   private side(...tries: number[]): [number, number] {
-    const s = Math.sin(this.yaw), c = Math.cos(this.yaw), bx = this.x + s * this.frame.saddle.z, bz = this.z + c * this.frame.saddle.z, col = this.house.collisions;
+    const s = Math.sin(this.yaw), c = Math.cos(this.yaw), o = this.phase === 'parked' ? this.frame.saddle.z : this.place.saddle.z, bx = this.x + s * o, bz = this.z + c * o, col = this.house.collisions;
     for (const reach of tries) for (const [a, f] of [[1, 0], [-1, 0], [1, .5], [-1, .5], [1, -.6], [-1, -.6], [0, -1.5], [0, 1.6]]) { const l = a * reach, x = bx + c * l + s * f, z = bz - s * l + c * f; if (col.free(x, z, .25) && col.free((x + bx) / 2, (z + bz) / 2, .02)) return [x, z]; } return [bx + c * tries[0], bz - s * tries[0]];
   }
   private settle(): void { this.phase = 'parked'; this.v = 0; this.steer = .28; this.bars = .28; this.k = 0; this.leaving = false; this.route.length = 0; this.rider.k = 0; this.park(); this.cast(true); this.onParked?.(); }
@@ -128,6 +137,7 @@ export class Bike {
   /* ================= riding ================= */
   update(dt: number, reins: Reins): void {
     const e = (k: number) => 1 - Math.exp(-k * dt), was = this.v;
+    { const to = this.asPillion ? 1 : 0; if (this.phase === 'ride' && this.back !== to) this.seatAt(Math.abs(to - this.back) < dt * 2.2 ? to : this.back + Math.sign(to - this.back) * dt * 2.2); if (this.asPillion) reins = STILL; }
     if (this.phase === 'mount') { this.k = Math.min(1, this.k + dt / 1.75); if (this.k >= 1) this.phase = 'ride'; }
     else if (this.phase === 'dismount') { this.k = Math.max(0, this.k - dt / 1.35); if (this.k <= 0) { this.fillRider(); this.settle(); } }
     else if (this.phase === 'ride') { this.go(dt, reins); if (this.leaving && Math.abs(this.v) < .12) { this.v = 0; this.phase = 'dismount'; const [x, z] = this.side(.66); Object.assign(this.from, { x, z, yaw: this.yaw }); } }
@@ -138,7 +148,7 @@ export class Bike {
   }
   /** Works through six gears: the engine winds up, drops back and winds up again. Once it holds a steady speed it goes for a tall gear and settles down. */
   private engine(dt: number): void {
-    const e = (k: number) => 1 - Math.exp(-k * dt), v = Math.abs(this.v) / (this.free * this.tune.top), on = this.phase === 'ride', pull = on && !this.leaving ? this.pull : 0, n = GEARS.length - 1, was = this.gear; this.shift = Math.max(0, this.shift - dt);
+    if (this.asPillion) { this.rpm = this.load = 0; return; } const e = (k: number) => 1 - Math.exp(-k * dt), v = Math.abs(this.v) / (this.free * this.tune.top), on = this.phase === 'ride', pull = on && !this.leaving ? this.pull : 0, n = GEARS.length - 1, was = this.gear; this.shift = Math.max(0, this.shift - dt);
     const hard = pull > .3 && this.gain > 1.2; this.easy = pull > .1 && !hard && v > 2 ? this.easy + dt : 0;
     if (this.gear < n && (v > GEARS[this.gear] * .94 || (this.easy > .55 && v > GEARS[this.gear + 1] * .50))) { this.gear++; this.easy = 0; this.shift = .10; } else if (this.gear && (v < GEARS[this.gear - 1] * .56 || (hard && v < GEARS[this.gear - 1] * .80))) { this.gear--; this.shift = .07; }
     if (this.gear > was && hard) this.onShift?.(Math.min(1, .35 + v / 14));
@@ -199,9 +209,9 @@ export class Bike {
   /* ================= looks ================= */
   private fillRider(): void {
     const r = this.rider, f = this.from, k = this.k, s = Math.sin(this.yaw), c = Math.cos(this.yaw), dx = f.x - this.x, dz = f.z - this.z; r.steer = this.bars; r.speed = Math.abs(this.v); r.k = smooth(.45, 1, k);
-    if (k >= 1) { r.mount = undefined; r.x = this.x + s * this.frame.saddle.z; r.z = this.z + c * this.frame.saddle.z; r.y = this.y + Math.sin(this.pitch) * this.frame.saddle.z; r.pitch = -this.pitch; r.yaw = this.yaw; r.roll = -this.lean; return; }
+    if (k >= 1) { r.mount = undefined; r.x = this.x + s * this.place.saddle.z; r.z = this.z + c * this.place.saddle.z; r.y = this.y + Math.sin(this.pitch) * this.place.saddle.z; r.pitch = -this.pitch; r.yaw = this.yaw; r.roll = -this.lean; return; }
     // his feet stay on the ground until he is in the saddle
-    const M = r.mount = mountPose(k, { x: dx * c - dz * s, z: dx * s + dz * c, yaw: wrap(f.yaw - this.yaw) }, this.frame), on = M.hip; r.x = this.x + c * M.x + s * M.z; r.z = this.z - s * M.x + c * M.z; r.yaw = this.yaw + M.yaw; const g = groundAt(r.x, r.z); r.y = g + (this.y + Math.sin(this.pitch) * this.frame.saddle.z - g) * on; r.pitch = -this.pitch * on; r.roll = -this.lean * smooth(.55, .75, k);
+    const M = r.mount = mountPose(k, { x: dx * c - dz * s, z: dx * s + dz * c, yaw: wrap(f.yaw - this.yaw) }, this.place), on = M.hip; r.x = this.x + c * M.x + s * M.z; r.z = this.z - s * M.x + c * M.z; r.yaw = this.yaw + M.yaw; const g = groundAt(r.x, r.z); r.y = g + (this.y + Math.sin(this.pitch) * this.place.saddle.z - g) * on; r.pitch = -this.pitch * on; r.roll = -this.lean * smooth(.55, .75, k);
   }
   private pose(): void {
     const B = this.bones, i = this.first, { m, n } = this, body = B[i]; body.makeRotationY(this.yaw).multiply(m.makeRotationX(-this.pitch)).setPosition(this.x, this.y, this.z); if (!this.berth || this.phase !== 'parked') this.beam.matrix.copy(body).setPosition(this.x, this.y + .026, this.z); this.beam.matrixWorldNeedsUpdate = true;

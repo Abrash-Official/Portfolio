@@ -162,6 +162,8 @@ const bikes = `/* ==============================================================
    ITS ENGINE:
      const engine = new SuperbikeEngine(audioContext, audioContext.destination, BIKE_LIST[0].voice);   (VOICES has every engine by name)
      engine.update(rpm, load, rush);             0 to 1, every frame; engine.stop()
+   ITS HORN:
+     const horn = new Horn(audioContext, audioContext.destination, HORNS.vespa);   horn.stop() when let go
 
    A bike faces +z, stands on y = 0, +x is the rider's left, in metres.
    Four draw calls each.
@@ -184,12 +186,16 @@ const cars = `/* ===============================================================
      car.roll = .02; car.dive = .01;             lean of the body
      car.update(dt);                             once a frame, after moving the group
      car.paint.uniforms.uKey.value               direction to the sun
-     car.plan.seat                               where the driver's hips go
+     car.rpm = .4;                               0 to 1, for the needle in the dashboard
+     car.seats                                   where the hips of everybody go, the driver first
+     car.pit.panes                               the glass of the mirrors: left, right, middle
      car.dispose();
    ENGINE (start it from a click):
      const engine = new CarEngine(audioContext, audioContext.destination, car.plan.voice);
      engine.update(rpm, load, wind);             once a frame, each 0 to 1
      engine.stop();
+   HORN:
+     const horn = new Horn(audioContext, audioContext.destination, HORNS.jesko);   horn.stop() when let go
    A car faces +z, stands on y = 0 and is in metres. Four draw calls each.
    AS A PICTURE ON A PAGE: <iframe src="cars.html?embed&car=aventador"> is transparent, with no buttons.
    ===================================================================== */
@@ -285,11 +291,14 @@ const MODELS = {
   <button id="b-name" aria-live="polite">Bugatti Chiron</button>
   <button id="b-next" aria-label="Next car">Next</button>
   <button id="b-go" aria-pressed="false">Drive</button>
+  <button id="b-horn" aria-pressed="false">Horn</button>
+  <button id="b-in">Get in</button>
   <button id="b-spin" aria-pressed="true">Turn round</button>` },
   bikes: { title: 'Ghibli motorbikes', sky: 'linear-gradient(#7fb9bd,#cfe3cf 50%,#f5dfae)', label: 'Hand-painted 3D motorbikes: Ducati, Harley-Davidson, BMW, KTM, Triumph and Vespa. Drag to turn them.', wait: 'Painting the motorbikes…', about: bikes, controls: `  <button id="b-prev" aria-label="Previous motorbike">Back</button>
   <button id="b-name" aria-live="polite">Ducati Panigale V4</button>
   <button id="b-next" aria-label="Next motorbike">Next</button>
   <button id="b-go" aria-pressed="false">Ride</button>
+  <button id="b-horn" aria-pressed="false">Horn</button>
   <button id="b-spin" aria-pressed="true">Turn round</button>` },
   track: { whole: true, title: 'Ghibli race track', sky: 'linear-gradient(#5fb3c4,#cfe3cf 40%,#f5dfae)', label: 'Hand-painted 3D race track on an island, with a showroom, a stand and a bridge. Drag to turn it.', wait: 'Painting the race track…', about: track, controls: `  <button id="b-prev" aria-label="Previous place">Back</button>
   <button id="b-name" aria-live="polite">Whole track</button>

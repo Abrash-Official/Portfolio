@@ -16,7 +16,7 @@ const sound = new SoundManager();
 const feats = new Achievements((id, index) => { hud.achieved(id); sound.chime(); app?.celebrate(index); });
 const hud = new HudController(root, {
   theme: () => setMode(mode === 'day' ? 'night' : 'day'), mute: () => { sound.unlock(); sound.setMuted(!sound.muted); hud.setMuted(sound.muted); sound.click(); }, quality: () => app?.toggleQuality(), view: v => go(v),
-  teleport: r => app?.teleport(r), interact: () => app?.interact(), second: () => app?.second(), reset: () => app?.recover(), cat: () => { sound.unlock(); app?.callCat(); }, stand: () => app?.stand(), autoDoors: on => app?.setAutoDoors(on), modal: n => app?.onModal(n), resetAchievements: () => { feats.reset(); app?.resetTrophies(); }, played: () => feats.unlock('arcade'),
+  teleport: r => app?.teleport(r), interact: () => app?.interact(), second: () => app?.second(), reset: () => app?.recover(), seat: () => app?.changeSeat(), horn: on => app?.honk(on), cat: () => { sound.unlock(); app?.callCat(); }, stand: () => app?.stand(), autoDoors: on => app?.setAutoDoors(on), modal: n => app?.onModal(n), resetAchievements: () => { feats.reset(); app?.resetTrophies(); }, played: () => feats.unlock('arcade'),
 }, feats, sound, mobile);
 const classic = new ClassicView(root, v => go(v), () => setMode(mode === 'day' ? 'night' : 'day'));
 

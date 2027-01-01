@@ -23,6 +23,8 @@
    ITS ENGINE:
      const engine = new SuperbikeEngine(audioContext, audioContext.destination, BIKE_LIST[0].voice);   (VOICES has every engine by name)
      engine.update(rpm, load, rush);             0 to 1, every frame; engine.stop()
+   ITS HORN:
+     const horn = new Horn(audioContext, audioContext.destination, HORNS.vespa);   horn.stop() when let go
 
    A bike faces +z, stands on y = 0, +x is the rider's left, in metres.
    Four draw calls each.
@@ -1760,6 +1762,91 @@ var vespa = { id: "vespa", name: "Vespa Primavera", line: "Italian scooter  /  1
 var W2 = "#f6efe0";
 var BIKES = [panigale, cruiser, gs, ktm, thruxton, vespa];
 
+// src/systems/horns.ts
+var HORNS = {
+  chiron: { notes: [392, 494], buzz: 0.55, body: 1500, q: 0.8, open: 4200, loud: 1 },
+  jesko: { notes: [435, 545], buzz: 0.6, body: 1900, q: 0.9, open: 5e3, loud: 0.95 },
+  aventador: { notes: [466, 587], buzz: 0.65, body: 2100, q: 1, open: 5400, loud: 1 },
+  f40: { notes: [523, 659], buzz: 0.35, body: 1300, q: 0.7, open: 4600, loud: 1, air: true },
+  p1: { notes: [415, 523], buzz: 0.6, body: 1750, q: 0.9, open: 4600, loud: 0.95 },
+  "911": { notes: [420, 500], buzz: 0.5, body: 1600, q: 0.9, open: 4400, loud: 0.95 },
+  gtr: { notes: [370, 466], buzz: 0.7, body: 2300, q: 1.2, open: 5200, loud: 0.9 },
+  mustang: { notes: [311, 392, 466], buzz: 0.5, body: 950, q: 0.7, open: 3e3, loud: 1.05 },
+  formula: { notes: [1480], buzz: 0.15, body: 1480, q: 1.5, open: 6e3, loud: 0.5, beat: 7 },
+  fiat: { notes: [452], buzz: 0.95, body: 1500, q: 2.6, open: 3200, loud: 0.8 },
+  gwagon: { notes: [330, 415], buzz: 0.55, body: 1050, q: 0.7, open: 3400, loud: 1.1 },
+  superbike: { notes: [428], buzz: 0.85, body: 2500, q: 2, open: 5200, loud: 0.8 },
+  panigale: { notes: [466], buzz: 0.85, body: 2700, q: 2.2, open: 5600, loud: 0.75 },
+  cruiser: { notes: [322], buzz: 0.7, body: 1150, q: 1.2, open: 3e3, loud: 1 },
+  gs: { notes: [405, 480], buzz: 0.65, body: 1900, q: 1.2, open: 4600, loud: 0.9 },
+  ktm: { notes: [545], buzz: 1, body: 3e3, q: 3, open: 5200, loud: 0.6 },
+  thruxton: { notes: [385], buzz: 0.75, body: 1600, q: 1.5, open: 3800, loud: 0.85 },
+  vespa: { notes: [350], buzz: 1, body: 1250, q: 3.6, open: 2300, loud: 0.75 }
+};
+var Horn = class {
+  constructor(c, to, S, near = 1) {
+    this.c = c;
+    const t = this.t0 = c.currentTime, body2 = c.createBiquadFilter(), open = c.createBiquadFilter(), out = this.out = c.createGain(), edge = c.createWaveShaper(), curve = new Float32Array(257), drive = 1.5 + 5 * S.buzz;
+    for (let i = 0; i < 257; i++) {
+      const x = i / 128 - 1;
+      curve[i] = Math.tanh(drive * x + 0.25 * S.buzz) / Math.tanh(drive);
+    }
+    edge.curve = curve;
+    body2.type = "peaking";
+    body2.frequency.value = S.body;
+    body2.Q.value = S.q;
+    body2.gain.value = 13;
+    open.type = "lowpass";
+    open.frequency.value = S.open;
+    open.Q.value = 0.5;
+    const thin = c.createBiquadFilter();
+    thin.type = "highpass";
+    thin.frequency.value = Math.min(...S.notes) * 0.9;
+    edge.connect(body2).connect(open).connect(thin).connect(out);
+    out.connect(to);
+    const peak = 0.15 * S.loud * near, rise = S.air ? 0.07 : 0.012;
+    out.gain.setValueAtTime(0, t);
+    out.gain.linearRampToValueAtTime(peak, t + rise);
+    const wave = c.createPeriodicWave(new Float32Array(17), Float32Array.from({ length: 17 }, (_, n) => n ? (n % 2 ? 1 : 0.35 + 0.6 * S.buzz) / n ** (1.45 - 0.6 * S.buzz) : 0));
+    S.notes.forEach((f, i) => {
+      for (const d of S.buzz < 0.3 ? [1] : [1, 1.0035]) {
+        const o = c.createOscillator(), g = c.createGain();
+        o.setPeriodicWave(wave);
+        o.frequency.setValueAtTime(f * d * (S.air ? 0.9 : 0.985), t);
+        o.frequency.exponentialRampToValueAtTime(f * d, t + (S.air ? 0.11 : 0.03) + i * 8e-3);
+        g.gain.value = 0.55 / S.notes.length;
+        o.connect(g).connect(edge);
+        o.start(t);
+        this.src.push(o);
+      }
+    });
+    if (S.beat) {
+      const o = c.createOscillator(), g = c.createGain();
+      o.type = "square";
+      o.frequency.value = S.beat;
+      g.gain.value = peak * 0.5;
+      out.gain.cancelScheduledValues(t);
+      out.gain.setValueAtTime(peak * 0.5, t);
+      o.connect(g).connect(out.gain);
+      o.start(t);
+      this.src.push(o);
+    }
+  }
+  c;
+  out;
+  src = [];
+  t0;
+  done = false;
+  stop() {
+    if (this.done) return;
+    this.done = true;
+    const t = Math.max(this.c.currentTime, this.t0 + 0.16);
+    this.out.gain.setTargetAtTime(0, t, 0.018);
+    for (const o of this.src) o.stop(t + 0.15);
+    this.src[0].onended = () => this.out.disconnect();
+  }
+};
+
 // src/reference/bikesModel.ts
 var BIKE_LIST = BIKES.map(({ id, name, line, tune, voice, frame }) => ({ id, name, line, tune, voice, frame }));
 var BikeModel2 = class extends BikeModel {
@@ -1771,6 +1858,8 @@ var createBike = (id, o) => new BikeModel2(id, o);
 export {
   BIKE_LIST,
   BikeModel2 as BikeModel,
+  HORNS,
+  Horn,
   SuperbikeEngine,
   VOICES,
   createBike,

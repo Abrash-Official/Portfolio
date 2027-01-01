@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BikeModel, BIKE_LIST, SuperbikeEngine } from './bikesModel';
+import { BikeModel, BIKE_LIST, SuperbikeEngine, Horn, HORNS } from './bikesModel';
 
 /* The page round the motorbikes: a turntable, one bike at a time. */
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T, params = new URLSearchParams(location.search), embed = params.has('embed'), calm = matchMedia('(prefers-reduced-motion: reduce)').matches; if (embed) document.body.classList.add('embed');
@@ -12,6 +12,8 @@ try {
   const show = () => { $('b-name').textContent = BIKE_LIST[at].name; $('b-spin').setAttribute('aria-pressed', String(spin)); $('b-go').setAttribute('aria-pressed', String(go)); (floor.material as THREE.ShaderMaterial).uniforms.uDisc.value = embed ? 0 : 1; };
   const roll = (on: boolean) => { go = on; hush(); if (on) try { const c = new AudioContext(); sound = { c, e: new SuperbikeEngine(c, c.destination, BIKE_LIST[at].voice) }; } catch { /* no sound here */ } show(); };
   $('b-prev').onclick = () => pick(at - 1); $('b-next').onclick = $('b-name').onclick = () => pick(at + 1); $('b-spin').onclick = () => { spin = !spin; show(); }; $('b-go').onclick = () => roll(!go); addEventListener('keydown', e => { if (e.key === 'ArrowRight') pick(at + 1); else if (e.key === 'ArrowLeft') pick(at - 1); });
+  let horn: Horn | null = null, air: AudioContext | null = null; const toot = (on: boolean) => { $('b-horn').setAttribute('aria-pressed', String(on)); if (on && !horn) { air ??= new AudioContext(); void air.resume(); horn = new Horn(air, air.destination, HORNS[BIKE_LIST[at].id]); } else if (!on) { horn?.stop(); horn = null; } };
+  { const h = $('b-horn'); h.onpointerdown = () => toot(true); h.onpointerup = h.onpointerleave = h.onpointercancel = h.onblur = () => toot(false); h.onkeydown = e => { if (e.key === ' ' || e.key === 'Enter') toot(true); }; h.onkeyup = () => toot(false); }
   box.onpointerdown = e => { drag = [e.clientX, e.clientY]; box.setPointerCapture(e.pointerId); }; box.onpointermove = e => { if (!drag) return; az -= (e.clientX - drag[0]) * .008; el = Math.max(.02, Math.min(1.4, el + (e.clientY - drag[1]) * .006)); drag = [e.clientX, e.clientY]; }; box.onpointerup = box.onpointercancel = () => { drag = null; };
   box.addEventListener('wheel', e => { e.preventDefault(); far = Math.max(.45, Math.min(1.8, far * Math.exp(e.deltaY * .001))); }, { passive: false });
   const frame = (now: number) => {

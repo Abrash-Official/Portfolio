@@ -91,11 +91,14 @@ It is slow indoors and fast on grass and paving. On sand it only reaches about h
 
 The road in front of the garage goes over a bridge to an island with a circuit. The *Race* button takes you straight there. Drive or ride onto the track and the clock starts at the line; a lap only counts if it goes all the way round without leaving the road.
 
-Beside the track is a showroom: Bugatti Chiron, Koenigsegg Jesko, Lamborghini Aventador, Ferrari F40, McLaren P1, Porsche 911 GT3, Nissan Skyline GT-R, Ford Mustang, a formula car, Fiat 500 and Mercedes G-Class. Next to them, right beside the road, stand six motorbikes: Ducati Panigale V4, Harley-Davidson Softail, BMW R 1250 GS, KTM 450 SX-F, Triumph Thruxton R and Vespa Primavera. Each has its own speed, grip and engine sound; the Harley leans less, the KTM and the BMW mind grass and sand less.
+Beside the track is a showroom: Bugatti Chiron, Koenigsegg Jesko, Lamborghini Aventador, Ferrari F40, McLaren P1, Porsche 911 GT3, Nissan Skyline GT-R, Ford Mustang, a formula car, Fiat 500 and Mercedes G-Class. Next to them, right beside the road, stand six motorbikes: Ducati Panigale V4, Harley-Davidson Softail, BMW R 1250 GS, KTM 450 SX-F, Triumph Thruxton R and Vespa Primavera. Each has its own speed, grip, engine sound and horn, and every car its own dashboard, steering wheel and working mirrors; the Harley leans less, the KTM and the BMW mind grass and sand less.
 
 | | Desktop | Touch |
 |---|---|---|
-| Get in a car, or out of it | E | Tap it, *Get out* button |
+| Get in a car, or out of it | E at either door: the wheel on the driver's side, the seat beside it on the other. F for the seat behind, or the other one in front | Tap it, *Get out* button |
+| Another seat, while it stands still | Q | *Change seat* button |
+| Horn: a different one in each | H | *Horn* button |
+| Sit on the back of a motorbike | F | *Change seat* button once on it |
 | Drive | The same keys as the motorbike | The same as the motorbike |
 | Get on a motorbike, or off it | E | Tap it, *Get off* button |
 | Start a race: five lights, three laps | F in a car or on a motorbike | *Start a race* button |
@@ -154,6 +157,9 @@ src/world/Cars.ts           the cars: getting in, driving, parking, the ghost
 src/world/carModels.ts      the list of cars, and the formula car
 src/world/supercars.ts      the shape, colours, handling and engine of the six sports cars
 src/world/classics.ts       the same for the Skyline, Mustang, Fiat 500 and G-Class
+src/world/cockpit.ts        dashboards, seats and steering wheels
+src/world/Mirrors.ts        what the mirrors show in first person
+src/systems/horns.ts        the horn of every car and motorbike
 src/world/carKit.ts         what car bodies are made with
 src/race/                   how cars drive, laps and races, recorded laps, vehicle states for multiplayer
 src/world/Cat.ts            the cat: where it goes, following, eating, riding along

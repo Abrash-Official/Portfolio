@@ -1,4 +1,4 @@
-export interface InputHandlers { tap(x: number, y: number): void; hover(x: number, y: number): void; leave(): void; action(a: 'interact' | 'jump' | 'laugh' | 'escape' | 'view' | 'second' | 'call' | 'reset'): void; /** third-person view: turn the camera, in radians */ look(dx: number, dy: number): void; /** a click while the mouse is captured */ press(): void; /** the mouse was captured or let go */ lock(on: boolean): void; zoom(factor: number): void; orbit(delta: number): void; gesture(): void; /** the first finger on the screen: show the touch controls */ touched(): void }
+export interface InputHandlers { tap(x: number, y: number): void; hover(x: number, y: number): void; leave(): void; action(a: 'interact' | 'jump' | 'laugh' | 'escape' | 'view' | 'second' | 'call' | 'reset' | 'seat'): void; /** the horn is pressed, or let go */ horn(on: boolean): void; /** third-person view: turn the camera, in radians */ look(dx: number, dy: number): void; /** a click while the mouse is captured */ press(): void; /** the mouse was captured or let go */ lock(on: boolean): void; zoom(factor: number): void; orbit(delta: number): void; gesture(): void; /** the first finger on the screen: show the touch controls */ touched(): void }
 
 /** Keyboard, mouse, touch and the optional thumbstick, all boiled down to one movement vector and a few callbacks. */
 export class InputController {
@@ -9,7 +9,7 @@ export class InputController {
 
   constructor(private readonly el: HTMLElement, private readonly on: InputHandlers) {
     const listen = <K extends keyof WindowEventMap>(t: EventTarget, type: K, fn: (e: WindowEventMap[K]) => void, o?: AddEventListenerOptions) => { t.addEventListener(type, fn as EventListener, o); this.off.push(() => t.removeEventListener(type, fn as EventListener, o)); };
-    listen(window, 'keydown', e => this.keydown(e)); listen(window, 'keyup', e => { this.keys.delete(e.code); this.vector(); }); listen(window, 'blur', () => this.release());
+    listen(window, 'keydown', e => this.keydown(e)); listen(window, 'keyup', e => { if (e.code === 'KeyH') on.horn(false); this.keys.delete(e.code); this.vector(); }); listen(window, 'blur', () => this.release());
     listen(el, 'pointerdown', e => { on.gesture(); if (!this.enabled || e.button > 0) return; if (this.locked) { on.press(); return; } this.touch = e.pointerType !== 'mouse'; if (this.touch) on.touched(); el.setPointerCapture?.(e.pointerId); this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t: e.timeStamp, moved: false }); this.pinch = this.spread(); });
     listen(el, 'pointermove', e => {
       if (this.locked) { if (this.enabled) on.look(Math.max(-160, Math.min(160, e.movementX)) * .0024, Math.max(-160, Math.min(160, e.movementY)) * .0021); return; } const p = this.pointers.get(e.pointerId); if (!p) { if (e.pointerType === 'mouse') on.hover(e.clientX, e.clientY); return; }
@@ -33,14 +33,14 @@ export class InputController {
     const button = !!t?.closest?.('button,a,[role="tab"]');
     if (/^(Arrow(Up|Down|Left|Right)|Key[WASD]|Shift(Left|Right))$/.test(e.code)) { if (e.code.startsWith('Arrow')) e.preventDefault(); this.keys.add(e.code); this.vector(); return; }
     if (e.code === 'Space' && !button) { e.preventDefault(); this.keys.add('Space'); this.vector(); if (!e.repeat) this.on.action('jump'); return; }
-    if (e.repeat) return; if (e.code === 'KeyE') { e.preventDefault(); this.on.action('interact'); } else if (e.code === 'KeyF') this.on.action('second'); else if (e.code === 'KeyC') this.on.action('call'); else if (e.code === 'KeyL') this.on.action('laugh'); else if (e.code === 'KeyR') this.on.action('reset'); else if (e.code === 'KeyV') this.on.action('view'); else if (e.code === 'Escape') this.on.action('escape'); else if (e.key === '+' || e.key === '=') this.on.zoom(.85); else if (e.key === '-') this.on.zoom(1.18);
+    if (e.repeat) return; if (e.code === 'KeyE') { e.preventDefault(); this.on.action('interact'); } else if (e.code === 'KeyF') this.on.action('second'); else if (e.code === 'KeyQ') this.on.action('seat'); else if (e.code === 'KeyH') this.on.horn(true); else if (e.code === 'KeyC') this.on.action('call'); else if (e.code === 'KeyL') this.on.action('laugh'); else if (e.code === 'KeyR') this.on.action('reset'); else if (e.code === 'KeyV') this.on.action('view'); else if (e.code === 'Escape') this.on.action('escape'); else if (e.key === '+' || e.key === '=') this.on.zoom(.85); else if (e.key === '-') this.on.zoom(1.18);
   }
   private vector(): void {
     const k = this.keys, h = (a: string, b: string) => k.has(a) || k.has(b) ? 1 : 0; let x = h('KeyD', 'ArrowRight') - h('KeyA', 'ArrowLeft'), y = h('KeyW', 'ArrowUp') - h('KeyS', 'ArrowDown'); this.run = k.has('ShiftLeft') || k.has('ShiftRight'); this.hold = k.has('Space') || this.pad;
     if (this.stickId >= 0) { x = this.stickX; y = this.stickY; this.run = Math.hypot(x, y) > .92; } const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } this.x = x; this.y = y;
   }
   /** Let go of everything, e.g. when a window opens over the house. */
-  release(): void { this.keys.clear(); this.pointers.clear(); this.stickId = -1; this.stickX = this.stickY = 0; this.pad = false; this.rest?.(); this.vector(); }
+  release(): void { this.on.horn(false); this.keys.clear(); this.pointers.clear(); this.stickId = -1; this.stickX = this.stickY = 0; this.pad = false; this.rest?.(); this.vector(); }
 
   /** A thumbstick that comes to the thumb: put a finger down anywhere in `zone` and `base` moves under it. Its first child is the knob. A quick tap there still counts as a tap on the house. */
   attachStick(zone: HTMLElement, base: HTMLElement): void {

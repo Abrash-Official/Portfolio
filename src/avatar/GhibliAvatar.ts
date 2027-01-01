@@ -22,7 +22,7 @@ const HOP = 3.95, GRAVITY = 11;
 
 export interface AvatarView { camera: THREE.PerspectiveCamera; azimuth: number; elevation: number; width: number; height: number; dpr: number }
 /** Astride the motorbike. k runs from standing beside it (0) to in the saddle (1); angles in radians, speed in world units per second. */
-export interface Ride { /** the motorbike's own measurements */ bike?: BikeFrame; x: number; y: number; z: number; yaw: number; roll: number; steer: number; k: number; speed: number; /** nose down on a slope */ pitch?: number; /** getting on or off; leave it out and he simply rides */ mount?: MountPose; /** in a car instead: how high its seat is, where the steering wheel is seen from his hips (up and ahead), and how far it is turned */ car?: { /** how far he leans back, in radians: more under a low roof */ back: number; y: number; hy: number; hz: number; turn: number } }
+export interface Ride { /** the motorbike's own measurements */ bike?: BikeFrame; x: number; y: number; z: number; yaw: number; roll: number; steer: number; k: number; speed: number; /** nose down on a slope */ pitch?: number; /** getting on or off; leave it out and he simply rides */ mount?: MountPose; /** in a car instead: how high its seat is, where the steering wheel is seen from his hips (up and ahead), and how far it is turned */ car?: { /** how far he leans back, in radians: more under a low roof */ back: number; y: number; hy: number; hz: number; turn: number; /** false: he is a passenger */ wheel?: boolean; /** how far in front of his hips his feet are */ legs?: number; /** the steering wheel's radius, and how thick its rim is */ r?: number; thick?: number }; /** on the seat behind the rider's, 0 to 1: nothing to hold on to but his own knees */ pillion?: number }
 export interface Seat { x: number; z: number; height: number; yaw: number; recline?: number; /** something to lie down on: which way his feet point then, and how far he shuffles over */ lie?: { yaw: number; dx: number; dz: number; /** how much higher he lies than he sat, or lower on sloping ground */ dy?: number }; /** something low without a back: he leans on his knees, 0 to 1 */ hunch?: number }
 type SeatState = 'none' | 'approach' | 'turn' | 'lower' | 'seated' | 'rise';
 interface Follower { k: number; a: number; v: number; b: number; w: number }
@@ -37,6 +37,7 @@ let vi = 0, qi = 0, mi = 0;
 const tv = (x = 0, y = 0, z = 0) => vPool[vi++ % vPool.length].set(x, y, z);
 const tc = (v: THREE.Vector3) => vPool[vi++ % vPool.length].copy(v);
 const tq = () => qPool[qi++ % qPool.length].identity();
+const tcq = (q: THREE.Quaternion) => tq().copy(q);
 const tm = () => mPool[mi++ % mPool.length];
 const tmpE = new THREE.Euler();
 
@@ -55,6 +56,10 @@ const GAIT = {
   run: { on: curve([[0, -7], [.15, 0], [.42, 3], [.7, 22], [1, 50]]), th: curve([[0, -18], [.16, -14], [.38, 10], [.60, 37], [.78, 48], [.90, 43], [1, 28]]), kn: curve([[0, 22], [.17, 60], [.40, 99], [.54, 101], [.76, 70], [.90, 33], [1, 19]]), toe: curve([[0, 10], [.4, 16], [1, 4]]) },
 };
 const HUB = V(0, -9.3, -.25);
+/** The turn that brings a hand's fingers along `d` and its back towards `o`. */
+const handOf = (d: THREE.Vector3, o: THREE.Vector3): THREE.Quaternion => { const y = tc(d).normalize(), z = tc(o).addScaledVector(y, -o.dot(y)).normalize(); return tq().setFromRotationMatrix(tm().makeBasis(tv().crossVectors(y, z), y, z)); };
+/** A hand on a steering wheel: from the wrist to where the rim lies in it, how thick the palm is, how far it points inwards, and how far the fingers close. */
+const HOLD = { back: 1.02, palm: -.24, tip: rad(20), fist: 98 };
 /** In water deeper than this, in metres, his feet leave the ground. */
 const AFLOAT = 1.30;
 /** Front crawl, one hand, from the shoulder, in arm lengths: out to the side, up past his head, and in front of him (towards the bottom of the sea). It goes in ahead of him, pulls under his body to the hip, and comes back over the water. */
@@ -549,25 +554,31 @@ export class GhibliAvatar {
     const { pose, pelvis, pelvisInv, hipQ, legs } = this, back = C.back, drop = (C.y / SCALE + FLOOR + 1.35) + 9.55, buzz = this.calm ? 0 : Math.sin(this.state.t * 37) * .010;
     pose.shift.set(0, drop + buzz, 0); pose.bob = 0; pose.lean = -back; pose.nod = back * .55; pose.twist = -C.turn * .05; pose.roll = 0; pose.sink = .75;
     pelvis.makeTranslation(HUB.x, HUB.y + pose.shift.y, HUB.z).multiply(tm().makeRotationX(-back * .8)).multiply(tm().makeTranslation(-HUB.x, -HUB.y, -HUB.z)); legs.matrix.copy(pelvis); pelvisInv.copy(pelvis).invert(); hipQ.setFromRotationMatrix(pelvis);
-    for (let n = 0; n < 2; n++) { const s = n ? 1 : -1, R = this.legRest[n], y = Math.max(.12, C.y - .20) / SCALE + FLOOR + (R.A.y - FLOOR), z = (.80 + (n ? 0 : -.05)) / SCALE; this.leg(n, tv(s * 1.75, y, z), tq().setFromAxisAngle(this.body.TIP[n + 2], -rad(38)), 1, 0, 0, dt); this.foot(n, s * 1.75, z, FEET.turn * s, 40); }
+    for (let n = 0; n < 2; n++) { const s = n ? 1 : -1, R = this.legRest[n], far = C.legs ?? .80, y = Math.max(.12, C.y - .20 - (.80 - far) * .55) / SCALE + FLOOR + (R.A.y - FLOOR), z = (far + (n || C.wheel === false ? 0 : -.05)) / SCALE; this.leg(n, tv(s * 1.75, y, z), tq().setFromAxisAngle(this.body.TIP[n + 2], -rad(38) * clamp((far - .35) / .45, 0, 1)), 1, 0, 0, dt); this.foot(n, s * 1.75, z, FEET.turn * s, 40); }
     this.arm(0, 0, 0, 0, 0, 0, 0); this.arm(1, 0, 0, 0, 0, 0, 0); (this.groundU.uBody.value as THREE.Vector4).set(0, 0, 5.2, 0);
   }
-  /** Both hands on the steering wheel, at a quarter to three. In a tight turn they stop at the top and let it slide through. */
+  /** Both hands round the rim of the steering wheel, at a quarter to three: backs outwards, thumbs up, fingers closed on the far side. In a tight turn they stop at the top and let it slide through. */
   private holdWheel(C: NonNullable<Ride['car']>): void {
-    for (let n = 0; n < 2; n++) { const s = n ? 1 : -1, a = clamp(C.turn, -1.15, 1.15), x = Math.cos(a) * s * .168, up = Math.sin(a) * s * .160 + .012; this.grab(n, tv(x / SCALE, (C.y + C.hy + up * .93 - .012) / SCALE + FLOOR, (C.hz + up * .37 - .058) / SCALE), 1, tv(s * .60, -.78, -.20), -14, GRIP_HOLD.fist); }
+    if (C.wheel === false) { this.onLap(C.y + .135, .33, 1); return; } const a = clamp(C.turn, -1.15, 1.15), R = C.r ?? .165, c = Math.cos(.38), q = Math.sin(.38), b = HOLD.tip;   // the wheel leans back: up along it is (0, c, q), straight through it (0, -q, c)
+    for (let n = 0; n < 2; n++) {
+      const s = n ? 1 : -1, x = Math.cos(a) * s, up = -Math.sin(a) * s, out = tv(x, up * c, up * q), on = tv(0, -q, c), d = tc(on).multiplyScalar(Math.cos(b)).addScaledVector(out, -Math.sin(b)), o = tc(out).multiplyScalar(Math.cos(b)).addScaledVector(on, Math.sin(b));
+      const D = tv(x * R / SCALE, (C.y + C.hy + up * c * R) / SCALE + FLOOR, (C.hz + up * q * R) / SCALE).addScaledVector(d, -HOLD.back).addScaledVector(o, (C.thick ?? .0165) / SCALE + HOLD.palm); this.grab(n, D, 1, tv(s * .62, -.76, -.20), 0, HOLD.fist, { d, o });
+    }
   }
+  /** Hands on his thighs, this high and this far in front of his hips. */
+  private onLap(y: number, z: number, k: number): void { for (let n = 0; n < 2; n++) { const s = n ? 1 : -1; this.grab(n, tv(s * 1.72, y / SCALE + FLOOR, z / SCALE), k, tv(s * .80, -.35, -.48), -6, 26, { d: tv(-s * .22, -.18, .95).normalize(), o: tv(s * .30, .93, .20) }); } }
   /** Bends an arm until its wrist is at `D` (in the figure's space), `k` of the way from where it was; the elbow points along `pole`. Runs once the chest has settled, because the arms hang from it. */
-  private grab(n: number, D: THREE.Vector3, k: number, pole: THREE.Vector3, wrist: number, fist: number): void {
+  private grab(n: number, D: THREE.Vector3, k: number, pole: THREE.Vector3, wrist: number, fist: number, /** which way its fingers and its back shall point, in the figure's space; the wrist bends for it */ palm?: { d: THREE.Vector3; o: THREE.Vector3 }): void {
     const Q = this.G.uQ.value as Float32Array, R = this.armRest[n]; D.applyMatrix4(tm().copy(this.chest.matrix).invert()).sub(R.S); if (D.length() > R.reach) D.setLength(R.reach);
     const dist = Math.max(1.4, D.length()), dir = tc(D).normalize(); pole.addScaledVector(dir, -pole.dot(dir)).normalize(); const f = (R.l1 - R.l2 + dist * dist) / (2 * dist), T1 = tc(dir).multiplyScalar(f).addScaledVector(pole, Math.sqrt(Math.max(0, R.l1 - f * f))), T2 = tc(dir).multiplyScalar(dist).sub(T1), hinge = tv().crossVectors(T2, T1).normalize();
     const up = basis(hinge, T1, tq()).multiply(R.q1), fore = tq().copy(up).invert().multiply(basis(hinge, T2, tq())).multiply(R.q2), i = n * 4, put = (j: number, q: THREE.Quaternion) => this.setQ(i + j, tq().fromArray(Q as unknown as number[], (i + j) * 4).slerp(q, k));
-    put(0, up); put(1, fore); put(2, tq().setFromAxisAngle(XAX, rad(wrist))); put(3, tq().setFromAxisAngle(this.body.TIP[n], rad(fist)));
+    put(0, up); put(1, fore); if (palm) { const P = this.body.PALM[n]; put(2, tcq(up).multiply(fore).invert().multiply(tq().setFromRotationMatrix(this.chest.matrix).invert()).multiply(handOf(palm.d, palm.o)).multiply(handOf(P.d, P.o).invert())); } else put(2, tq().setFromAxisAngle(XAX, rad(wrist))); put(3, tq().setFromAxisAngle(this.body.TIP[n], rad(fist)));
   }
   /** Both hands reach for the grips, wherever the bars are turned and wherever he stands. */
   private holdBars(r: Ride): void {
     if (r.car) { this.holdWheel(r.car); return; }
-    const F = r.bike ?? SUPER, M = r.mount ?? riding(F); if (M.hands <= 0) return; const c = Math.cos(M.yaw), q = Math.sin(M.yaw);
-    for (let n = 0; n < 2; n++) { const s = n ? 1 : -1, g = gripAt(s, r.steer, tv(), F), dx = g.x + s * GRIP_HOLD.x - M.x, dz = g.z + GRIP_HOLD.z - M.z; this.grab(n, tv((dx * c - dz * q) / SCALE, (g.y + GRIP_HOLD.y) / SCALE + FLOOR, (dx * q + dz * c) / SCALE), M.hands, tv(s * .75, -.62, -.42), -GRIP_HOLD.wrist, GRIP_HOLD.fist); }
+    const F = r.bike ?? SUPER, M = r.mount ?? riding(F), rear = r.pillion ?? 0; if (rear > 0) this.onLap(F.saddle.y + .17, .28, rear * M.hip); if (M.hands * (1 - rear) <= 0) return; const c = Math.cos(M.yaw), q = Math.sin(M.yaw);
+    for (let n = 0; n < 2; n++) { const s = n ? 1 : -1, g = gripAt(s, r.steer, tv(), F), dx = g.x + s * GRIP_HOLD.x - M.x, dz = g.z + GRIP_HOLD.z - M.z; this.grab(n, tv((dx * c - dz * q) / SCALE, (g.y + GRIP_HOLD.y) / SCALE + FLOOR, (dx * q + dz * c) / SCALE), M.hands * (1 - rear), tv(s * .75, -.62, -.42), -GRIP_HOLD.wrist, GRIP_HOLD.fist); }
   }
   /** How far he bends towards the counter, lifts the coconut and tips his head to the straw. */
   private sipping(): { reach: number; lift: number; suck: number; hands: number } { const t = this.state.sip; return t < 0 ? { reach: 0, lift: 0, suck: 0, hands: 0 } : { hands: smooth(.05, .50, t) * (1 - smooth(4.15, 4.6, t)), reach: smooth(.05, .50, t) * (1 - smooth(.62, 1.15, t)) + smooth(3.35, 3.85, t) * (1 - smooth(4.10, 4.5, t)), lift: smooth(.58, 1.35, t) * (1 - smooth(3.05, 3.85, t)), suck: smooth(1.25, 1.6, t) * (1 - smooth(2.8, 3.1, t)) }; }
