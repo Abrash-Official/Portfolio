@@ -4,6 +4,8 @@ import type { HouseBuilder } from './HouseBuilder';
 import { groundAt, roomAt, shoreAt, SWIM, WATER_Y } from './layout';
 import { sight } from '../systems/FollowCamera';
 import type { RoomId } from './layout';
+import { icon } from '../ui/icons';
+import type { Offer } from '../ui/labels';
 
 export interface Pick { item: Interactable | null; x: number; z: number; floor: boolean }
 
@@ -13,11 +15,10 @@ export class InteractionSystem {
   /** Third-person view: things behind walls or far away cannot be clicked, and markers fade with distance. */ close = false;
   near: Interactable | null = null; hover: Interactable | null = null; room: RoomId = 'living';
   private readonly ray = new THREE.Raycaster(); private readonly v = new THREE.Vector3(); private readonly box = new THREE.Box3(); private readonly ndc = new THREE.Vector2(); private readonly hit = new THREE.Vector3();
-  /** how long he has been standing still */ private rested = 0; private readonly prompt: HTMLButtonElement; private readonly promptText: HTMLElement; /** a second thing to do with the same object */ private readonly also: HTMLButtonElement; private readonly alsoText: HTMLElement; private readonly tag: HTMLElement; private readonly pins = new Map<string, HTMLElement>(); private shown = '';
+  /** how long he has been standing still */ private rested = 0; /** what can be done here, one small button for each: E, F and G */ private readonly prompt: HTMLElement; private readonly keys: HTMLButtonElement[]; private readonly tag: HTMLElement; private readonly pins = new Map<string, HTMLElement>(); private shown = '';
 
-  constructor(private readonly house: HouseBuilder, layer: HTMLElement, private readonly labelOf: (i: Interactable) => string, onPrompt: () => void, private readonly secondOf: (i: Interactable) => string = () => '', onSecond: () => void = () => undefined) {
-    this.also = document.createElement('button'); this.also.className = 'prompt also'; this.also.type = 'button'; this.also.innerHTML = '<kbd>F</kbd><span></span>'; this.alsoText = this.also.lastElementChild as HTMLElement; this.also.addEventListener('click', onSecond); this.also.tabIndex = -1; layer.append(this.also);
-    this.prompt = document.createElement('button'); this.prompt.className = 'prompt'; this.prompt.type = 'button'; this.prompt.innerHTML = '<kbd>E</kbd><span></span>'; this.promptText = this.prompt.lastElementChild as HTMLElement; this.prompt.addEventListener('click', onPrompt); this.prompt.tabIndex = -1;
+  constructor(private readonly house: HouseBuilder, layer: HTMLElement, private readonly offers: (i: Interactable) => Offer[], onOffer: (n: number) => void) {
+    this.prompt = document.createElement('div'); this.prompt.className = 'prompt'; this.prompt.innerHTML = ['E', 'F', 'G'].map(k => `<button type="button" tabindex="-1" hidden><kbd>${k}</kbd><span></span></button>`).join(''); this.keys = [...this.prompt.children] as HTMLButtonElement[]; this.keys.forEach((b, n) => b.addEventListener('click', () => onOffer(n)));
     this.tag = document.createElement('div'); this.tag.className = 'hover-tag'; layer.append(this.prompt, this.tag);
     for (const i of house.interactables) { const d = document.createElement('i'); d.className = 'pin'; layer.append(d); this.pins.set(i.id, d); }
   }
@@ -35,10 +36,10 @@ export class InteractionSystem {
       const dx = i.spot[0] - p.x, dz = i.spot[1] - p.z, d = Math.hypot(dx, dz); if (d > i.r) continue; if (i.kind !== 'door' && i.kind !== 'gate' && i.room !== this.room) continue;
       const ax = i.anchor[0] - p.x, az = i.anchor[2] - p.z, al = Math.hypot(ax, az) || 1, look = (ax * fx + az * fz) / al, s = d / i.r * .62 + (1 - look) * .19 - (i === this.near ? .08 : 0) + (i.shy ? .42 : 0); if (i.shy && (this.rested < .5 || look < .35)) continue; if (s < bs) { bs = s; best = i; }
     }
-    this.near = best; const label = best ? this.labelOf(best) : ''; if (label !== this.shown) { this.shown = label; if (label) { this.promptText.textContent = label; this.half = this.prompt.offsetWidth / 2; } this.prompt.classList.toggle('on', !!label); this.prompt.classList.toggle('two', !!best && !!this.secondOf(best)); }
-    const more = best ? this.secondOf(best) : ''; if (this.also.classList.contains('on') !== !!more) this.also.classList.toggle('on', !!more); if (more && this.alsoText.textContent !== more) this.alsoText.textContent = more;
-    if (best) { this.put(this.prompt, best.anchor, camera, w, h, this.half + 12, this.close ? this.beside(p, camera, w, h) : null); if (more) this.also.style.transform = `${this.prompt.style.transform} translateY(calc(-100% - 7px))`; }
-    const hv = active && this.hover !== best ? this.hover : null; this.tag.classList.toggle('on', !!hv); if (hv) { const t = this.labelOf(hv); if (this.tag.textContent !== t) this.tag.textContent = t; this.put(this.tag, hv.anchor, camera, w, h, 60); }
+    this.near = best; const list = best ? this.offers(best) : [], sig = list.map(o => o.text).join('|');
+    if (sig !== this.shown) { this.shown = sig; if (sig) { this.keys.forEach((b, n) => { const o = list[n]; b.hidden = !o; if (o) { b.lastElementChild!.textContent = o.text; b.title = o.full; b.setAttribute('aria-label', o.full); } }); this.half = this.prompt.offsetWidth / 2; } this.prompt.classList.toggle('on', !!sig); }
+    if (best) this.put(this.prompt, best.anchor, camera, w, h, this.half + 12, this.close ? this.beside(p, camera, w, h) : null);
+    const hv = active && this.hover !== best ? this.hover : null; this.tag.classList.toggle('on', !!hv); if (hv) { const o = this.offers(hv)[0], t = o.text; if (this.tag.dataset.t !== t) { this.tag.dataset.t = t; this.tag.innerHTML = `${icon[o.icon]}<span>${t}</span>`; } this.put(this.tag, hv.anchor, camera, w, h, 60); }
     for (const i of this.house.interactables) { const on = active && (!this.close || this.ahead(i.anchor, camera)) && i !== best && i !== hv && i.kind !== 'door' && !i.shy && !i.quiet && i.room === this.room, el = this.pins.get(i.id)!; if (el.classList.contains('on') !== on) el.classList.toggle('on', on); if (on) this.put(el, i.anchor, camera, w, h, 0); }
   }
   private ahead(a: [number, number, number], camera: THREE.Camera): boolean { const v = this.v.set(a[0], a[1], a[2]).applyMatrix4(camera.matrixWorldInverse); return v.z < -.4 && v.z > -8.5; }
@@ -47,5 +48,5 @@ export class InteractionSystem {
   private put(el: HTMLElement, a: [number, number, number], camera: THREE.Camera, w: number, h: number, margin: number, body: [number, number, number] | null = null): void { const v = this.v.set(a[0], a[1], a[2]).applyMatrix4(camera.matrixWorldInverse), back = v.z > -.1; v.applyMatrix4(camera.projectionMatrix); let x = (v.x * .5 + .5) * w, y = (.5 - v.y * .5) * h; if (back) { x = w - x; y = h; } if (body && y > body[2] && x + this.half > body[0] && x - this.half < body[1]) x = body[1] + this.half + 6; if (margin) { x = Math.max(margin, Math.min(w - margin, x)); y = Math.max(96, Math.min(h - (this.close ? 150 : 120), y)); } el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%)`; }
   /** Little hearts rising from a spot in the house. */
   hearts(at: [number, number, number], camera: THREE.Camera, w: number, h: number, svg: string): void { for (let i = 0; i < 4; i++) { const e = document.createElement('i'); e.className = 'heart'; e.innerHTML = svg; e.style.setProperty('--dx', `${(i - 1.5) * 15}px`); e.style.animationDelay = `${i * .26}s`; const box = document.createElement('div'); box.className = 'heart-at'; box.append(e); this.prompt.parentElement!.append(box); this.put(box, at, camera, w, h, 0); setTimeout(() => box.remove(), 2600); } }
-  dispose(): void { this.also.remove(); this.prompt.remove(); this.tag.remove(); this.pins.forEach(p => p.remove()); }
+  dispose(): void { this.prompt.remove(); this.tag.remove(); this.pins.forEach(p => p.remove()); }
 }

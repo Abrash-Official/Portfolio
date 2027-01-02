@@ -1,5 +1,6 @@
 import { MeshBatch, FX } from './MeshBatch';
 import type { Look } from './MeshBatch';
+import { rock } from './procedural';
 
 /** Everything that stands on the beach. Each piece is built round its own origin, standing on y = 0 and facing +z, in metres, so it can be used anywhere. */
 const WOOD = '#a87848', DARK = '#6b452a', PALE = '#dcb684', CREAM = '#fbf1dc', RED = '#e0523f', TEAL = '#3f9c9a', GOLD = '#f4bd4a', BLUE = '#3f7fb5', LEAF = '#6f9a45', LEAF2 = '#96b856', SAND = '#e2c088';
@@ -75,7 +76,7 @@ function tongue(b: MeshBatch, x: number, z: number, y: number, r: number, h: num
 }
 /** Stones, crossed logs over a bed of embers, and a fire that belongs to the light number `lamp`: a ring of tongues round a bright heart, with sparks rising. Put out, only the wood and the ash are left. */
 export function campfire(b: MeshBatch, lamp = 0): void {
-  for (let i = 0; i < 10; i++) { const a = i / 10 * TAU, s = .13 + .03 * Math.sin(i * 5); b.ball(s, s * .72, s * .9, Math.sin(a) * .56, .05, Math.cos(a) * .56, hull(i % 3 ? '#a59a8c' : '#8d8580', { top: '#c1b7a8' }), .10, 6); }
+  for (let i = 0; i < 10; i++) { const a = i / 10 * TAU, s = .13 + .03 * Math.sin(i * 5); rock(b, Math.sin(a) * .56, .05, Math.cos(a) * .56, s * 1.05, s * .76, s * .95, 300 + i, { c: i % 3 ? '#a59a8c' : '#8d8580', top: '#c1b7a8' }); }
   b.lathe([[.50, -.02], [.44, .025], [.20, .07], [0, .085]], 0, 0, 0, { c: '#6a5f5b', top: '#9b918a', ink: 'none' }, 14); for (let i = 0; i < 11; i++) { const a = i * 2.4, r = .08 + .028 * i; b.ball(.040, .026, .034, Math.sin(a) * r, .075 - r * .10, Math.cos(a) * r, i % 3 ? { c: '#2f2624', ink: 'none' } : { c: '#ff7a30', glow: .9, lamp, ink: 'none' }, .1, 4); }
   for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + .3, s = Math.sin(a), c = Math.cos(a), foot = [s * .41, .05, c * .41], tip = [-s * .035, .40 + (i % 2) * .05, -c * .035], cut = [0, 1, 2].map(k => foot[k] + (tip[k] - foot[k]) * .58); b.bar([foot, cut], .050, hull(i % 2 ? '#8a5a34' : '#74482a', { fx: FX.GRAIN }), 7); b.bar([cut, tip], .046, hull('#2c2220', { fx: FX.GRAIN }), 7); b.at(foot[0], foot[1], foot[2], a, () => b.lathe([[.049, 0], [0, .003]], 0, 0, 0, { c: '#dcb684', ink: 'none' }, 7), Math.atan2(.36, .41) * -1 + Math.PI / 2); }
   for (let i = 0; i < 6; i++) { const a = i / 6 * TAU, r = .17 + .02 * (i % 2); tongue(b, Math.sin(a) * r, Math.cos(a) * r, .07, .105, .40 + .17 * ((i * 2) % 3), '#f0602a', 1 + i, lamp); }

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Uniforms } from './Environment';
 import { COAST, DANGER, SAFE, coastAt, ringAt, shoreAt } from './layout';
+import { atStrip } from './circuit';
 import { SharkPod } from './sharkBody';
 import { attack, CATCH, CRASH, held } from './attack';
 import type { Hold } from './attack';
@@ -43,7 +44,7 @@ export class Sharks {
   update(dt: number, hx: number, hz: number, outside: boolean, swims = false): void {
     const far = -shoreAt(hx, hz), H = this.hunt; this.wash.ring += dt; if (this.gripping) this.gripping += dt; else if (swims && far > DANGER - 2.5 && !H.length) { this.hunt = [...this.all].sort((a, b) => Math.hypot(a.x - hx, a.z - hz) - Math.hypot(b.x - hx, b.z - hz)).slice(0, 2); this.circling = 0; this.onAlarm?.(true); } else if (H.length && (!swims || far < SAFE)) { this.calmDown(); this.onAlarm?.(false); }
     if (this.hunt.length) { const s = this.hunt[0]; this.near = Math.max(.05, 1 - Math.hypot(s.x - hx, s.z - hz) / 22); if (far > SAFE + 1) this.circling += dt; }
-    const near = outside && hx < 27 && coastAt(hx, hz) > .72; this.dropU.uAge.value += dt; this.drops.visible = this.dropU.uAge.value < 1.5;
+    const near = outside && hx < 27 && !atStrip(hx, hz) && coastAt(hx, hz) > .72; this.dropU.uAge.value += dt; this.drops.visible = this.dropU.uAge.value < 1.5;
     this.all.forEach((s, i) => {
       if (s.x > 34 && -this.slopeAt(s.x, s.z) * s.way > 0 && !this.hunt.includes(s)) s.way = -s.way;   // the bridge is in the way: back again
       const p = this.pod.poses[i], e = coastAt(s.x, s.z); this.slope(s.x, s.z); const gx = this.g.x, gz = this.g.z; let dx = -gz * s.way + gx * clamp((s.out - e) * 7, -1.2, 1.2), dz = gx * s.way + gz * clamp((s.out - e) * 7, -1.2, 1.2), want = 1.45 + .25 * Math.sin(p.stroke * .05 + i);

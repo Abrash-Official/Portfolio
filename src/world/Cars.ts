@@ -66,6 +66,8 @@ export class Cars {
   drop(): [number, number, number] | null { const c = this.mine; if (!c) return null; this.mine = null; this.leaving = false; c.v = c.u = c.w = 0; c.steer *= .4; this.park(c); this.moved = 2; this.onParked?.(); const l = Math.sign(c.chairs[this.seat].x) || Math.sign(c.model.seat.x) || 1, [x, z] = this.side(c, l); return [x, z, c.yaw]; }
   /** Sends the parked cars for which `away` holds back to their places in the showroom, and says how many there were. */
   tidy(away: (x: number, z: number, c: { home: { x: number; z: number } }) => boolean = () => true): number { let n = 0; for (const c of this.all) if (c !== this.mine && away(c.x, c.z, c)) { Object.assign(c, c.home, { v: 0, u: 0, w: 0, steer: 0 }); this.settle(c); this.park(c); n++; } if (n) { this.moved = 2; this.onParked?.(); } return n; }
+  /** Parks one that nobody sits in somewhere else. */
+  bring(id: string, x: number, z: number, yaw: number): boolean { const c = this.all.find(q => q.model.id === id); if (!c || c === this.mine) return false; Object.assign(c, { x, z, yaw, v: 0, u: 0, w: 0, steer: 0 }); this.settle(c); this.park(c); this.moved = 2; this.onParked?.(); return true; }
   /** Puts it down somewhere else, standing still. */
   put(x: number, z: number, yaw: number): void { const c = this.mine; if (c) { Object.assign(c, { x, z, yaw, v: 0, u: 0, w: 0, steer: 0 }); this.settle(c); } }
   /** Free ground beside a car, on its left (1) or its right (-1) if possible. */

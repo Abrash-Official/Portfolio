@@ -57,6 +57,8 @@ const GAIT = {
   run: { on: curve([[0, -7], [.15, 0], [.42, 3], [.7, 22], [1, 50]]), th: curve([[0, -18], [.16, -14], [.38, 10], [.60, 37], [.78, 48], [.90, 43], [1, 28]]), kn: curve([[0, 22], [.17, 60], [.40, 99], [.54, 101], [.76, 70], [.90, 33], [1, 19]]), toe: curve([[0, 10], [.4, 16], [1, 4]]) },
 };
 const HUB = V(0, -9.3, -.25);
+/** Where a cat lies in his arms, seen from his chest: across him, its head to his left and a little higher. */
+const /** seen through his own eyes it is held a little higher and further out */ HIGH = new THREE.Vector3(0, .3, .9), LAP = new THREE.Matrix4().makeTranslation(-.3, 2.6, 2.95).multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-.16, Math.PI / 2 - .12, 0, 'YXZ')));
 /** The turn that brings a hand's fingers along `d` and its back towards `o`. */
 const handOf = (d: THREE.Vector3, o: THREE.Vector3): THREE.Quaternion => { const y = tc(d).normalize(), z = tc(o).addScaledVector(y, -o.dot(y)).normalize(); return tq().setFromRotationMatrix(tm().makeBasis(tv().crossVectors(y, z), y, z)); };
 /** How far the fingers on a steering wheel point inwards. */
@@ -82,7 +84,7 @@ export class GhibliAvatar {
     yaw: 0, pitch: 0, look: 0, gx: 0, gy: 0, body: 0, t: 0, idle: 0,
     nextBlink: 2, blinkT: -1, laugh: 0, pulse: 0, wide: 0, mouth: 1, angle: 0,
     sit: 0, sitT: 0,
-    /** jumping: height, speed, how much of the pose is airborne, the bend before take-off and after landing */ y: 0, vy: 0, ground: 0, air: 0, bend: 0, bendT: 0, crouch: 0, again: 0, /** stooping to stroke the cat: seconds left, and how far down */ patT: 0, pat: 0,
+    /** jumping: height, speed, how much of the pose is airborne, the bend before take-off and after landing */ y: 0, vy: 0, ground: 0, air: 0, bend: 0, bendT: 0, crouch: 0, again: 0, /** stooping to stroke the cat: seconds left, and how far down */ patT: 0, pat: 0, /** how far his arms are round what he carries */ hug: 0,
     /** in the sea: how deep it is here, afloat (0 to 1), stretched out, front crawl instead of breaststroke, and where in the stroke he is */ deep: 0, swim: 0, flat: 0, crawl: 0, sw: 0, /** how wet he is, and up to where */ wet: 0, wetTop: -99, /** caught: thrashing and going under */ lost: 0, /** lying down */ lieT: 0, lie: 0, /** seconds into a drink, or -1 */ sip: -1,
   };
   /** Keeps him out of walls and furniture; set by the scene. */
@@ -292,6 +294,8 @@ export class GhibliAvatar {
   /** A shark is after him: he panics. Then `held` says where he hangs in its jaws, his hips at that point. False: he is his old self again, and dry. */
   held: { x: number; y: number; z: number; q: THREE.Quaternion } | null = null;
   drown(on: boolean): void { const S = this.state; this.held = null; if (on) { if (!S.lost) S.lost = .001; } else { S.lost = S.wet = 0; S.wetTop = -99; } }
+  /** Something soft lies in his arms. `arms` says where, in the world. */
+  carrying = false; readonly arms = new THREE.Matrix4();
   laugh(): void { if (!this.state.laugh) this.state.laugh = .001; }
   interactPulse(): void { this.state.pulse = .001; }
   /** Turn towards a point. */
@@ -349,7 +353,7 @@ export class GhibliAvatar {
     for (let i = 1; i < this.body.views.length; i++) this.setW[i] = this.body.views[i](A);
     this.setMouth(1 + S.wide * .12 + la * (.75 + .12 * Math.sin(t * 22)));
 
-    chest.updateMatrix(); head.updateMatrix(); if (R) this.reachOut(R); else if (S.sip >= 0) this.holdCup(); else if (S.sit > 0) this.loll(); else if (S.swim > .02 && S.flat > 0 && !S.lost) this.crawlArms(); this.grasp.settle(); if (S.sip < 0) this.cup.group.visible = false; G.uSeat.value = R ? R.mount ? smooth(.44, .62, R.k) : 1 : S.sit * (1 - S.lie);
+    chest.updateMatrix(); head.updateMatrix(); if (R) this.reachOut(R); else if (S.sip >= 0) this.holdCup(); else if (S.sit > 0) this.loll(); else if (S.swim > .02 && S.flat > 0 && !S.lost) this.crawlArms(); S.hug += ((this.carrying ? 1 : 0) - S.hug) * ease(this.carrying ? 9 : 7); if (S.hug < .004 && !this.carrying) S.hug = 0; if (S.hug > 0 && !R) this.cradle(S.hug); this.grasp.settle(); if (S.sip < 0) this.cup.group.visible = false; G.uSeat.value = R ? R.mount ? smooth(.44, .62, R.k) : 1 : S.sit * (1 - S.lie);
     (G.uChest.value as THREE.Matrix4).copy(legs.matrix).invert().multiply(chest.matrix).multiply(tm().makeTranslation(-HIP.x, -HIP.y, -HIP.z)); G.uWaistLow.value = mix(-14, -10.6, Math.max(S.go, S.sit, S.air, rk));
     (G.uHead.value as THREE.Matrix4).makeTranslation(PIVOT.x, PIVOT.y + LIFT, PIVOT.z).multiply(tm().makeRotationFromEuler(head.rotation)).multiply(tm().makeTranslation(-PIVOT.x, -PIVOT.y, -PIVOT.z));
     G.uTime.value = t;
@@ -381,7 +385,7 @@ export class GhibliAvatar {
     (G.uKeyTint.value as THREE.Vector3).set(mix(1.24, .62 + L.x * .66, n), mix(1.18, .64 + L.y * .62, n), mix(1.10, .88 + L.z * .42, n));
     (G.uSunTint.value as THREE.Vector3).set(mix(1.12, .54 + L.x * .66, n), mix(1.08, .60 + L.y * .54, n), mix(1.02, 1.02 + L.z * .10, n));
     this.groundU.uDark.value = mix(1, .82, n); G.uDusk.value = n; G.uSea.value = this.sea ?? -1e4; (G.uWet.value as THREE.Vector2).set(S.wetTop, S.wet); this.shade.visible = S.swim < .4 && !R?.car;
-    this.root.updateMatrixWorld();
+    this.root.updateMatrixWorld(); if (this.carrying) { this.arms.multiplyMatrices(chest.matrixWorld, this.blind ? tm().makeTranslation(HIGH.x, HIGH.y, HIGH.z).multiply(LAP) : LAP); }
   }
 
   /** Draws him into his own shadow map, every other frame: the map travels with him, so only the pose is ever a frame old. Call before the main pass. */
@@ -418,7 +422,7 @@ export class GhibliAvatar {
       if (S.y <= S.ground && S.vy <= 0) { const hit = Math.min(1, -S.vy / HOP); S.y = S.ground; S.vy = 0; S.bendT = hit; if (hit > .25) this.onHop?.(hit); if (S.again > 0) S.crouch = .03; }
     } else S.y = S.ground;
     S.again = Math.max(0, S.again - dt); const up = S.y > S.ground + .03 || S.vy > 0; S.air += ((up ? 1 : 0) - S.air) * e(up ? 17 : 20); if (S.air < .004 && !up) S.air = 0;
-    S.patT = S.v > 2 || S.y > S.ground + .05 ? 0 : Math.max(0, S.patT - dt); S.pat += ((S.patT > 0 ? 1 : 0) - S.pat) * e(S.patT > 0 ? 6 : 8); if (S.pat < .004 && !S.patT) S.pat = 0;
+    if (this.carrying && S.pat) S.bendT = 0; S.patT = S.v > 2 && !this.carrying || S.y > S.ground + .05 ? 0 : Math.max(0, S.patT - dt); S.pat += ((S.patT > 0 ? 1 : 0) - S.pat) * e(S.patT > 0 ? 6 : 8); if (S.pat < .004 && !S.patT) S.pat = 0;
     S.bendT = S.crouch > 0 ? .55 : S.bendT * Math.exp(-9 * dt); if (S.bendT < .004) S.bendT = 0; S.bend += (S.bendT - S.bend) * e(26); if (S.bend < .003 && !S.bendT) S.bend = 0; p.y = S.y;
     this.lay(S.ground - S.y);                                  // his shadow stays on the floor
   }
@@ -494,7 +498,7 @@ export class GhibliAvatar {
   private stride(dt: number, pulse: number): void {
     const S = this.state, { pose, legs, pelvis, pelvisInv, hipQ } = this, go = S.go, sit = S.sit, body = this.groundU.uBody.value as THREE.Vector4;
     pose.lean = pose.twist = pose.roll = pose.nod = pose.bob = pose.level = pose.gaze = 0; pose.shift.set(0, 0, 0); body.set(0, 0, 5.2, 0);
-    if (sit > 0) { this.sitPose(dt, sit, pulse); return; } if (this.ride) { this.ridePose(dt, this.ride); return; } if (S.swim > .02) { this.swimPose(dt); return; } const cup = this.sipping(), air = S.air, pat = S.pat, bend = S.bend + pat * 1.9, held = Math.max(go, air, Math.min(1, bend * 8), cup.hands);
+    if (sit > 0) { this.sitPose(dt, sit, pulse); return; } if (this.ride) { this.ridePose(dt, this.ride); return; } if (S.swim > .02) { this.swimPose(dt); return; } const cup = this.sipping(), air = S.air, pat = this.carrying ? 0 : S.pat, bend = S.bend + pat * 1.9, held = Math.max(go, air, Math.min(1, bend * 8), cup.hands);
     const r = S.run, beat = Math.max(S.v, S.step), T = TC(beat), d = DUTY(beat), a = S.v * T * d / 2, turn = this.man.rotation.y;
     const before = (S.ph * 2) % 1; S.ph = (S.ph + dt / T * (beat > .05 ? 1 - air * .85 : 0)) % 1; if (go > .5 && air < .3 && S.v > 4 && (S.ph * 2) % 1 < before) this.onStep?.(r > .5);
     if (held < .001) {
@@ -598,6 +602,12 @@ export class GhibliAvatar {
   }
   /** How far he bends towards the counter, lifts the coconut and tips his head to the straw. */
   private sipping(): { reach: number; lift: number; suck: number; hands: number } { const t = this.state.sip; return t < 0 ? { reach: 0, lift: 0, suck: 0, hands: 0 } : { hands: smooth(.05, .50, t) * (1 - smooth(4.15, 4.6, t)), reach: smooth(.05, .50, t) * (1 - smooth(.62, 1.15, t)) + smooth(3.35, 3.85, t) * (1 - smooth(4.10, 4.5, t)), lift: smooth(.58, 1.35, t) * (1 - smooth(3.05, 3.85, t)), suck: smooth(1.25, 1.6, t) * (1 - smooth(2.8, 3.1, t)) }; }
+  /** Both forearms under the cat: one below its chest, the other round its back legs. The hand nearer to its head strokes now and then. */
+  private cradle(k: number): void {
+    const S = this.state, C = this.chest.matrix, pet = S.pat, up = this.blind ? HIGH.y : 0, out = this.blind ? HIGH.z : 0, turn = (v: THREE.Vector3) => v.transformDirection(C);
+    this.grab(0, tv(-1.25, 3.05 + up, 4.15 + out).applyMatrix4(C), k, tv(-.85, -.62, -.25), 0, 26, { d: turn(tv(.96, .10, -.10)), o: turn(tv(-.10, -.62, .78)) });
+    this.grab(1, tv(mix(1.55, 2.0, pet), mix(3.30, 6.5 + .25 * Math.sin(S.t * 5), pet) + up, mix(4.25, 3.9 + .5 * Math.sin(S.t * 5), pet) + out).applyMatrix4(C), k, tv(.85, -.55, -.25), 0, mix(26, 10, pet), { d: turn(tv(-.93, mix(.16, -.25, pet), mix(-.12, -.30, pet))), o: turn(tv(.10, mix(-.55, .95, pet), mix(.82, .25, pet))) });
+  }
   /** Two hands round a coconut: off the counter, up to his mouth, and back. */
   private holdCup(): void {
     const S = this.state, { lift, suck, hands } = this.sipping(), g = this.cup.group, head = tv(.02, .10, 2.05).applyMatrix4(tm().copy(this.chest.matrix).multiply(this.head.matrix)), low = tv(0, this.bar.y / SCALE + FLOOR, this.bar.z / SCALE), tilt = -.16 * suck, gulp = suck * .05 * Math.sin(S.t * 9);

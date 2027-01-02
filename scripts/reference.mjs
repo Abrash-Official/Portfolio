@@ -1,11 +1,11 @@
-// Writes a page (one file, opens on its own) and a module for other three.js projects into reference/ for the bike, the shark, the beach, the animals, the cars, the showroom's motorbikes, the race track and the character's moves,
+// Writes a page (one file, opens on its own) and a module for other three.js projects into reference/ for the cat, the bike, the shark, the beach, the animals, the cars, the showroom's motorbikes, the race track and the character's moves,
 // and one of each for every single car and motorbike, under its own name, in reference/cars/ and reference/bikes/, with a list of all of them in reference/index.html,
 // from the same source the portfolio uses. Run it after changing one of them:  npm run reference
 import { build } from 'esbuild';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 const VERSION = JSON.parse(readFileSync('package.json', 'utf8')).dependencies.three;
 const onlyPaintNames = { name: 'fx', setup(b) {   // the house's own shaders are not needed here, only the list of surface effects
-  b.onLoad({ filter: /world[\\/]shaders\.ts$/ }, a => ({ loader: 'ts', contents: readFileSync(a.path, 'utf8').match(/export const FX = .*/)[0] })); } };
+  b.onLoad({ filter: /world[\\/]shaders\.ts$/ }, a => ({ loader: 'ts', contents: "export { FX } from './fx';", resolveDir: 'src/world' })); } };
 /** Leaves only one vehicle in the showroom's list, so that its page holds nothing of the others. */
 const only = (kind, file, name) => ({ name: 'only', setup(b) { b.onLoad({ filter: kind === 'cars' ? /world[\\/]carModels\.ts$/ : /world[\\/]bikeModels\.ts$/ }, () => ({ loader: 'ts', contents: `import { ${name} } from './${kind}/${file}'; export const ${kind.toUpperCase()} = [${name}];`, resolveDir: 'src/world' })); } });
 const bundle = async (entry, whole, ...more) => (await build({ entryPoints: [entry], bundle: true, write: false, format: 'esm', target: 'es2022', charset: 'utf8', external: ['three'], plugins: whole ? more : [onlyPaintNames, ...more], legalComments: 'none' })).outputFiles[0].text;
@@ -61,6 +61,35 @@ const shark = `/* ==============================================================
      const pod = new SharkPod(20, shark.uniforms); scene.add(pod.group);
      pod.poses[3].x = 5; pod.poses[3].stroke += dt * 4; pod.sync();
    AS A PICTURE ON A PAGE: <iframe src="shark.html?embed"> is transparent, with no buttons.
+   ===================================================================== */
+`;
+const cat = `/* =====================================================================
+   GHIBLI CATS: five cats with real fur, Tux, Ginger, Smokey, Patches and
+   Mocha. No model or image downloads:
+   the body is grown from muscles and bones described in code, the fur
+   is drawn hair by hair on the graphics card. The only outside file is
+   three.js.
+
+   Made by scripts/reference.mjs from the portfolio's own source, so
+   change it there (src/world/catLooks.ts for the
+   coats, catSkin.ts, catBody.ts) and run: npm run reference
+
+   USE IT IN A THREE.JS PROJECT (copy cat.js next to your code):
+     import { createCat, CATS, CAT_POSES } from './cat.js';
+     renderer.outputColorSpace = THREE.LinearSRGBColorSpace;   its colours are final
+     const cat = createCat({ look: 'ginger', pose: 'sit' });   CATS and CAT_POSES list them all
+     scene.add(cat.group);                       a normal THREE.Group: move, turn, scale it
+     cat.look = 'mocha';                         another cat in its place
+     cat.pose = 'walk'; cat.speed = .6;          metres a second: .6 walks, 1.8 trots, 4 runs
+     cat.lookAt(.5, .2);                         to its left and up, in radians
+     cat.pupils = 1;                             0 slits in the sun, 1 round in the dark
+     cat.update(dt);                             once a frame, after moving the group
+     cat.uniforms.uKey.value                     direction to the sun
+     cat.dispose();
+   It faces +z, stands on y = 0 and is about half a metre long without its
+   tail. Two draw calls. Far away it draws less fur by itself;
+   createCat({ fur: .5 }) is lighter still.
+   AS A PICTURE ON A PAGE: <iframe src="cat.html?embed&cat=ginger&pose=sit"> is transparent, with no buttons.
    ===================================================================== */
 `;
 const beach = `/* =====================================================================
@@ -205,18 +234,19 @@ const cars = `/* ===============================================================
 `;
 const track = `/* =====================================================================
    GHIBLI RACE TRACK: an island with a circuit, start lights, a stand
-   with people, a showroom with eleven bays and a stone bridge. No model
-   or image downloads. The only outside file is three.js.
+   with people, a showroom with eleven bays, a stone bridge and a speed
+   strip: a quarter mile dead straight. No model or image downloads. The only outside file is three.js.
 
    Made by scripts/reference.mjs from the portfolio's own source, so
-   change it there (src/world/Speedway.ts, circuit.ts) and run: npm run reference
+   change it there (src/world/Speedway.ts, Dragstrip.ts, circuit.ts) and run: npm run reference
 
    USE IT IN A THREE.JS PROJECT (copy track.js next to your code):
-     import { createTrack, placeAt, trackAt, gridSpot, BAYS, HALF } from './track.js';
+     import { createTrack, placeAt, trackAt, gridSpot, BAYS, HALF, STRIP } from './track.js';
      const track = createTrack(renderer);        needs the renderer to paint its shadows once
      scene.add(track.group);                     leave it where it is, move the camera instead
      track.update(dt, camera, night);            once a frame; night is 0 to 1
      track.signal(3);  track.signal(0, true);    three red lights; green
+     track.tree(3);    track.tree(0, true);      the same for the start of the speed strip
      track.roofs(false);                         look into the showroom from above
      track.collisions.free(x, z, radius);        is there room to stand here
      track.dispose();
@@ -224,6 +254,7 @@ const track = `/* ==============================================================
      placeAt(at, side)                           { x, z, yaw } at 0 to 1 of a lap, side in metres
      trackAt(x, z)                               { at, side } the other way round; |side| > HALF is off
      gridSpot(n)                                 the nth starting place
+     STRIP                                       { z, from, to, lane, yaw }: driven from x = from to x = to
      BAYS[i]                                     where a car stands in the showroom
    Race keeps laps and places for any number of drivers.
    Draw your water at about y = -0.55.
@@ -269,6 +300,13 @@ ${about}${code.replaceAll('</script', '<\\/script')}</script>
 </html>
 `;
 const MODELS = {
+  cat: { whole: true, title: 'Ghibli cats', sky: 'linear-gradient(#8fbfc0,#e6e3c4 52%,#e9c48c 78%,#d9a66e)', label: 'Hand-painted 3D cats with soft fur: tuxedo, ginger tabby, grey tabby, calico and Siamese. Drag to turn it.', wait: 'Brushing the cats…', about: cat, controls: `  <button id="b-cat" aria-live="polite" title="Next cat">Tux</button>
+  <button id="b-prev" aria-label="Previous pose">Back</button>
+  <button id="b-name" aria-live="polite">Sitting</button>
+  <button id="b-next" aria-label="Next pose">Next</button>
+  <button id="b-look" aria-pressed="true">Watch the pointer</button>
+  <button id="b-night" aria-pressed="false">Night</button>
+  <button id="b-spin" aria-pressed="true">Turn round</button>` },
   bike: { title: 'Ghibli superbike', sky: 'linear-gradient(#7fb9bd,#f0d9a0 48%,#f0a557 78%,#d9803a)', label: 'Hand-painted 3D superbike: black fairings, a green frame and a big titanium exhaust. Drag to turn it.', wait: 'Painting the bike…', about: bike, controls: `  <button id="b-engine" aria-pressed="false">Start engine</button>
   <button id="b-rev">Hold to rev</button>
   <button id="b-ride" aria-pressed="false">Ride</button>
@@ -304,7 +342,7 @@ const MODELS = {
   <button id="b-go" aria-pressed="false">Ride</button>
   <button id="b-horn" aria-pressed="false">Horn</button>
   <button id="b-spin" aria-pressed="true">Turn round</button>` },
-  track: { whole: true, title: 'Ghibli race track', sky: 'linear-gradient(#5fb3c4,#cfe3cf 40%,#f5dfae)', label: 'Hand-painted 3D race track on an island, with a showroom, a stand and a bridge. Drag to turn it.', wait: 'Painting the race track…', about: track, controls: `  <button id="b-prev" aria-label="Previous place">Back</button>
+  track: { whole: true, title: 'Ghibli race track', sky: 'linear-gradient(#5fb3c4,#cfe3cf 40%,#f5dfae)', label: 'Hand-painted 3D race track on an island, with a showroom, a stand, a bridge and a straight speed strip. Drag to turn it.', wait: 'Painting the race track…', about: track, controls: `  <button id="b-prev" aria-label="Previous place">Back</button>
   <button id="b-name" aria-live="polite">Whole track</button>
   <button id="b-next" aria-label="Next place">Next</button>
   <button id="b-start">Start a race</button>
@@ -393,7 +431,7 @@ writeFileSync('reference/index.html', `<!DOCTYPE html>
 <nav>
 ${group('Cars', menu.cars.sort(byName).map(entry))}
 ${group('Motorbikes', menu.bikes.sort(byName).map(entry))}
-${group('Everything else', [['Character', 'character'], ['Character: moves', 'moves'], ['Race track', 'track'], ['Beach', 'beach'], ['Beach animals', 'animals'], ['Shark', 'shark'], ['All cars on one page', 'cars'], ['All showroom bikes on one page', 'bikes']].map(([n, f]) => entry([0, n, f + '.html'])))}
+${group('Everything else', [['Character', 'character'], ['Character: moves', 'moves'], ['Cats', 'cat'], ['Race track', 'track'], ['Beach', 'beach'], ['Beach animals', 'animals'], ['Shark', 'shark'], ['All cars on one page', 'cars'], ['All showroom bikes on one page', 'bikes']].map(([n, f]) => entry([0, n, f + '.html'])))}
 </nav>
 <iframe name="view" title="The chosen model" src="${menu.cars[0][2]}"></iframe>
 <script>

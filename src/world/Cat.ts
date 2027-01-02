@@ -1,85 +1,104 @@
 import * as THREE from 'three';
-import { LIGHT_SLOTS } from './lights';
-import { MeshBatch } from './MeshBatch';
 import type { HouseBuilder } from './HouseBuilder';
-import { Pathfinder } from './Pathfinder';
+import type { Pathfinder } from './Pathfinder';
 import type { Interactable } from './furniture';
-import { CAT_BONES, CatRig, buildCat } from './catBody';
+import { CatRig } from './catBody';
+import type { CatSlot } from './catSkin';
+import type { CatId, CatLook } from './catLooks';
 import type { PoseName } from './catBody';
-import { BONE, BOWLS, CAT_BED, DOORS, GATE, ROOMS, ROOM_IDS, groundAt, roomAt } from './layout';
+import { BOWLS, CAT_BED, DOORS, GATE, ROOMS, ROOM_IDS, groundAt, roomAt, shoreAt } from './layout';
 import type { RoomId } from './layout';
-import { BEAM_VERT, BLOB_FRAG } from './shaders';
 
-const SIZE = .94, wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (x: number, a: number, b: number): number => Math.max(a, Math.min(b, x)), smooth = (a: number, b: number, x: number): number => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, between = (a: number, b: number): number => a + Math.random() * (b - a), pick = <T>(l: T[]): T => l[Math.floor(Math.random() * l.length)];
+const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (x: number, a: number, b: number): number => Math.max(a, Math.min(b, x)), smooth = (a: number, b: number, x: number): number => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, between = (a: number, b: number): number => a + Math.random() * (b - a), pick = <T>(l: T[]): T => l[Math.floor(Math.random() * l.length)];
 
 /** What the cat needs to know about the visitor. */
-export interface Him { x: number; z: number; yaw: number; v: number; seat: string; riding: boolean; /** in a car */ driving: boolean; bike: { x: number; z: number; yaw: number; v: number; /** the bike as it stands and leans, and the seat behind him */ at: THREE.Matrix4; seat: { y: number; z: number } } }
+export interface Him { x: number; z: number; yaw: number; v: number; seat: string; riding: boolean; /** in a car */ driving: boolean; bike: { x: number; z: number; yaw: number; v: number; /** the bike as it stands and leans, and the seat behind him */ at: THREE.Matrix4; seat: { y: number; z: number } }; /** where a cat lies that he carries */ arms: THREE.Matrix4 }
 export type CatSound = 'meow' | 'purr' | 'eat' | 'drink' | 'flap' | 'hop';
+/** What a cat knows about the others. */
+export interface Pack { readonly all: Cat[]; readonly map: Pathfinder; readonly ignore: Set<string> }
 /** Somewhere to jump up to, and where to jump from. */
-interface Perch { x: number; z: number; y: number; from: [number, number]; yaw?: number; poses: PoseName[] }
+export interface Perch { x: number; z: number; y: number; from: [number, number]; yaw?: number; poses: PoseName[] }
 type Step = { go: [number, number]; pace?: number } | { leap: Perch | [number, number] } | { pose: PoseName; time: number; face?: number | 'him'; tick?: (dt: number) => void; end?: () => void };
 
 const BED: Perch = { x: CAT_BED[0], z: CAT_BED[1], y: .138, from: [4.02, 6.12], poses: ['sleep'] };
 const SOFA: Perch = { x: .72, z: 2.13, y: .525, from: [.74, 1.42], yaw: Math.PI, poses: ['loaf', 'sit', 'groom', 'sleep'] };
-const PERCHES: Perch[] = [SOFA, { x: -4.55, z: 6.0, y: .445, from: [-4.5, 5.35], poses: ['sit', 'groom'] }, { x: -3.0, z: 6.95, y: .445, from: [-2.35, 6.9], poses: ['sit'] }, { x: 11.9, z: -6.6, y: .505, from: [11.2, -6.6], yaw: -Math.PI / 2, poses: ['loaf', 'sit', 'groom'] }, { x: -2.35, z: -8.3, y: .175, from: [-2.95, -7.75], poses: ['loaf', 'sit'] }];
+const CUSHION: Perch = { x: -2.35, z: -8.3, y: .175, from: [-2.95, -7.75], poses: ['loaf', 'sit', 'sleep'] }, BENCH: Perch = { x: 11.9, z: -6.6, y: .505, from: [11.2, -6.6], yaw: -Math.PI / 2, poses: ['loaf', 'sit', 'groom', 'sleep'] };
+const PERCHES: Perch[] = [SOFA, { x: -4.55, z: 6.0, y: .445, from: [-4.5, 5.35], poses: ['sit', 'groom'] }, { x: -3.0, z: 6.95, y: .445, from: [-2.35, 6.9], poses: ['sit'] }, BENCH, CUSHION];
+/** Where each of them starts the day, and likes to sleep: on something, or on the ground at that spot. */
+const HOME: Record<CatId, Perch | [number, number]> = { tux: BED, ginger: SOFA, smokey: CUSHION, patches: BENCH, mocha: [4.3, 10.4] };
+/** Where the others wait while one is at the bowls. */
+const QUEUE: [number, number][] = [[3.9, 4.6], [3.7, 5.9], [3.2, 5.2], [3.1, 6.5], [4.0, 4.0]];
 /** The back of the motorbike's seat, in the bike's own frame. */
-const NOSE = .47, /** from its middle to a bowl it eats from */ REACH = .37;
+const NOSE = .44, /** from its middle to a bowl it eats from */ REACH = .335;
 
-/** The cat of the house. Left alone it wanders through every room and the garden, eats, drinks, washes and sleeps. Asked to, it follows the visitor, even onto the motorbike. */
+/** One of the cats of the house. Left alone it wanders through every room and the garden, eats, drinks, washes and sleeps. Asked to, it follows the visitor, even onto the motorbike. */
 export class Cat {
-  x = CAT_BED[0]; z = CAT_BED[1]; y = BED.y; yaw = -2.4; v = 0; following = false; aboard = false; readonly rig = new CatRig(); readonly item: Interactable;
+  x = 0; z = 0; y = 0; yaw = -2.4; v = 0; following = false; aboard = false; /** in his arms */ held = false; /** hungry, but another one is at the bowls */ queue = false; readonly size: number; readonly rig = new CatRig(); readonly item: Interactable;
   onSay: ((what: CatSound, x: number, z: number) => void) | null = null; /** it began or stopped following by itself */ onChange: (() => void) | null = null;
-  private plan: Step[] = []; private t = 0; private route: number[] = []; private pace = 1; private perch: Perch | null = BED; private hop: { x0: number; z0: number; y0: number; x1: number; z1: number; y1: number; T: number; t: number; h: number; bike: boolean; to: Perch | null } | null = null; private ready = 0;
-  private hunger = .95; private thirst = .8; private sleepy = 0; private wary = 0; private fond = 0; private still = 0; private chasing = false; private replan = 0; private chat = 20; private tilt = 0; private duck = false; private pour = 0; private chew = 0; private gone = 0; private glance = 0; private gaze = 0; private last: PoseName = 'sit'; private gateWas = false; private dodge = 0; /** the side of him it walks on, and where it settled when he stopped */ private hand = 1; private spotAt: [number, number] | null = null;
-  private readonly map: Pathfinder; private readonly ignore = new Set([...DOORS.map(d => 'door-' + d.id), 'seat-catbed', 'seat-bowls']); private readonly meshes: THREE.Mesh[] = []; private readonly blob: THREE.Mesh; private readonly blobU = { uA: { value: .36 } }; private readonly own: { dispose(): void }[] = []; private readonly lamp = new THREE.Vector3(); /** the light where it is, as the one lamp its paint knows */ private readonly lit = new Float32Array(LIGHT_SLOTS * 4); private readonly p = { x: 0, z: 0 }; private readonly s = new THREE.Vector3(); private readonly m = new THREE.Matrix4();
+  private plan: Step[] = []; private t = 0; private route: number[] = []; private pace = 1; private perch: Perch | null = null; private hop: { x0: number; z0: number; y0: number; x1: number; z1: number; y1: number; T: number; t: number; h: number; bike: boolean; to: Perch | null } | null = null; private ready = 0;
+  private hunger = .2; private thirst = .2; private sleepy = 0; private wary = 0; private fond = 0; private still = 0; private chasing = false; private replan = 0; private chat = 20; private tilt = 0; private duck = false; private chew = 0; private gone = 0; private glance = 0; /** being stroked in his arms */ private cosy = 0; private gaze = 0; private last: PoseName = 'sit'; private gateWas = false; private dodge = 0; /** the side of him it walks on, and where it settled when he stopped */ private hand = 1; private spotAt: [number, number] | null = null;
+  private readonly map: Pathfinder; private readonly ignore: Set<string>; private readonly nap: Perch | [number, number]; /** its shadow on the ground: where, how wide and long, how dark */ readonly blob = { y: 0, w: .2, l: .36, a: .4 }; private readonly pet = { x: 0, z: 0 }; private late = 0; private lifted = 0; private readonly was = new THREE.Vector3(); private readonly wasQ = new THREE.Quaternion(); private readonly q = new THREE.Quaternion(); private readonly p2 = new THREE.Vector3(); private readonly lamp = new THREE.Vector3(); private readonly p = { x: 0, z: 0 }; private readonly s = new THREE.Vector3(); private readonly m = new THREE.Matrix4();
 
-  constructor(private readonly house: HouseBuilder) {
-    const U = house.uniforms, M = house.mats, b = buildCat(), own = { ...U, uHop: { value: new THREE.Vector4(-1, 0, 0, 0) }, uBones: { value: this.rig.bones }, uLamp: { value: this.lit } };
-    // the house's own paint, except that every point may hang on two joints at once, so the skin bends smoothly
-    const soft = (g: string) => g.replace(`uBones[${BONE.COUNT}]`, `uBones[${CAT_BONES}]`).replace('B=uBones[int(meta.x+.5)];', 'B=uBones[int(meta.x+.5)]*(1.-meta.z/255.)+uBones[int(meta.w+.5)]*(meta.z/255.);');
-    const add = (g: THREE.BufferGeometry, m: THREE.ShaderMaterial, order: number) => { const q = new THREE.Mesh(g, m); q.frustumCulled = false; q.matrixAutoUpdate = false; q.renderOrder = order; this.own.push(g, m); this.meshes.push(q); house.group.add(q); return q; };
-    for (const [g, s] of [[MeshBatch.geometry(b.fill), M.fill], [MeshBatch.geometry(b.hull), M.hull]] as const) add(g, new THREE.ShaderMaterial({ uniforms: own, vertexShader: soft(s.vertexShader), fragmentShader: s.fragmentShader, side: s.side }), .3);
-    this.blob = add(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ uniforms: this.blobU, vertexShader: BEAM_VERT, fragmentShader: BLOB_FRAG, transparent: true, depthWrite: false }), 2);
-    this.map = new Pathfinder(house.collisions, this.ignore, () => .17, .5);
-    this.item = { id: 'cat', kind: 'cat', room: 'living', label: 'Cat', spot: [this.x, this.z], r: .85, anchor: [this.x, .7, this.z], box: [0, 0, 0, 0, 0, 0] }; house.interactables.push(this.item);
-    this.rig.snap('sit'); this.plan = [{ pose: 'sit', time: 3.6 }, { pose: 'stretch', time: 2.0 }, ...this.meal()]; this.place(); this.rig.update(.016);
+  constructor(private readonly house: HouseBuilder, private readonly pack: Pack, readonly look: CatLook, readonly slot: CatSlot, readonly n: number) {
+    this.size = look.size; this.map = pack.map; this.ignore = pack.ignore; this.nap = HOME[look.id]; house.pets.push(this.pet);
+    this.item = { id: 'cat-' + look.id, kind: 'cat', room: 'living', label: look.name, ref: String(n), spot: [0, 0], r: .85, anchor: [0, .7, 0], box: [0, 0, 0, 0, 0, 0] }; house.interactables.push(this.item);
+    const at = this.nap; if (Array.isArray(at)) { [this.x, this.z] = at; this.y = groundAt(this.x, this.z); this.yaw = -.5; } else { this.perch = at; this.x = at.x; this.z = at.z; this.y = at.y; this.yaw = at.yaw ?? -2.4; }
+    if (n) { const pose = (['sit', 'loaf', 'loaf', 'sleep', 'sit'] as PoseName[])[n] ?? 'sit'; this.rig.snap(pose); this.hunger = .1 + .13 * n; this.thirst = .15 * n; this.sleepy = .15 * n; this.chat = 20 + 17 * n; this.plan = [{ pose, time: 8 + 6 * n }]; if (this.perch) this.plan.push({ leap: this.perch.from }); } else { this.hunger = .95; this.thirst = .8; this.rig.snap('sit'); this.plan = [{ pose: 'sit', time: 3.6 }, { pose: 'stretch', time: 2.0 }, ...this.meal()]; }
+    this.place(); this.rig.update(.016);
+  }
+  /** Is another cat on it, or on its way there? */
+  private taken(p: Perch): boolean { return this.pack.all.some(c => c !== this && (c.perch === p || c.hop?.to === p || c.plan.some(s => 'leap' in s && s.leap === p))); }
+  /** Somebody else is at the bowls. */
+  private get served(): boolean { return this.pack.all.some(c => c !== this && c.dining); }
+  /** Its place among those who follow him: 0 walks at his side, the others around and behind. */
+  private get rank(): number { let r = 0; for (const c of this.pack.all) { if (c === this) return r; if (c.following && !c.held) r++; } return r; }
+
+  /** Up into his arms. */
+  pickUp(): void { this.place(); this.rig.root.decompose(this.was, this.wasQ, this.s); this.held = true; this.lifted = 0; this.hop = null; this.aboard = false; this.perch = null; this.spotAt = null; this.plan.length = 0; this.route.length = 0; this.v = this.t = this.fond = this.tilt = this.still = 0; this.queue = false; this.say('meow'); }
+  /** Down again: it jumps to a free spot in front of him. Returns false if there is none that is dry. */
+  putDown(him: { x: number; z: number; yaw: number }): boolean {
+    let to: [number, number] | null = null; for (const d of [.62, .85, .45]) { for (const a of [0, .5, -.5, 1, -1, 1.6, -1.6, 2.4, -2.4, Math.PI]) { const x = him.x + Math.sin(him.yaw + a) * d, z = him.z + Math.cos(him.yaw + a) * d; if (shoreAt(x, z) > .6 && roomAt(x, z) === roomAt(him.x, him.z) && this.house.collisions.free(x, z, .15)) { to = [x, z]; break; } } if (to) break; } if (!to) return false;
+    this.held = false; const e = this.rig.root.elements; this.x = e[12]; this.y = e[13]; this.z = e[14]; this.yaw = him.yaw; this.leap(to); this.wary = 14; this.plan = this.following ? [] : [{ pose: 'sit', time: 5, face: 'him' }]; this.t = 0; return true;
   }
 
   /* ================= what the visitor can ask of it ================= */
   /** Come along, or go back to doing cat things. */
   setFollowing(on: boolean): void { if (on === this.following) return; this.following = on; this.plan.length = 0; this.route.length = 0; this.t = this.still = this.replan = 0; this.chasing = on; this.spotAt = null; this.wary = 14; if (on) this.say('meow'); else if (!this.aboard && !this.perch) this.plan = [{ pose: 'sit', time: 4, face: 'him' }]; this.onChange?.(); }
   /** He wants something from it: sit down and wait for him. */
-  wait(): void { if (this.following || this.hop || this.aboard || this.perch) return; this.plan = [{ pose: 'sit', time: 14, face: 'him' }]; this.route.length = 0; this.t = 0; this.wary = 14; }
-  stroke(): void { if (this.aboard || this.hop) return; this.fond = 3.2; this.route.length = 0; this.wary = 16; this.sleepy = 0; this.say('purr'); }
+  wait(): void { if (this.following || this.held || this.hop || this.aboard || this.perch) return; this.plan = [{ pose: 'sit', time: 14, face: 'him' }]; this.route.length = 0; this.t = 0; this.wary = 14; }
+  stroke(): void { if (this.aboard || this.hop) return; if (this.held) { this.say('purr'); this.cosy = 3; return; } this.fond = 3.2; this.route.length = 0; this.wary = 16; this.sleepy = 0; this.say('purr'); }
   /** He is about to sit down here: off you get, and no jumping up either. */
   shoo(x: number, z: number): void { const s = this.plan.find(q => 'leap' in q && !Array.isArray(q.leap)) as { leap: Perch } | undefined, at = this.perch ?? s?.leap; if (!at || at === SOFA || this.hop || Math.hypot(at.x - x, at.z - z) > .55) return; this.plan = this.perch ? [{ leap: this.down() }] : []; this.route.length = 0; this.t = 0; }
-  /** Fresh food and water. Few cats can resist. */
-  refill(): void { this.pour = 1.5; this.dinner(); }
-  dinner(): void { this.hunger = Math.max(this.hunger, .9); this.thirst = Math.max(this.thirst, .7); if (!this.aboard && !this.hop) { this.plan = this.meal(true); this.route.length = 0; this.t = 0; } this.say('meow'); }
-  get hungry(): boolean { return this.house.bowls.food < .62 || this.house.bowls.water < .62; }
+  /** Called to the bowls: the first one eats, the others wait their turn. */
+  dinner(): void { if (this.aboard || this.hop || this.held) return; this.hunger = Math.max(this.hunger, .9); this.thirst = Math.max(this.thirst, .7); if (this.served) { if (!this.following) { this.queue = true; if (this.rig.pose !== 'sleep') { this.plan = this.perch ? [{ leap: this.perch.from }] : []; this.route.length = 0; this.t = 0; } } } else { this.queue = false; this.plan = this.meal(true); this.route.length = 0; this.t = 0; } this.say('meow'); }
   get asleep(): boolean { return this.rig.pose === 'sleep'; }
   /** Set down beside him, e.g. after he has used a room button. */
   bring(x: number, z: number, yaw: number): void {
-    this.hop = null; this.aboard = false; this.perch = null; this.spotAt = null; this.plan.length = 0; this.route.length = 0; this.v = this.fond = this.still = 0; this.chasing = false;
-    for (const [a, d] of [[2.5, .95], [-2.5, .95], [Math.PI, 1], [1.6, .9], [-1.6, .9], [.9, 1], [-.9, 1]]) { const qx = x + Math.sin(yaw + a) * d, qz = z + Math.cos(yaw + a) * d; if (roomAt(qx, qz) === roomAt(x, z) && this.house.collisions.free(qx, qz, .17)) { this.x = qx; this.z = qz; break; } this.x = x + Math.sin(yaw) * .7; this.z = z + Math.cos(yaw) * .7; } this.y = groundAt(this.x, this.z); this.yaw = yaw; this.rig.snap('stand'); this.place();
+    if (this.held) return; this.hop = null; this.aboard = false; this.perch = null; this.spotAt = null; this.plan.length = 0; this.route.length = 0; this.v = this.fond = this.still = 0; this.chasing = false;
+    for (const [a, d] of [[2.5, .95], [-2.5, .95], [Math.PI, 1], [1.6, .9], [-1.6, .9], [.9, 1], [-.9, 1], [2.9, 1.5], [-2.9, 1.5]]) { const qx = x + Math.sin(yaw + a) * d, qz = z + Math.cos(yaw + a) * d; if (roomAt(qx, qz) === roomAt(x, z) && this.house.collisions.free(qx, qz, .17) && !this.pack.all.some(c => c !== this && !c.held && Math.hypot(c.x - qx, c.z - qz) < .45)) { this.x = qx; this.z = qz; break; } this.x = x + Math.sin(yaw) * .7; this.z = z + Math.cos(yaw) * .7; } this.y = groundAt(this.x, this.z); this.yaw = yaw; this.rig.snap('stand'); this.place();
   }
 
   /* ================= every frame ================= */
   update(dt: number, him: Him): void {
-    this.mount = him.bike;
+    this.mount = him.bike; if (this.held) { this.cradled(dt, him); return; }
+    { const far = Math.hypot(him.x - this.x, him.z - this.z); this.late += dt; if (far > 26 && !this.aboard && this.late < .1) return; dt = Math.min(this.late, .12); this.late = 0; }   // nobody sees it from there: now and then is enough
     const { rig, house } = this, d = Math.hypot(him.x - this.x, him.z - this.z), x0 = this.x, z0 = this.z, yaw0 = this.yaw; this.hunger += dt / 110; this.thirst += dt / 90; this.sleepy += dt / 230; this.wary -= dt; rig.busy = 0; rig.look.yaw = rig.look.pitch = 0; this.duck = false; this.dodge -= dt;
-    if (house.gate.open !== this.gateWas) { this.gateWas = house.gate.open; this.map.stale(); if (this.route.length) this.reroute(); }
-    if (this.pour > 0) { const b = house.bowls, was = this.pour; this.pour = Math.max(0, was - dt); if (was > .75) b.food = Math.min(1, b.food + dt * 1.5); else b.water = Math.min(1, b.water + dt * 1.5); }
+    if (house.gate.open !== this.gateWas) { this.gateWas = house.gate.open; if (this.route.length) this.reroute(); }
     if (this.aboard) this.ride(him); else if (this.hop) this.fly(dt, him); else if (this.fond > 0) this.enjoy(dt, him); else { this.shun(him); if (this.dodge > 0) this.run(dt, him); else { if (this.following) this.follow(dt, him, d); else this.think(him, d); this.run(dt, him); } }
     if (!this.aboard && !this.hop) { this.flaps(); this.yield(dt, him); }
-    this.chat -= dt; if (this.chat < 0) { this.chat = between(24, 60); if (d < 5 && !this.asleep && !this.aboard) this.say('meow'); }
+    this.chat -= dt; if (this.chat < 0) { this.chat = between(40, 110); if (d < 5 && !this.asleep && !this.aboard) this.say('meow'); }
     // the legs go by how it really moves, pushed aside or not
-    const moved = Math.hypot(this.x - x0, this.z - z0) / Math.max(dt, .001); rig.speed += ((this.aboard || this.hop ? 0 : Math.min(moved, 7)) / SIZE - rig.speed) * (1 - Math.exp(-18 * dt)); rig.turning = this.aboard || this.hop ? 0 : wrap(this.yaw - yaw0) / Math.max(dt, .001); if (!this.aboard && !this.hop && !this.perch) this.y = groundAt(this.x, this.z); this.place(); rig.update(dt, this.hop ? 16 : this.duck ? 15 : rig.speed > .3 ? 9 : rig.pose === 'sleep' ? 2.6 : 5.5);
-    house.pet.x = this.x; house.pet.z = this.z; const i = this.item, k = d > .01 ? Math.min(.55, d) / d : 0; i.room = roomAt(this.x, this.z); i.spot[0] = this.x + (him.x - this.x) * k; i.spot[1] = this.z + (him.z - this.z) * k; i.anchor[0] = this.x; i.anchor[1] = this.y + .70; i.anchor[2] = this.z; i.shy = this.following; i.r = this.aboard || this.hop || this.fond > 0 ? 0 : .85; const h = .30; i.box = this.aboard ? [0, -9, 0, 0, -9, 0] : [this.x - h, this.y, this.z - h, this.x + h, this.y + .55, this.z + h];
+    const moved = Math.hypot(this.x - x0, this.z - z0) / Math.max(dt, .001); rig.speed += ((this.aboard || this.hop ? 0 : Math.min(moved, 7)) / this.size - rig.speed) * (1 - Math.exp(-18 * dt)); rig.turning = this.aboard || this.hop ? 0 : wrap(this.yaw - yaw0) / Math.max(dt, .001); if (!this.aboard && !this.hop && !this.perch) this.y = groundAt(this.x, this.z); this.place(); rig.update(dt, this.hop ? 16 : this.duck ? 15 : rig.speed > .3 ? 9 : rig.pose === 'sleep' ? 2.6 : 5.5);
+    this.pet.x = this.x; this.pet.z = this.z; const i = this.item, k = d > .01 ? Math.min(.55, d) / d : 0; i.room = roomAt(this.x, this.z); i.spot[0] = this.x + (him.x - this.x) * k; i.spot[1] = this.z + (him.z - this.z) * k; i.anchor[0] = this.x; i.anchor[1] = this.y + .70; i.anchor[2] = this.z; i.quiet = false; i.shy = this.following; i.r = this.aboard || this.hop || this.fond > 0 ? 0 : .85; const h = .30; i.box = this.aboard ? [0, -9, 0, 0, -9, 0] : [this.x - h, this.y, this.z - h, this.x + h, this.y + .55, this.z + h];
   }
   private place(): void {
-    const { rig, blob } = this; if (this.aboard) rig.root.copy(this.mount!.at).multiply(this.m.makeTranslation(0, this.mount!.seat.y, this.mount!.seat.z)).multiply(this.m.makeScale(SIZE, SIZE, SIZE)); else rig.root.makeRotationY(this.yaw).multiply(this.m.makeRotationX(-this.tilt)).scale(this.s.set(SIZE, SIZE, SIZE)).setPosition(this.x, this.y, this.z);
-    const low = rig.pose === 'sleep' ? 1 : 0, up = this.hop ? clamp((this.y - Math.min(this.hop.y0, this.hop.y1)) * 1.6, 0, .7) : 0, floor = this.hop ? Math.min(this.hop.y0, this.hop.y1) : this.perch ? this.y - (this.perch === BED ? 0 : .002) : this.y; blob.matrix.makeRotationY(this.yaw).scale(this.s.set(.19 + .10 * low, 1, .36 - .06 * low)).setPosition(this.x, floor + .022, this.z); blob.matrixWorldNeedsUpdate = true; this.blobU.uA.value = this.aboard ? 0 : .40 * (1 - up);
+    const { rig, blob } = this, k = this.size; if (this.aboard) rig.root.copy(this.mount!.at).multiply(this.m.makeTranslation(0, this.mount!.seat.y, this.mount!.seat.z)).multiply(this.m.makeScale(k, k, k)); else rig.root.makeRotationY(this.yaw).multiply(this.m.makeRotationX(-this.tilt)).scale(this.s.set(k, k, k)).setPosition(this.x, this.y, this.z);
+    const low = rig.pose === 'sleep' ? 1 : 0, up = this.hop ? clamp((this.y - Math.min(this.hop.y0, this.hop.y1)) * 1.6, 0, .7) : 0, floor = this.hop ? Math.min(this.hop.y0, this.hop.y1) : this.perch ? this.y - (this.perch === BED ? 0 : .002) : this.y; blob.w = .21 + .09 * low; blob.l = .36 - .06 * low; blob.y = floor + .022; blob.a = this.aboard ? 0 : .40 * (1 - up);
+  }
+  /** In his arms: it goes where they go, looks about, and likes it. */
+  private cradled(dt: number, him: Him): void {
+    const { rig } = this; this.late = 0; this.cosy = Math.max(0, this.cosy - dt); this.hunger += dt / 110; this.thirst += dt / 90; this.lifted = Math.min(1, this.lifted + dt / .45); const u = smooth(0, 1, this.lifted); him.arms.decompose(this.p2, this.q, this.s); this.p2.lerpVectors(this.was, this.p2, u); this.p2.y += Math.sin(Math.PI * u) * .10; { const q = this.q.clone(); this.q.copy(this.wasQ).slerp(q, u); } rig.root.compose(this.p2, this.q, this.s.setScalar(this.size));
+    this.x = him.x; this.z = him.z; this.y = this.p2.y; this.yaw = him.yaw; this.v = 0; this.blob.a = 0; rig.pose = 'held'; rig.speed = rig.turning = rig.busy = 0; if ((this.glance -= dt) < 0) { this.glance = between(1.4, 4); this.gaze = between(-1, .7); } rig.look.yaw = this.cosy ? .2 : this.gaze; rig.look.pitch = this.cosy ? .5 : .12; rig.content = this.cosy > 0; rig.update(dt, 8); this.pet.x = this.pet.z = 99; this.item.r = 0; this.item.quiet = true; this.item.room = roomAt(him.x, him.z); this.item.box = [0, -9, 0, 0, -9, 0]; if ((this.chat -= dt) < 0) { this.chat = between(14, 30); this.say('purr'); }
   }
   private say(what: CatSound): void { this.onSay?.(what, this.x, this.z); }
 
@@ -159,10 +178,11 @@ export class Cat {
   /** Close behind him wherever he goes: at his feet when he stops, beside him on the sofa, behind him on the motorbike. */
   private follow(dt: number, him: Him, d: number): void {
     this.sleepy = Math.min(this.sleepy, .5); if (this.plan.length && 'leap' in this.plan[0]) return; if (this.dining && d < 7) return;
-    if (him.seat === 'sofa') { if (this.perch !== SOFA && !this.plan.length) { this.route.length = 0; this.plan = [{ go: SOFA.from, pace: 2 }, { leap: SOFA }, { pose: 'sit', time: 3 }, { pose: 'loaf', time: 1e9 }]; this.t = 0; } if (this.plan.length) return; }
+    if (him.seat === 'sofa' && !this.taken(SOFA)) { if (this.perch !== SOFA && !this.plan.length) { this.route.length = 0; this.plan = [{ go: SOFA.from, pace: 2 }, { leap: SOFA }, { pose: 'sit', time: 3 }, { pose: 'loaf', time: 1e9 }]; this.t = 0; } if (this.plan.length) return; }
     if (this.perch) { this.plan = [{ leap: this.down() }]; this.t = 0; return; } this.plan.length = 0;
     if (him.driving) { this.route.length = 0; this.v = 0; this.rig.pose = 'sit'; this.watch(him, dt); return; }   // no cats in racing cars: it waits
-    if (him.riding) { const s = this.saddle(this.s), g = Math.hypot(s.x - this.x, s.z - this.z); if (g < 2.7 && Math.abs(him.bike.v) < 3.2) { this.leap([s.x, s.z], true); return; } }
+    const other = this.pack.all.some(c => c !== this && (c.aboard || c.hop?.bike)); if (him.riding && (other || this.rank) && (Math.abs(him.bike.v) > 1.5 || d > 8)) { this.route.length = 0; this.v = 0; this.rig.pose = 'sit'; this.watch(him, dt); return; }   // there is room for one on the motorbike
+    if (him.riding && !other) { const s = this.saddle(this.s), g = Math.hypot(s.x - this.x, s.z - this.z); if (g < 2.7 && Math.abs(him.bike.v) < 3.2) { this.leap([s.x, s.z], true); return; } }
     const idle = !him.riding && him.v < .25, heel = him.riding ? null : this.heel(him, idle), gx = heel ? heel[0] : him.x, gz = heel ? heel[1] : him.z, off = Math.hypot(gx - this.x, gz - this.z), there = idle ? heel ? off < .16 || (d < .62 && off < .5) : d < .95 : !heel && d < .62; this.replan -= dt;
     if (!there && (this.chasing || !idle || d > 1.7)) {
       this.chasing = true; this.still = 0; if (this.replan <= 0 || !this.route.length) { this.replan = d > 30 ? 2.5 : d > 5 ? .5 : .16; if (!this.find(heel && !idle ? gx + Math.sin(him.yaw) * him.v * .4 : gx, heel && !idle ? gz + Math.cos(him.yaw) * him.v * .4 : gz)) this.route.length = 0; }
@@ -175,7 +195,9 @@ export class Cat {
   }
   /** Its place is beside him and half a step ahead, where he can see it. Null where there is no room for that, as in a doorway. Once he stops, the spot stays put while he looks around. */
   private heel(him: Him, idle: boolean): [number, number] | null {
-    if (idle && this.spotAt) return this.spotAt; const s = Math.sin(him.yaw), c = Math.cos(him.yaw); let to: [number, number] | null = null; if (!DOORS.some(d => Math.hypot((d.axis === 'x' ? d.c : d.at) - him.x, (d.axis === 'x' ? d.at : d.c) - him.z) < 1.15)) for (const k of [this.hand, -this.hand]) { const x = him.x - c * k * .72 + s * .42, z = him.z + s * k * .72 + c * .42; if (roomAt(x, z) !== roomAt(him.x, him.z) || !this.house.collisions.free(x, z, .15) || !this.map.clear(him.x, him.z, x, z)) continue; this.hand = k; to = [x, z]; break; }
+    if (idle && this.spotAt) return this.spotAt; const s = Math.sin(him.yaw), c = Math.cos(him.yaw), rank = this.rank, lead = rank ? this.pack.all.find(q => q.following && !q.held) : null; let to: [number, number] | null = null;
+    const places: [side: number, out: number, ahead: number][] = rank === 0 ? [[this.hand, .72, .42], [-this.hand, .72, .42]] : rank === 1 ? [[-(lead?.hand ?? 1), .74, .36], [1, .5, -.9]] : rank < 4 ? [[rank === 2 ? 1 : -1, .62, -.62], [rank === 2 ? -1 : 1, .3, -1.2]] : [[1, 0, -1.1], [1, .9, -1.2]];
+    if (!DOORS.some(d => Math.hypot((d.axis === 'x' ? d.c : d.at) - him.x, (d.axis === 'x' ? d.at : d.c) - him.z) < 1.15)) for (const [k, out, ahead] of places) { const x = him.x - c * k * out + s * ahead, z = him.z + s * k * out + c * ahead; if (roomAt(x, z) !== roomAt(him.x, him.z) || !this.house.collisions.free(x, z, .15) || !this.map.clear(him.x, him.z, x, z)) continue; if (!rank) this.hand = k; to = [x, z]; break; }
     this.spotAt = idle ? to : null; return to;
   }
   private ride(him: Him): void {
@@ -192,7 +214,7 @@ export class Cat {
   private spot(): [number, number] | null {
     const his = roomAt(this.item.spot[0], this.item.spot[1]), room = pick<RoomId>([...ROOM_IDS, 'outside', 'outside', 'outside', 'outside', his]), free = this.house.collisions; for (let i = 0; i < 30; i++) {
       let x: number, z: number; if (room === 'outside') { const r = Math.random(); [x, z] = r < .62 ? [between(-13, 15), between(8.9, 13)] : r < .82 ? [between(14.4, 18.5), between(-8, 11)] : [between(-18, 18), between(-15.5, 13)]; } else { const q = ROOMS[room]; x = between(q.x0 + .6, q.x1 - .6); z = between(q.z0 + .6, q.z1 - .6); }
-      if (roomAt(x, z) !== room || !free.free(x, z, .32) || Math.hypot(x - this.x, z - this.z) < 1.8) continue; if (DOORS.some(d => Math.hypot((d.axis === 'x' ? d.c : d.at) - x, (d.axis === 'x' ? d.at : d.c) - z) < 1.1) || (Math.abs(x - GATE.x) < 1 && z > GATE.z0 && z < GATE.z1)) continue; return [x, z]; }
+      if (roomAt(x, z) !== room || !free.free(x, z, .32) || Math.hypot(x - this.x, z - this.z) < 1.8 || this.pack.all.some(c => c !== this && Math.hypot(c.x - x, c.z - z) < .8)) continue; if (DOORS.some(d => Math.hypot((d.axis === 'x' ? d.c : d.at) - x, (d.axis === 'x' ? d.at : d.c) - z) < 1.1) || (Math.abs(x - GATE.x) < 1 && z > GATE.z0 && z < GATE.z1)) continue; return [x, z]; }
     return null;
   }
   /** Decides what to do next when there is nothing left to do. */
@@ -201,15 +223,18 @@ export class Cat {
     // he has come over: stop, sit down and look at him, so that he can say hello
     if (!this.perch && this.wary <= 0 && d < 1.7 && !him.riding && !this.dining && roomAt(him.x, him.z) === roomAt(this.x, this.z)) { this.wary = 26; this.plan = [{ pose: 'sit', time: 8, face: 'him' }]; this.route.length = 0; this.t = 0; return; }
     if (s) { if ('pose' in s && s.face === 'him' && s.pose === 'sit' && calm && d < 1.5 && this.wary > 6 && this.t > s.time - .5) this.t = s.time - .5; return; } 
-    if (this.hunger > 1 || this.thirst > 1.2) { const m = this.meal(); if (m.length) { this.plan = m; this.hunger = Math.min(this.hunger, .6); this.thirst = Math.min(this.thirst, .8); return; } this.hunger = this.thirst = .55; this.plan = [{ go: [BOWLS.food[0] - .62, (BOWLS.food[1] + BOWLS.water[1]) / 2] }, { pose: 'sit', time: 4, face: Math.PI / 2, end: () => this.say('meow') }, { pose: 'sit', time: 5, face: -1.2, end: () => this.say('meow') }]; return; }
-    if (this.sleepy > 1) { this.sleepy = 0; this.plan = [{ go: BED.from }, { leap: BED }, { pose: 'sit', time: 2 }, { pose: 'loaf', time: 3 }, { pose: 'sleep', time: between(18, 28) }, { pose: 'loaf', time: 1.6 }, { pose: 'stretch', time: 2.2 }, { leap: BED.from }]; return; }
-    if (Math.random() < .22) { const p = pick(PERCHES); if ((p !== SOFA || !him.seat) && Math.hypot(p.x - him.x, p.z - him.z) > 1) { this.plan = [{ go: p.from }, { leap: p }, { pose: pick(p.poses), time: between(5, 10), face: p.yaw }, { leap: p.from }]; return; } }
+    if (this.queue) { if (!this.served) { this.queue = false; this.plan = this.meal(true); return; } const q = QUEUE[this.n]; this.plan = Math.hypot(q[0] - this.x, q[1] - this.z) > .5 ? [{ go: q, pace: 2.2 }, { pose: 'sit', time: 1.5, face: Math.PI / 2 }] : [{ pose: 'sit', time: 1.5, face: Math.PI / 2 }]; return; }
+    if ((this.hunger > 1 || this.thirst > 1.2) && !this.served) { const m = this.meal(); if (m.length) { this.plan = m; this.hunger = Math.min(this.hunger, .6); this.thirst = Math.min(this.thirst, .8); return; } this.hunger = this.thirst = .55; this.plan = [{ go: [BOWLS.food[0] - .62, (BOWLS.food[1] + BOWLS.water[1]) / 2] }, { pose: 'sit', time: 4, face: Math.PI / 2, end: () => this.say('meow') }, { pose: 'sit', time: 5, face: -1.2, end: () => this.say('meow') }]; return; }
+    if (this.sleepy > 1) { const at = this.nap, doze: Step[] = [{ pose: 'sit', time: 2 }, { pose: 'loaf', time: 3 }, { pose: 'sleep', time: between(18, 28) }, { pose: 'loaf', time: 1.6 }, { pose: 'stretch', time: 2.2 }]; if (Array.isArray(at)) { this.sleepy = 0; this.plan = [{ go: at }, ...doze]; return; } if (!this.taken(at) && !(at === SOFA && him.seat === 'sofa')) { this.sleepy = 0; this.plan = [{ go: at.from }, { leap: at }, ...doze, { leap: at.from }]; return; } this.sleepy = .9; }
+    if (Math.random() < .22) { const p = pick(PERCHES); if ((p !== SOFA || !him.seat) && !this.taken(p) && Math.hypot(p.x - him.x, p.z - him.z) > 1) { this.plan = [{ go: p.from }, { leap: p }, { pose: pick(p.poses), time: between(5, 10), face: p.yaw }, { leap: p.from }]; return; } }
     const to = this.spot(); if (!to) { this.plan = [{ pose: 'sit', time: 2 }]; return; } const r = Math.random(); this.plan = [{ go: to }, r < .32 ? { pose: 'sit', time: between(2.5, 5) } : r < .48 ? { pose: 'groom', time: between(3.5, 5.5) } : r < .60 ? { pose: 'loaf', time: between(5, 9) } : r < .74 ? { pose: 'stretch', time: 1.9 } : { pose: 'stand', time: between(.8, 2) }];
   }
 
   /** Room light, and whether any part of it can be seen. */
-  light(): void { const s = Math.sin(this.yaw) * .36, c = Math.cos(this.yaw) * .36, h = this.house, seen = h.sees(this.x, this.z) || h.sees(this.x + s, this.z + c) || h.sees(this.x - s, this.z - c); for (const q of this.meshes) q.visible = seen; h.sampleLamp(this.x, this.z, this.lamp).multiplyScalar(1.9).toArray(this.lit); }
-  /** The furniture or the motorbike has moved. */
-  moved(): void { this.map.stale(); }
-  dispose(): void { this.own.forEach(o => o.dispose()); for (const q of this.meshes) q.removeFromParent(); }
+  light(eye: THREE.Vector3, inView: (x: number, y: number, z: number) => boolean): void {
+    const s = Math.sin(this.yaw) * .36, c = Math.cos(this.yaw) * .36, h = this.house, u = this.slot; u.on = inView(this.x, this.y + .25, this.z) && (this.held || h.sees(this.x, this.z) || h.sees(this.x + s, this.z + c) || h.sees(this.x - s, this.z - c)); if (!u.on) return;
+    const l = h.sampleLamp(this.x, this.z, this.lamp).multiplyScalar(1.9), e = this.rig.root.elements, dark = h.night * (1 - .55 * Math.min(1, l.length())); u.far = Math.hypot(eye.x - e[12], eye.y - e[13] - .25, eye.z - e[14]); u.lit.copy(l); u.lid = this.rig.lid; u.gaze.copy(this.rig.gaze); u.pupil += (.12 + .80 * dark + .10 * +(roomAt(this.x, this.z) !== 'outside') - u.pupil) * .05;
+  }
+  /** Two cats in one spot: both step aside. */
+  nudge(c: Cat, dt: number): void { if (this.held || c.held || this.perch || c.perch || this.hop || c.hop || this.aboard || c.aboard) return; const dx = this.x - c.x, dz = this.z - c.z, d = Math.hypot(dx, dz) || .01, r = .36; if (d > r || Math.abs(this.y - c.y) > .3) return; const k = Math.min(r - d, 1.2 * dt) / 2 / d; for (const [q, s] of [[this, k], [c, -k]] as [Cat, number][]) { if (q.dining && q.v < .05) continue; const p = this.p; p.x = q.x + dx * s; p.z = q.z + dz * s; this.house.collisions.resolve(p, .115, this.ignore); q.x = p.x; q.z = p.z; } }
 }

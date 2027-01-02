@@ -16,6 +16,7 @@ import { BEAM_FRAG, BEAM_VERT } from './shaders';
 import { SHADOW_LAYER } from '../avatar/GhibliAvatar';
 import type { Ride } from '../avatar/GhibliAvatar';
 import type { VehicleState } from '../race/vehicle';
+import { onStrip } from './circuit';
 import type { Voice } from '../systems/SuperbikeEngine';
 
 /** Everything below is in the bike's own frame: it faces +z, stands on y = 0, and is measured in metres. */
@@ -85,6 +86,7 @@ export class Bike {
   get ridden(): boolean { return this.phase !== 'parked'; }
   get steady(): boolean { return this.phase === 'ride'; }
   /** Speed as a share of flat out. */
+  /** the bike as it stands and leans */ get body(): THREE.Matrix4 { return this.bones[this.first]; } get steered(): number { return this.bars; }
   get rush(): number { return Math.min(1, Math.abs(this.v) / (PACE.fast * this.free * this.tune.top)); }
   /** 1 at home, more on the race track */ private free = 1; get cog(): number { return this.gear + 1; }
   /** Lets go of the ground and stands somewhere else, for the starting grid. */
@@ -160,7 +162,7 @@ export class Bike {
     let gas = r.gas, turn = r.turn, limit = Infinity; const inside = roomAt(this.x, this.z) !== 'outside'; if (r.gas || r.turn || r.to) this.route.length = 0; let to = r.to;
     let near = 9; if (this.route.length) { const q = this.navigate(dt); if (q) { to = q.to; limit = q.limit; near = q.near; } }
     if (to) [gas, turn] = this.aim(to, dt, [-1.5, 0, 1.5].some(o => roomAt(this.x + Math.sin(this.yaw) * o, this.z + Math.cos(this.yaw) * o) !== 'outside'), near); else { this.backing = this.blocked = this.dodge = 0; this.rear = false; }
-    this.free = 1 + (FREE - 1) * smooth(26, 54, this.x); this.on = surfaceAt(this.x, this.z); const G = this.grip, ground = GRIP[this.on], blend = 1 - Math.exp(-7 * dt); for (const k of ['top', 'push', 'drag', 'lean', 'loose'] as const) { const w = k === 'loose' ? 0 : GRIP.stone[k]; G[k] += (ground[k] + (w - ground[k]) * (this.on === 'water' ? 0 : this.tune.dirt) - G[k]) * blend; }
+    this.free = onStrip(this.x, this.z) ? FREE : 1 + (FREE - 1) * smooth(26, 54, this.x); this.on = surfaceAt(this.x, this.z); const G = this.grip, ground = GRIP[this.on], blend = 1 - Math.exp(-7 * dt); for (const k of ['top', 'push', 'drag', 'lean', 'loose'] as const) { const w = k === 'loose' ? 0 : GRIP.stone[k]; G[k] += (ground[k] + (w - ground[k]) * (this.on === 'water' ? 0 : this.tune.dirt) - G[k]) * blend; }
     const F = this.free, slow = inside || this.entering(), corner = 1 - .36 * Math.abs(turn) * smooth(3.5, 8, Math.abs(this.v)), top = Math.min(limit, slow ? r.fast ? PACE.roomFast : PACE.room : (r.fast ? PACE.fast : PACE.open) * F * G.top * (this.on === 'grass' && F > 1.5 ? .55 + .40 * this.tune.dirt : 1) * this.tune.top * corner), want = gas > 0 ? top * gas : PACE.back * gas; let rate = slow && this.v > top ? 15 : G.drag;
     if (r.brake || this.leaving) { gas = 0; rate = 19; } else if (gas > 0) rate = this.v < 0 ? 14 : this.v > want ? (slow || limit < Infinity ? 15 : Math.max(4.5, G.drag * 1.5)) : (r.fast ? 11 + 3 * (F - 1) : 8.5) * G.push * this.tune.push * (1 - .55 * this.v / PACE.fast / F / this.tune.top); else if (gas < 0) rate = this.v > .05 ? 16 : 4.5;
     const goal = r.brake || this.leaving || !gas ? 0 : want; this.pull = Math.min(1, Math.abs(gas)) * (this.v > want + .3 ? .25 : 1); this.v += clamp(goal - this.v, -rate * dt, rate * dt);

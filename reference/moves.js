@@ -27,10 +27,10 @@
    AS A PICTURE ON A PAGE: <iframe src="moves.html?embed&move=swim"> is transparent, with no buttons.
    ===================================================================== */
 // src/reference/movesModel.ts
-import * as THREE9 from "three";
+import * as THREE10 from "three";
 
 // src/avatar/GhibliAvatar.ts
-import * as THREE8 from "three";
+import * as THREE9 from "three";
 
 // src/avatar/geo.ts
 import * as THREE from "three";
@@ -201,36 +201,36 @@ function fillAttr(g, name, value) {
   g.setAttribute(name, new THREE.BufferAttribute(a, s));
   return g;
 }
-var offsets = (list) => {
+var offsets = (list2) => {
   let n = 0;
-  return list.map((g) => {
+  return list2.map((g) => {
     const at = n;
     n += g.attributes.position.count;
     return at;
   });
 };
-function joinIndex(list, at) {
+function joinIndex(list2, at) {
   let n = 0;
-  for (const g of list) n += g.index.count;
+  for (const g of list2) n += g.index.count;
   const I2 = new Uint32Array(n);
   let w = 0;
-  list.forEach((g, k) => {
+  list2.forEach((g, k) => {
     const x = g.index.array, b = at[k];
     for (let i = 0; i < x.length; i++) I2[w++] = x[i] + b;
   });
   return new THREE.BufferAttribute(I2, 1);
 }
-function merge(list, defaults) {
+function merge(list2, defaults) {
   const sizes = {};
   if (defaults) for (const k in defaults) sizes[k] = defaults[k].length;
-  else for (const k in list[0].attributes) sizes[k] = list[0].attributes[k].itemSize;
+  else for (const k in list2[0].attributes) sizes[k] = list2[0].attributes[k].itemSize;
   const out = new THREE.BufferGeometry();
   let total = 0;
-  for (const g of list) total += g.attributes.position.count;
+  for (const g of list2) total += g.attributes.position.count;
   for (const k in sizes) {
     const size = sizes[k], a = new Float32Array(total * size);
     let o = 0;
-    for (const g of list) {
+    for (const g of list2) {
       const n = g.attributes.position.count, src = g.attributes[k];
       if (src) a.set(src.array, o);
       else {
@@ -241,7 +241,7 @@ function merge(list, defaults) {
     }
     out.setAttribute(k, new THREE.BufferAttribute(a, size));
   }
-  out.setIndex(joinIndex(list, offsets(list)));
+  out.setIndex(joinIndex(list2, offsets(list2)));
   return out;
 }
 function bucket(pieces, defaults) {
@@ -571,9 +571,9 @@ async function buildBody(onProgress) {
     headPaint.push(toHead(geo));
   };
   const views = [() => 1];
-  const viewPen = (list, weight, grow = false) => {
+  const viewPen = (list2, weight, grow = false) => {
     const id = views.push(weight) - 1;
-    for (const g of list) onHead(g, PAL.ink, 0.045, id, grow ? 1 : 0);
+    for (const g of list2) onHead(g, PAL.ink, 0.045, id, grow ? 1 : 0);
   };
   const roundness = curve([[0, 1.7], [0.15, 1.85], [0.3, 2.02], [0.6, 2.55], [0.8, 2.75], [1, 2.72], [1.4, 2.42], [1.8, 2.42], [2.3, 2.5], [3.2, 2.35], [4.1, 2]]);
   const face = profile([
@@ -652,9 +652,9 @@ async function buildBody(onProgress) {
   const lipList = [...lipRows.values()], lipCount = (NU + 1) * 3 * (Math.max(...lipRows.keys()) + 1);
   const sculpt = (o) => {
     const p = skull.attributes.position;
-    for (const { y, list } of lipList) {
+    for (const { y, list: list2 } of lipList) {
       const a = lipA(y, o) - lipA(y, 1), b = lipB(y, o) - lipB(y, 1), c = lipC(y, o) - lipC(y, 1);
-      for (const q of list) p.setZ(q[0], q[1] + a * q[2] - b * q[3] - c * q[4]);
+      for (const q of list2) p.setZ(q[0], q[1] + a * q[2] - b * q[3] - c * q[4]);
     }
     p.clearUpdateRanges();
     p.addUpdateRange(0, lipCount);
@@ -768,10 +768,10 @@ async function buildBody(onProgress) {
     }, { out: V(0, 0, 1) });
     const edge = (v2) => run(12, (u) => onFace(mouthX(u), mouthY(u, v2, q0), 0.012));
     const tint = (g2, hex2, lift, p = 0) => fillAttr(fillAttr(fillAttr(g2, "aCol", colour(hex2)), "aPen", [p]), "aPaint", [lift, 0, 0, 0]);
-    const list = [tint(strip2(0, 1, 0, 1, 6e-3), PAL.mouth, 0.045), tint(strip2(0.085, 0.86, 0.14, 1, 0.01), PAL.tongue, 0.05)];
-    if (q0 > 1.35) list.push(tint(strip2(0.11, 0.88, 0, 0.3, 0.011), "#e8d3ac", 0.055));
-    list.push(tint(pen(edge(0), 0.0155, { taper: 0.35 }), PAL.ink, 0.06, 1), tint(pen(edge(1), 0.0135, { taper: 0.35 }), PAL.ink, 0.06, 1));
-    const g = toHead(merge(list));
+    const list2 = [tint(strip2(0, 1, 0, 1, 6e-3), PAL.mouth, 0.045), tint(strip2(0.085, 0.86, 0.14, 1, 0.01), PAL.tongue, 0.05)];
+    if (q0 > 1.35) list2.push(tint(strip2(0.11, 0.88, 0, 0.3, 0.011), "#e8d3ac", 0.055));
+    list2.push(tint(pen(edge(0), 0.0155, { taper: 0.35 }), PAL.ink, 0.06, 1), tint(pen(edge(1), 0.0135, { taper: 0.35 }), PAL.ink, 0.06, 1));
+    const g = toHead(merge(list2));
     mouthFrames.set(key, g);
     mouthNow = 1;
     return g;
@@ -901,8 +901,8 @@ async function buildBody(onProgress) {
   ], 2.5);
   const TN = 2.5;
   const BOLD = 1.75;
-  const folds = (list, across) => {
-    const F = list.map(([pts, w0, d = 0.05]) => {
+  const folds = (list2, across) => {
+    const F = list2.map(([pts, w0, d = 0.05]) => {
       const w = w0 * BOLD, q = new THREE3.CatmullRomCurve3(pts.map((p) => V(p[0] * across, p[1], 0)), false, "centripetal").getPoints(10), ys = q.map((p) => p.y);
       return { q, w, d, lo: Math.min(...ys) - w * 4, hi: Math.max(...ys) + w * 4 };
     });
@@ -1086,7 +1086,7 @@ async function buildBody(onProgress) {
     }
     if (P2.length > 5) chestPen(P2, 0.022, { taper: 0.3, nv: 50 });
   }
-  const armPen = (list, w) => chestPen(list.map(([t, a]) => {
+  const armPen = (list2, w) => chestPen(list2.map(([t, a]) => {
     const c = armCurve.getPointAt(t), T = armCurve.getTangentAt(t), x = V(1, 0, 0).addScaledVector(T, -T.x).normalize(), z = V().crossVectors(T, x);
     return c.addScaledVector(x, Math.sin(a) * armR(t) * 1.02).addScaledVector(z, Math.cos(a) * armR(t) * 1.02);
   }), w);
@@ -1187,7 +1187,7 @@ async function buildBody(onProgress) {
     const k = Math.sin(Math.PI * Math.pow(v2, 0.8)) * w * (u - 0.5), dx = Math.cos(ang), dy = Math.sin(ang);
     return { p: onJacket(x + dx * len * v2 - dy * k, y + dy * len * v2 + dx * k, 0.055) };
   }, { out: V(0, 0, 1) }), orange, { line: false, cast: false });
-  const sprig = (x, y, k, list) => list.forEach(([a, l]) => leaf(x + Math.cos(rad(a)) * 0.07, y + Math.sin(rad(a)) * 0.07, rad(a), l * k, 0.095 * k));
+  const sprig = (x, y, k, list2) => list2.forEach(([a, l]) => leaf(x + Math.cos(rad(a)) * 0.07, y + Math.sin(rad(a)) * 0.07, rad(a), l * k, 0.095 * k));
   sprig(-2.1, -4.18, 1, [[75, 0.62], [108, 0.55], [140, 0.42], [172, 0.38], [42, 0.42], [15, 0.26], [235, 0.24]]);
   sprig(-1.62, -5.35, 0.9, [[35, 0.42], [60, 0.36], [10, 0.3], [205, 0.26]]);
   sprig(-2.42, -5.95, 0.9, [[112, 0.52], [140, 0.36], [75, 0.34], [330, 0.24]]);
@@ -1213,7 +1213,7 @@ async function buildBody(onProgress) {
   jkPen([[-2.02, -4.9], [-2.05, -5.7], [-2.3, -6.6], [-2.42, -7.6]], 0.014);
   jkPen([[-1.52, -5.9], [-1.75, -6.9], [-2.06, -8.3]], 0.012);
   fabric = FLEX.jacketArm;
-  const jkArmPen = (list, w) => chestPen(list.map(([t, a]) => onArm(t, a)), w);
+  const jkArmPen = (list2, w) => chestPen(list2.map(([t, a]) => onArm(t, a)), w);
   jkArmPen([[0.54, 1], [0.57, 0.5], [0.575, -0.1], [0.55, -0.6]], 0.017);
   jkArmPen([[0.6, 1.1], [0.64, 0.6], [0.645, 0.1]], 0.014);
   jkArmPen([[0.8, 1], [0.83, 0.5], [0.84, -0.1]], 0.014);
@@ -1443,8 +1443,8 @@ async function buildBody(onProgress) {
     }
     return q;
   };
-  const YUP = V(0, 1, 0), both = (list) => {
-    const g = merge(list.map((q) => bones(q, (p) => [1, 1, 1 + smooth(0.95, 1.75, p.z), 0]))), a = FEET.turn;
+  const YUP = V(0, 1, 0), both = (list2) => {
+    const g = merge(list2.map((q) => bones(q, (p) => [1, 1, 1 + smooth(0.95, 1.75, p.z), 0]))), a = FEET.turn;
     const R = (s) => {
       const q = (s > 0 ? g.clone() : flip(g)).rotateY(a * s).translate(FEET.x * s, FLOOR, FEET.z), l = q.attributes.aLimb;
       for (const k of ["aSide1", "aSide2", "aLong1", "aLong2"]) {
@@ -1509,10 +1509,201 @@ async function buildBody(onProgress) {
 }
 
 // src/avatar/coconut.ts
-import * as THREE5 from "three";
+import * as THREE6 from "three";
 
 // src/world/MeshBatch.ts
+import * as THREE5 from "three";
+
+// src/world/fx.ts
+var FX = { NONE: 0, LEAF: 1, PLANKS: 2, TILES: 3, CONCRETE: 4, CARPET: 5, GRASS: 6, GRAIN: 7, LED: 8, ROCK: 9, PAVING: 10, NEON: 11, GOLD: 12, SHINGLE: 13, BRICK: 14, GLOSS: 15, SAND: 16, FLAME: 17, ROAD: 18 };
+
+// src/world/materials.ts
 import * as THREE4 from "three";
+var MAT = {
+  PLASTER: 0,
+  WOOD: 1,
+  TILE: 2,
+  CONCRETE: 3,
+  FABRIC: 4,
+  CARPET: 5,
+  LEATHER: 6,
+  RUBBER: 7,
+  METAL: 8,
+  CHROME: 9,
+  PAINT: 10,
+  PLASTIC: 11,
+  ROCK: 12,
+  BRICK: 13,
+  CLAY: 14,
+  GRASS: 15,
+  SAND: 16,
+  ASPHALT: 17,
+  BARK: 18,
+  LEAF: 19,
+  CARBON: 20,
+  PLAIN: 21,
+  GOLD: 22,
+  /** wood whose grain runs upwards */
+  POST: 23
+};
+var TABLE = [
+  [1.1, 0.55, 0.5, 1, 0, 0],
+  [1.3, 0.65, 0.62, 1, 0, 0.1],
+  [0.9, 0.35, 0.4, 1, 0, 0.3],
+  [1.6, 0.7, 0.7, 1, 0, 0],
+  [0.1, 0.75, 0.5, 1, 0, 0],
+  [0.2, 0.85, 0.52, 1, 0, 0],
+  [0.22, 0.75, 0.55, 1, 0, 0.06],
+  [0.2, 0.55, 0.4, 1, 0, 0],
+  [0.45, 0.35, 0.45, 1, 0.85, 0],
+  [0.6, 0.1, 0.15, 1, 1, 0],
+  [0.3, 0.1, 0.18, 1, 0.25, 1],
+  [0.22, 0.3, 0.25, 1, 0, 0],
+  [1.5, 1.1, 0.9, 1, 0, 0],
+  [0.6, 0.8, 0.7, 1, 0, 0],
+  [0.5, 0.55, 0.6, 1, 0, 0],
+  [1.2, 0.8, 0.7, 1, 0, 0],
+  [0.7, 0.6, 0.4, 1, 0, 0],
+  [0.55, 0.9, 0.6, 1, 0, 0],
+  [0.7, 1.2, 1, 1, 0, 0],
+  [0.95, 1.1, 0.85, 1, 0, 0],
+  [0.055, 0.45, 0.7, 1, 0.1, 1],
+  [1, 0, 0, 1, 0, 0],
+  [0.35, 0.22, 0.3, 0.8, 1, 0],
+  [1.3, 0.7, 0.85, 1, 0, 0.1]
+];
+var LAYER = TABLE.map((_, i) => i === MAT.GOLD ? MAT.METAL : i === MAT.POST ? MAT.WOOD : i);
+var BY_FX = { [FX.LEAF]: MAT.LEAF, [FX.PLANKS]: MAT.WOOD, [FX.TILES]: MAT.TILE, [FX.CONCRETE]: MAT.CONCRETE, [FX.CARPET]: MAT.CARPET, [FX.GRASS]: MAT.GRASS, [FX.GRAIN]: MAT.WOOD, [FX.LED]: MAT.PLASTIC, [FX.ROCK]: MAT.ROCK, [FX.PAVING]: MAT.CONCRETE, [FX.NEON]: MAT.PLAIN, [FX.GOLD]: MAT.GOLD, [FX.SHINGLE]: MAT.CLAY, [FX.BRICK]: MAT.BRICK, [FX.GLOSS]: MAT.PAINT, [FX.SAND]: MAT.SAND, [FX.FLAME]: MAT.PLAIN, [FX.ROAD]: MAT.ASPHALT };
+function madeOf(fx, r, g, b, glow, soft) {
+  const known = BY_FX[fx];
+  if (known !== void 0) return known;
+  if (glow > 0.25) return MAT.PLAIN;
+  const hi = Math.max(r, g, b), lo = Math.min(r, g, b), pale = hi - lo < 0.13 * hi + 0.012 && b >= r - 4e-3;
+  if (pale && hi > 0.74 && hi < 0.96) return MAT.CHROME;
+  if (pale && hi > 0.3) return hi < 0.96 ? MAT.METAL : soft ? MAT.FABRIC : MAT.PLASTER;
+  if (hi < 0.3) return MAT.PLASTIC;
+  return soft ? MAT.FABRIC : MAT.PLASTER;
+}
+var list = (k) => TABLE.map((t) => t[k].toFixed(3)).join(",");
+var PBR_GLSL = (
+  /* glsl */
+  `
+  uniform sampler2DArray uPbr; uniform float uFine,uNight;
+  const float M_SIZE[${TABLE.length}]=float[](${list(0)}), M_RELIEF[${TABLE.length}]=float[](${list(1)}), M_TONE[${TABLE.length}]=float[](${list(2)}), M_ROUGH[${TABLE.length}]=float[](${list(3)}), M_METAL[${TABLE.length}]=float[](${list(4)}), M_COAT[${TABLE.length}]=float[](${list(5)}), M_LAYER[${TABLE.length}]=float[](${LAYER.map((l) => l.toFixed(1)).join(",")});
+  struct Surf { vec3 n; float rough, tone; };
+  /* p: the spot on the thing itself, n: which way it faces there. Three flat projections, each only where it counts. */
+  /* dx, dy: how p changes from pixel to pixel. Worked out by the caller: inside an if it would make the card run both sides of it. */
+  Surf surf(int m,vec3 p,vec3 n,vec3 dx,vec3 dy,bool fine){
+    float s=1./M_SIZE[m], l=M_LAYER[m]; p*=s; dx*=s; dy*=s; if(m==${MAT.POST}||m==${MAT.BARK}){ p=p.yxz; n=n.yxz; dx=dx.yxz; dy=dy.yxz; }
+    vec3 w=abs(n); if(!fine) w=w.x>w.y&&w.x>w.z?vec3(1.,0.,0.):w.y>w.z?vec3(0.,1.,0.):vec3(0.,0.,1.); else { w*=w; w*=w; w*=w; } w/=w.x+w.y+w.z;
+    w*=step(.12,w); w/=w.x+w.y+w.z; float lod=max(0.,.25*log2(dot(dx,dx)*dot(dy,dy)+1e-20)+(textureSize(uPbr,0).x>300?9.:8.)-.1);   // halfway between the long and the short side of a pixel
+    vec3 t=vec3(0.); vec2 rt=vec2(0.);
+    if(w.x>.12){ vec4 q=textureLod(uPbr,vec3(p.zy,l),lod); q.xy=q.xy*2.-1.; t+=w.x*vec3(0.,q.y,q.x); rt+=w.x*q.zw; }
+    if(w.y>.12){ vec4 q=textureLod(uPbr,vec3(p.xz,l),lod); q.xy=q.xy*2.-1.; t+=w.y*vec3(q.x,0.,q.y); rt+=w.y*q.zw; }
+    if(w.z>.12){ vec4 q=textureLod(uPbr,vec3(p.xy,l),lod); q.xy=q.xy*2.-1.; t+=w.z*vec3(q.x,q.y,0.); rt+=w.z*q.zw; }
+    n=n-t*M_RELIEF[m]*1.6; if(m==${MAT.POST}||m==${MAT.BARK}) n=n.yxz;
+    return Surf(normalize(n),clamp(rt.x*M_ROUGH[m],.05,1.),mix(1.,rt.y*2.,M_TONE[m])); }
+  /* what a shiny thing sees: sky, a bright horizon, the ground; softer the rougher it is. Indoors: a pale ceiling and a row of windows. */
+  vec3 envAt(vec3 r,float rough,float room,vec3 sun,vec3 shade,vec3 inside,vec3 haze){
+    vec3 outside=vec3(0.), indoors=vec3(0.);
+    if(room<.99){ float soft=.02+rough*.9, up=smoothstep(-soft,soft,r.y+.10*(1.-rough)*sin(r.x*3.+r.z*2.)-.02);
+    vec3 zen=mix(vec3(.52,.74,.90),vec3(.10,.13,.34),uNight), land=shade*vec3(.50,.45,.42), sky=mix(haze,zen,smoothstep(-.05,.75+rough*.4,r.y));
+    sky+=(1.-rough)*.30*(1.-uNight)*smoothstep(.60,.66,r.y)*(1.-smoothstep(.76,.84,r.y));   // a bank of cloud
+    outside=mix(land,sky,up); }
+    if(room>.01){ float a=atan(r.x,r.z)*1.9099, pane=smoothstep(.5,.5-.06-rough*.44,abs(fract(a)-.5)*1.25)*smoothstep(-.10-rough*.3,.02,r.y)*(1.-smoothstep(.42,.50+rough*.4,r.y));
+    indoors=inside*(.50+.34*smoothstep(-.6,.9,r.y))+mix(vec3(1.,.93,.78),vec3(.16,.20,.42),uNight)*pane*.55*(1.-.6*rough); }
+    return mix(outside,indoors,room); }
+  float ggx(float nh,float a){ float d=(nh*a*a-nh)*nh+1.; return a*a/(3.1416*d*d+1e-5); }
+  /* light thrown back: the sun as a highlight, everything else as a reflection. base: its colour, lit: is the sun on it, lamp: what the lamps give here */
+  vec3 shine(vec3 n,vec3 v,vec3 key,vec3 f0,float rough,float lit,vec3 sun,vec3 lamp,vec3 env){
+    vec3 h=normalize(v+key); float a=max(rough*rough,.004), nv=clamp(dot(n,v),.02,1.), nl=clamp(dot(n,key),0.,1.), k=a*.5, vis=.25/((nl*(1.-k)+k)*(nv*(1.-k)+k)+1e-4), f=pow(1.-clamp(dot(v,h),0.,1.),5.);
+    vec3 c=min(ggx(clamp(dot(n,h),0.,1.),a)*vis*nl,6.)*(f0+(1.-f0)*f)*sun*lit;
+    vec3 hl=normalize(v+vec3(0.,1.,0.)); c+=min(ggx(clamp(dot(n,hl),0.,1.),max(a,.03)),4.)*.22*f0*lamp;   // lamps hang overhead
+    vec3 fe=f0+(max(vec3(1.-rough),f0)-f0)*pow(1.-nv,5.); return c+env*fe*mix(1.,.55,rough); }`
+);
+var DRAW = (
+  /* glsl */
+  `
+  precision highp float; varying vec2 vUv;
+  float h1(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+  vec2 h2(vec2 p){ vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973)); q+=dot(q,q.yzx+33.33); return fract((q.xx+q.yz)*q.zy); }
+  /* everything repeats after n cells, so the tiles join */
+  float no(vec2 p,vec2 n){ vec2 i=floor(p), f=p-i; f=f*f*f*(f*(f*6.-15.)+10.); vec2 a=mod(i,n), b=mod(i+1.,n); return mix(mix(h1(a),h1(vec2(b.x,a.y)),f.x),mix(h1(vec2(a.x,b.y)),h1(b),f.x),f.y); }
+  float fbm(vec2 u,vec2 n,int o){ float s=0., a=.5, t=0.; for(int i=0;i<6;i++){ if(i>=o)break; s+=a*no(u*n+float(i)*0.,n); t+=a; a*=.5; n*=2.; } return s/t; }
+  /* nearest and second nearest of scattered points, and a number of its own for each */
+  vec3 cells(vec2 u,vec2 n,float jit){ vec2 p=u*n, i=floor(p), f=p-i; vec3 r=vec3(9.,9.,0.); for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 g=vec2(x,y), c=mod(i+g,n), o=.5+(h2(c)-.5)*jit, d=g+o-f; float l=dot(d,d); if(l<r.x) r=vec3(l,r.x,h1(c+7.)); else if(l<r.y) r.y=l; } return vec3(sqrt(r.xy),r.z); }
+  float ridge(vec2 u,vec2 n,int o){ float s=0., a=.5, t=0.; for(int i=0;i<6;i++){ if(i>=o)break; s+=a*(1.-abs(no(u*n,n)*2.-1.)); t+=a; a*=.5; n*=2.; } return s/t; }
+  /* height, roughness, tone (.5 = as it is) */
+  vec3 make(vec2 u){
+    #if LAYER==${MAT.PLASTER}
+       float a=fbm(u,vec2(5.),5), b=fbm(u+.3,vec2(28.),3), s=ridge(u,vec2(3.,9.),3); return vec3(a*.55+b*.25+s*.30,.80+.14*b,.46+.08*a);
+    #endif
+    #if LAYER==${MAT.WOOD}
+       float w=fbm(u,vec2(2.,4.),4), y=u.y*9.+w*3.2, r=fract(y), ring=smoothstep(0.,.72,r)*(1.-smoothstep(.80,1.,r)), fib=no(u*vec2(6.,220.),vec2(6.,220.)), pore=smoothstep(.74,.92,no(u*vec2(14.,160.)+3.,vec2(14.,160.)));
+      vec2 k=u-vec2(.31,.62); k=abs(k); k=min(k,1.-k); float kn=length(k*vec2(5.,11.)), knot=exp(-kn*kn*1.6); return vec3(ring*.35+fib*.22-pore*.5-knot*.35,.50+.16*pore+.10*(1.-ring),.47+.13*(ring-.5)+.07*(fib-.5)-.12*pore-.20*knot*(.6+.4*sin(kn*22.)));
+    #endif
+    #if LAYER==${MAT.TILE}
+       float a=fbm(u,vec2(3.),4), v=ridge(u+.2,vec2(3.,2.),5); return vec3(a*.30,.15+.16*fbm(u,vec2(9.),3),.50+.05*(a-.5)-.14*smoothstep(.80,.95,v));
+    #endif
+    #if LAYER==${MAT.CONCRETE}
+       float a=fbm(u,vec2(4.),6), p=smoothstep(.24,.10,cells(u,vec2(34.),1.).x)*step(.72,cells(u,vec2(34.),1.).z), g=no(u*190.,vec2(190.)); return vec3(a*.5+g*.10-p*.7,.76+.16*a,.44+.13*a+.04*(g-.5)-.16*p);
+    #endif
+    #if LAYER==${MAT.FABRIC}
+       vec2 p=u*vec2(16.), i=floor(p), f=p-i; float over=mod(i.x+i.y,2.), a=sin(f.x*3.1416), b=sin(f.y*3.1416), th=over>.5?a*(.55+.45*b):b*(.55+.45*a), fz=no((over>.5?u.yx:u)*vec2(240.,60.),vec2(240.,60.)); return vec3(th*.8+fz*.16,.86+.10*(1.-th),.38+.16*th+.06*(fz-.5)+.05*(h1(mod(i,16.))-.5));
+    #endif
+    #if LAYER==${MAT.CARPET}
+       vec3 c=cells(u,vec2(22.),.9); float t=1.-smoothstep(0.,.75,c.x), f=no(u*150.,vec2(150.)); return vec3(t*.9+f*.25,.95,.34+.22*t+.07*(f-.5)+.06*(c.z-.5));
+    #endif
+    #if LAYER==${MAT.LEATHER}
+       vec3 c=cells(u+(fbm(u,vec2(6.),3)-.5)*.05,vec2(20.),1.); float e=smoothstep(0.,.30,c.y-c.x), w=ridge(u,vec2(3.),3); return vec3(e*.7+.3*(1.-c.x)-.5*smoothstep(.86,.97,w),.40+.24*(1.-e)+.08*c.z,.44+.09*e-.07*smoothstep(.86,.97,w));
+    #endif
+    #if LAYER==${MAT.RUBBER}
+       float a=no(u*120.,vec2(120.)), b=fbm(u,vec2(6.),4); return vec3(a*.3+b*.3,.72+.16*b,.47+.06*a);
+    #endif
+    #if LAYER==${MAT.METAL}
+       float s=no(u*vec2(3.,260.),vec2(3.,260.))*.6+no(u*vec2(7.,140.),vec2(7.,140.))*.4, d=fbm(u,vec2(5.),4), sc=smoothstep(.965,1.,ridge(u*1.,vec2(4.,3.),2)); return vec3(s*.35-sc*.5,.27+.16*s+.12*d,.46+.07*s-.04*d);
+    #endif
+    #if LAYER==${MAT.CHROME}
+       float d=fbm(u,vec2(4.),5); return vec3(d*.12,.07+.10*smoothstep(.52,.75,d),.49+.02*d);
+    #endif
+    #if LAYER==${MAT.PAINT}
+       vec3 c=cells(u,vec2(150.),1.); float o=fbm(u,vec2(20.),2); return vec3(c.z*.16+o*.10,.34,.47+.06*c.z);
+    #endif
+    #if LAYER==${MAT.PLASTIC}
+       vec3 c=cells(u,vec2(64.),1.); return vec3((1.-c.x)*.45,.46+.12*c.x,.48+.03*(1.-c.x));
+    #endif
+    #if LAYER==${MAT.ROCK}
+       vec3 c=cells(u+(fbm(u,vec2(4.),4)-.5)*.16,vec2(4.),1.), d=cells(u+(fbm(u+.5,vec2(8.),3)-.5)*.10,vec2(11.),1.); float r=ridge(u,vec2(4.),6), e=smoothstep(0.,.10,c.y-c.x)*.6+smoothstep(0.,.10,d.y-d.x)*.4; return vec3(r*.55+e*.35+c.z*.25,.74+.18*r,.34+.16*r+.07*e+.08*(c.z-.5));
+    #endif
+    #if LAYER==${MAT.BRICK}
+       float a=fbm(u,vec2(6.),5), p=smoothstep(.34,.12,cells(u,vec2(18.),1.).x)*step(.55,cells(u,vec2(18.),1.).z); return vec3(a*.6-p*.55,.84+.10*a,.42+.16*a-.13*p);
+    #endif
+    #if LAYER==${MAT.CLAY}
+       float a=fbm(u,vec2(5.),5), g=no(u*130.,vec2(130.)), l=fbm(u+.6,vec2(3.),4); return vec3(a*.5+g*.14,.66+.20*a,.43+.14*a+.04*(g-.5)-.10*smoothstep(.58,.70,l));
+    #endif
+    #if LAYER==${MAT.GRASS}
+       float s=0.,q=0.; for(int i=0;i<4;i++){ float an=float(i)*.9-1.3; vec2 n=vec2(12.,12.); vec3 c=cells(vec2(u.x+floor(an*2.)*u.y*0.+float(i)*.17,u.y+float(i)*.29),n,1.); float b=max(0.,1.-abs(dot((u*n-floor(u*n)-.5),vec2(cos(an),sin(an))))*3.); s=max(s,(1.-c.x)*.7+b*.2*c.z); q+=c.z*.25; } float f=no(u*vec2(150.,40.),vec2(150.,40.)); return vec3(s+f*.35,.82,.33+.17*s+.09*(f-.5)+.07*(q-.5));
+    #endif
+    #if LAYER==${MAT.SAND}
+       float a=no(u*210.,vec2(210.)), b=fbm(u,vec2(6.),4); vec3 c=cells(u,vec2(70.),1.); return vec3(a*.35+b*.5+.25*(1.-c.x)*step(.8,c.z),.84+.08*a,.44+.07*a+.06*b);
+    #endif
+    #if LAYER==${MAT.ASPHALT}
+       vec3 c=cells(u,vec2(36.),1.), d=cells(u+.4,vec2(80.),1.); float s=(1.-smoothstep(.15,.62,c.x))*.7+(1.-smoothstep(.1,.6,d.x))*.3; return vec3(s,.78+.16*(1.-s)-.10*c.z,.37+.16*s+.10*(c.z-.5));
+    #endif
+    #if LAYER==${MAT.BARK}
+       float w=fbm(u,vec2(3.,5.),4), r=ridge(u+vec2(0.,w*.14),vec2(3.,14.),4), c=smoothstep(.55,.80,r), x=no(u*vec2(22.,60.),vec2(22.,60.)); return vec3(c*.9+x*.22,.88,.28+.24*c+.08*(x-.5));
+    #endif
+    #if LAYER==${MAT.LEAF}
+       float s=0., t=0.; for(int i=0;i<3;i++){ vec2 n=vec2(9.+float(i)*3.), p=fract(u+float(i)*.37)*n, k=floor(p); for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 g=k+vec2(x,y), q=mod(g,n), o=h2(q+float(i)*19.); float a=6.283*h1(q+3.+float(i)*5.); vec2 d=p-g-o; d=vec2(d.x*cos(a)+d.y*sin(a),d.y*cos(a)-d.x*sin(a)); float l=1.-length(d*vec2(1.25,2.5+d.x*1.2)); if(l>0.){ float z=.25+.25*float(i)+.25*h1(q+11.)+.16*l-.10*exp(-abs(d.y)*26.); if(z>s){ s=z; t=h1(q+23.); } } } } return vec3(s,.52+.10*t,.24+.30*s+.12*(t-.5));
+    #endif
+    #if LAYER==${MAT.CARBON}
+       vec2 p=u*8., i=floor(p), f=p-i; float over=step(mod(i.x+i.y,4.),1.5), a=over>.5?sin(f.x*3.1416):sin(f.y*3.1416); return vec3(a*.5,.34,.34+.20*over+.06*a);
+    #endif
+    return vec3(.5,.9,.5); }
+  void main(){ gl_FragColor=vec4(make(vUv),1.); }`
+);
+
+// src/world/MeshBatch.ts
 var cache = /* @__PURE__ */ new Map();
 function hex(c) {
   let v2 = cache.get(c);
@@ -1560,12 +1751,12 @@ var MeshBatch = class {
   veil = 0;
   /** Parts of the house that can be drawn on their own, in the order they were built. */
   zones = [];
-  m = new THREE4.Matrix4();
+  m = new THREE5.Matrix4();
   stack = [];
-  v = new THREE4.Vector3();
-  n = new THREE4.Vector3();
-  t = new THREE4.Matrix4();
-  e = new THREE4.Euler();
+  v = new THREE5.Vector3();
+  n = new THREE5.Vector3();
+  t = new THREE5.Matrix4();
+  e = new THREE5.Euler();
   /** From here on, everything built belongs to the zone `name`. */
   begin(name) {
     this.zones.push({ name, fill: this.fill.idx.length, hull: this.hull.idx.length, decal: this.decals.idx.length, edge: this.edgeMeta.length / 4 });
@@ -1579,12 +1770,13 @@ var MeshBatch = class {
     this.m.copy(this.stack.pop());
   }
   /** Everything built inside `fn` can dissolve together, as one thing. */
-  veiled(fn) {
+  veiled(fn, leaves) {
     this.veil = this.veils.length + 1;
     const { idx, marks, pos } = this.fill, from = marks.length, start = idx.length;
     fn();
+    const veil = this.veil, end = idx.length, cuts = [.../* @__PURE__ */ new Set([start, ...marks.slice(from), end])];
     this.veil = 0;
-    const cuts = [.../* @__PURE__ */ new Set([start, ...marks.slice(from), idx.length])], parts = [];
+    const parts = [];
     for (let i = 0; i < cuts.length - 1; i++) {
       const q = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
       for (let j = cuts[i]; j < cuts[i + 1]; j++) for (let a = 0; a < 3; a++) {
@@ -1595,9 +1787,14 @@ var MeshBatch = class {
       parts.push(q);
     }
     this.veils.push(parts);
-    const tri = new Float32Array((idx.length - start) * 3);
-    for (let j = start, k = 0; j < idx.length; j++) for (let a = 0; a < 3; a++) tri[k++] = pos[idx[j] * 3 + a];
+    const tri = new Float32Array((end - start) * 3);
+    for (let j = start, k = 0; j < end; j++) for (let a = 0; a < 3; a++) tri[k++] = pos[idx[j] * 3 + a];
     this.solids.push(tri);
+    if (leaves) {
+      this.veil = veil;
+      leaves();
+      this.veil = 0;
+    }
   }
   /** Everything drawn in here, its ink too, belongs to trophy number `n`. */
   asTrophy(n, fn) {
@@ -1606,6 +1803,15 @@ var MeshBatch = class {
     this.trophy = 0;
   }
   trophy = 0;
+  /** Everything built in here is made of this, unless it says otherwise itself. */
+  of(mat, fn) {
+    const was = this.made;
+    this.made = mat;
+    fn();
+    this.made = was;
+  }
+  made = void 0;
+  soft = false;
   withBone(bone, fn) {
     const b = this.bone;
     this.bone = bone;
@@ -1613,7 +1819,7 @@ var MeshBatch = class {
     this.bone = b;
   }
   world(x, y, z) {
-    return new THREE4.Vector3(x, y, z).applyMatrix4(this.m);
+    return new THREE5.Vector3(x, y, z).applyMatrix4(this.m);
   }
   vert(b, x, y, z, nx, ny, nz, c, k, u = 0, w = 0) {
     const p = this.v.set(x, y, z).applyMatrix4(this.m), n = this.n.set(nx, ny, nz).transformDirection(this.m), i = b.count;
@@ -1624,7 +1830,7 @@ var MeshBatch = class {
     const l = this.lampAt(p.x, p.y, p.z, n.x, n.y, n.z);
     b.lamp.push(l[0], l[1], l[2], l[3]);
     b.lamp2.push(l[4] ?? 0, l[5] ?? 0, l[6] ?? 0, l[7] ?? 0);
-    b.sw.push(l[8] ?? 0, k.lamp ?? 0, 0, 0);
+    b.sw.push(l[8] ?? 0, k.lamp ?? 0, k.mat ?? this.made ?? madeOf(k.fx ?? 0, c[0], c[1], c[2], k.glow ?? 0, this.soft), 0);
     if (b === this.decals) b.uv.push(u, w);
     return i;
   }
@@ -1692,6 +1898,7 @@ var MeshBatch = class {
   /** A soft box with rounded edges of radius r. */
   rbox(w, h, d, x, y, z, r, k, puff = 0) {
     this.fill.marks.push(this.fill.idx.length);
+    this.soft = puff > 0;
     r = Math.min(r, w / 2 - 1e-3, h / 2 - 1e-3, d / 2 - 1e-3);
     const s = 2, cy = y + h / 2, C = hex(k.c), T = k.top ? hex(k.top) : C;
     const ax = (half) => {
@@ -1729,6 +1936,7 @@ var MeshBatch = class {
     if (k.bottom) face(2, 0, 1, -1);
     face(1, 2, 0, 1);
     face(1, 2, 0, -1);
+    this.soft = false;
   }
   /** A surface of revolution about y: profile is [radius, height] from bottom to top. */
   lathe(profile2, x, y, z, k, seg = 14, smoothShade = true) {
@@ -1811,12 +2019,12 @@ var MeshBatch = class {
   /** A round bar bent along points. */
   bar(pts, r, k, seg = 7, steps = 0) {
     this.fill.marks.push(this.fill.idx.length);
-    const c = pts.length === 2 ? new THREE4.LineCurve3(new THREE4.Vector3(...pts[0]), new THREE4.Vector3(...pts[1])) : new THREE4.CatmullRomCurve3(pts.map((p) => new THREE4.Vector3(p[0], p[1], p[2])), false, "centripetal");
-    const nv = steps || (pts.length === 2 ? 1 : (pts.length - 1) * 4), C = hex(k.c), n = new THREE4.Vector3(0.31, 0.83, 0.46), fb = this.fill.count, hb = this.hull.count;
+    const c = pts.length === 2 ? new THREE5.LineCurve3(new THREE5.Vector3(...pts[0]), new THREE5.Vector3(...pts[1])) : new THREE5.CatmullRomCurve3(pts.map((p) => new THREE5.Vector3(p[0], p[1], p[2])), false, "centripetal");
+    const nv = steps || (pts.length === 2 ? 1 : (pts.length - 1) * 4), C = hex(k.c), n = new THREE5.Vector3(0.31, 0.83, 0.46), fb = this.fill.count, hb = this.hull.count;
     for (let j = 0; j <= nv; j++) {
       const p = c.getPointAt(j / nv), t = c.getTangentAt(j / nv);
       n.addScaledVector(t, -n.dot(t)).normalize();
-      const q = new THREE4.Vector3().crossVectors(t, n);
+      const q = new THREE5.Vector3().crossVectors(t, n);
       for (let i = 0; i <= seg; i++) {
         const a = i / seg * Math.PI * 2, x = n.x * Math.cos(a) + q.x * Math.sin(a), y = n.y * Math.cos(a) + q.y * Math.sin(a), z = n.z * Math.cos(a) + q.z * Math.sin(a);
         this.vert(this.fill, p.x + x * r, p.y + y * r, p.z + z * r, x, y, z, C, k);
@@ -1860,7 +2068,7 @@ var MeshBatch = class {
       face([[j, i], [j, e], [j + 1, e], [j + 1, i]], (m, f) => dot(sub(m, c), f));
     }
     for (const [j, o] of [[0, 1], [rings.length - 1, rings.length - 2]]) {
-      const w = sub(mid[j], mid[o]), tris = THREE4.ShapeUtils.triangulateShape(rings[j].map((p) => new THREE4.Vector2(p[0], p[1])), []);
+      const w = sub(mid[j], mid[o]), tris = THREE5.ShapeUtils.triangulateShape(rings[j].map((p) => new THREE5.Vector2(p[0], p[1])), []);
       for (const t of tris) face(t.map((i) => [j, i]), (_m, f) => dot(w, f), j && cap ? hex(cap) : void 0);
     }
     const round = /* @__PURE__ */ new Map();
@@ -1890,7 +2098,7 @@ var MeshBatch = class {
   /** A flat outline pushed out along z: for stars, cups' handles, signs. pts run anticlockwise seen from +z. */
   extrude(pts, depth, x, y, z, k) {
     this.fill.marks.push(this.fill.idx.length);
-    const C = hex(k.c), S = k.px ? hex(k.px) : C, shape = THREE4.ShapeUtils.triangulateShape(pts.map((p) => new THREE4.Vector2(p[0], p[1])), []), z1 = z + depth / 2, z0 = z - depth / 2, n = pts.length, I2 = this.fill.idx;
+    const C = hex(k.c), S = k.px ? hex(k.px) : C, shape = THREE5.ShapeUtils.triangulateShape(pts.map((p) => new THREE5.Vector2(p[0], p[1])), []), z1 = z + depth / 2, z0 = z - depth / 2, n = pts.length, I2 = this.fill.idx;
     for (const s of [1, -1]) {
       const b = this.fill.count;
       for (const p of pts) this.vert(this.fill, x + p[0], y + p[1], s > 0 ? z1 : z0, 0, 0, s, C, k);
@@ -1961,6 +2169,18 @@ var MeshBatch = class {
       if ((u[1] * v2[2] - u[2] * v2[1]) * n[0] + (u[2] * v2[0] - u[0] * v2[2]) * n[1] + (u[0] * v2[1] - u[1] * v2[0]) * n[2] > 0) this.fill.idx.push(at[a], at[b], at[c]);
       else this.fill.idx.push(at[a], at[c], at[b]);
     }
+  }
+  /** A grown shape: corners with a normal and a colour each, and its triangles. */
+  mesh(P2, N2, C, I2, k) {
+    this.fill.marks.push(this.fill.idx.length);
+    const at = P2.map((p, i) => this.vert(this.fill, p[0], p[1], p[2], N2[i][0], N2[i][1], N2[i][2], C[i], k));
+    for (const i of I2) this.fill.idx.push(at[i]);
+  }
+  /** The ink line round a grown shape. */
+  shell(P2, N2, I2) {
+    const b = this.hull.count;
+    P2.forEach((p, i) => this.hullVert(p[0], p[1], p[2], N2[i][0], N2[i][1], N2[i][2]));
+    for (const i of I2) this.hull.idx.push(b + i);
   }
   /** Cuts holes into what was drawn since `from`. `see` lays a corner flat ([u, v]), `hit` says whether a triangle round this point with this normal belongs to the skin that is being cut, `T` are the triangles of the hole. */
   cut(from, T, see, hit) {
@@ -2081,33 +2301,33 @@ var MeshBatch = class {
   }
   /* ---------- output ---------- */
   static geometry(b) {
-    const g = new THREE4.BufferGeometry(), n = b.count, u8 = (a, s) => {
+    const g = new THREE5.BufferGeometry(), n = b.count, u8 = (a, s) => {
       const o = new Uint8Array(a.length);
       for (let i = 0; i < a.length; i++) o[i] = Math.max(0, Math.min(255, Math.round(a[i] * s)));
       return o;
     };
-    g.setAttribute("position", new THREE4.BufferAttribute(new Float32Array(b.pos), 3));
+    g.setAttribute("position", new THREE5.BufferAttribute(new Float32Array(b.pos), 3));
     const N2 = new Int8Array(n * 4);
     for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) N2[i * 4 + k] = Math.round(b.nor[i * 3 + k] * 127);
-    g.setAttribute("normal", new THREE4.BufferAttribute(N2, 4, true));
-    if (b.col.length) g.setAttribute("aCol", new THREE4.BufferAttribute(u8(b.col, 255), 4, true));
+    g.setAttribute("normal", new THREE5.BufferAttribute(N2, 4, true));
+    if (b.col.length) g.setAttribute("aCol", new THREE5.BufferAttribute(u8(b.col, 255), 4, true));
     if (b.lamp.length) {
-      g.setAttribute("aLamp", new THREE4.BufferAttribute(u8(b.lamp, 255), 4, true));
-      g.setAttribute("aLamp2", new THREE4.BufferAttribute(u8(b.lamp2, 255), 4, true));
-      g.setAttribute("aSwitch", new THREE4.BufferAttribute(u8(b.sw, 1), 4, false));
+      g.setAttribute("aLamp", new THREE5.BufferAttribute(u8(b.lamp, 255), 4, true));
+      g.setAttribute("aLamp2", new THREE5.BufferAttribute(u8(b.lamp2, 255), 4, true));
+      g.setAttribute("aSwitch", new THREE5.BufferAttribute(u8(b.sw, 1), 4, false));
     }
-    if (b.meta.length) g.setAttribute("aMeta", new THREE4.BufferAttribute(u8(b.meta, 1), 4, false));
-    if (b.uv.length) g.setAttribute("uv", new THREE4.BufferAttribute(new Float32Array(b.uv), 2));
-    g.setIndex(n > 65535 ? new THREE4.BufferAttribute(new Uint32Array(b.idx), 1) : new THREE4.BufferAttribute(new Uint16Array(b.idx), 1));
+    if (b.meta.length) g.setAttribute("aMeta", new THREE5.BufferAttribute(u8(b.meta, 1), 4, false));
+    if (b.uv.length) g.setAttribute("uv", new THREE5.BufferAttribute(new Float32Array(b.uv), 2));
+    g.setIndex(n > 65535 ? new THREE5.BufferAttribute(new Uint32Array(b.idx), 1) : new THREE5.BufferAttribute(new Uint16Array(b.idx), 1));
     return g;
   }
   edgeGeometry(from = 0, to = this.edgeMeta.length / 4) {
-    const g = new THREE4.InstancedBufferGeometry();
-    g.setAttribute("position", new THREE4.BufferAttribute(new Float32Array([0, -1, 0, 1, -1, 0, 0, 1, 0, 1, 1, 0]), 3));
+    const g = new THREE5.InstancedBufferGeometry();
+    g.setAttribute("position", new THREE5.BufferAttribute(new Float32Array([0, -1, 0, 1, -1, 0, 0, 1, 0, 1, 1, 0]), 3));
     g.setIndex([0, 1, 2, 1, 3, 2]);
-    g.setAttribute("aA", new THREE4.InstancedBufferAttribute(new Float32Array(this.edgeA.slice(from * 3, to * 3)), 3));
-    g.setAttribute("aB", new THREE4.InstancedBufferAttribute(new Float32Array(this.edgeB.slice(from * 3, to * 3)), 3));
-    g.setAttribute("aMeta", new THREE4.InstancedBufferAttribute(new Uint8Array(this.edgeMeta.slice(from * 4, to * 4)), 4));
+    g.setAttribute("aA", new THREE5.InstancedBufferAttribute(new Float32Array(this.edgeA.slice(from * 3, to * 3)), 3));
+    g.setAttribute("aB", new THREE5.InstancedBufferAttribute(new Float32Array(this.edgeB.slice(from * 3, to * 3)), 3));
+    g.setAttribute("aMeta", new THREE5.InstancedBufferAttribute(new Uint8Array(this.edgeMeta.slice(from * 4, to * 4)), 4));
     g.instanceCount = to - from;
     return g;
   }
@@ -2116,9 +2336,9 @@ var MeshBatch = class {
 // src/avatar/coconut.ts
 var VERT = `attribute vec3 aTint; attribute float aInk; uniform float uUnit,uScale; varying vec3 vN,vC; varying float vInk; void main(){ vN=normalize(mat3(modelMatrix)*normal); vC=aTint; vInk=aInk; vec4 w=modelMatrix*vec4(position,1.); w.xyz+=vN*aInk*max(.024,uUnit*.8)*uScale; gl_Position=projectionMatrix*viewMatrix*w; }`;
 var FRAG = `varying vec3 vN,vC; varying float vInk; uniform vec3 uKey,uKeyTint,uInk; void main(){ float l=smoothstep(.0,.06,dot(normalize(vN),uKey)); gl_FragColor=vec4(vInk>.5?uInk:vC*mix(vec3(.66,.60,.72),vec3(1.),l)*min(uKeyTint*.86,vec3(1.1)),1.); }`;
-var STRAW = new THREE5.Vector3(0.055, 0.285, -0.03);
+var STRAW = new THREE6.Vector3(0.055, 0.285, -0.03);
 function buildCoconut(light) {
-  const b = new MeshBatch(() => [0, 0, 0, 0]), hull = "hull", group = new THREE5.Group();
+  const b = new MeshBatch(() => [0, 0, 0, 0]), hull = "hull", group = new THREE6.Group();
   b.lathe([[0, 0], [0.055, 0], [0.092, 0.05], [0.098, 0.1], [0.08, 0.15], [0.072, 0.152], [0.06, 0.138], [0, 0.132]], 0, 0, 0, { c: "#8a5a34", top: "#fbf1dc", ink: hull }, 14);
   b.bar([[0.012, 0.06, 0.012], [0.03, 0.2, -4e-3], [STRAW.x, STRAW.y, STRAW.z]], 85e-4, { c: "#e0523f", ink: hull }, 6, 6);
   const pos = [], nor = [], tint = [], ink = [], idx = [];
@@ -2135,10 +2355,10 @@ function buildCoconut(light) {
       idx.push(at + p, at + (line ? r : q2), at + (line ? q2 : r));
     }
   }
-  const g = new THREE5.BufferGeometry();
-  for (const [name, list, n] of [["position", pos, 3], ["normal", nor, 3], ["aTint", tint, 3], ["aInk", ink, 1]]) g.setAttribute(name, new THREE5.Float32BufferAttribute(list, n));
+  const g = new THREE6.BufferGeometry();
+  for (const [name, list2, n] of [["position", pos, 3], ["normal", nor, 3], ["aTint", tint, 3], ["aInk", ink, 1]]) g.setAttribute(name, new THREE6.Float32BufferAttribute(list2, n));
   g.setIndex(idx);
-  const m = new THREE5.ShaderMaterial({ uniforms: light, vertexShader: VERT, fragmentShader: FRAG }), q = new THREE5.Mesh(g, m), own = [g, m];
+  const m = new THREE6.ShaderMaterial({ uniforms: light, vertexShader: VERT, fragmentShader: FRAG }), q = new THREE6.Mesh(g, m), own = [g, m];
   q.frustumCulled = false;
   group.add(q);
   group.visible = false;
@@ -2146,18 +2366,18 @@ function buildCoconut(light) {
 }
 
 // src/world/bikeFrame.ts
-import * as THREE6 from "three";
-var STEM = new THREE6.Vector3(0, 0.86, 0.41);
-var RAKE = new THREE6.Vector3(0, 0.56, -0.3).normalize();
+import * as THREE7 from "three";
+var STEM = new THREE7.Vector3(0, 0.86, 0.41);
+var RAKE = new THREE7.Vector3(0, 0.56, -0.3).normalize();
 var WHEELS = { front: { z: 0.74, r: 0.3 }, rear: { z: -0.7, r: 0.32 } };
-var STAND = new THREE6.Vector3(0.12, 0.25, -0.1);
+var STAND = new THREE7.Vector3(0.12, 0.25, -0.1);
 var SADDLE = { y: 0.815, z: -0.27 };
 var GRIP = { x: 0.335, y: 0.905, z: 0.235 };
 var PEG = { x: 0.215, y: 0.37, z: -0.3 };
 var PILLION = { y: 0.95, z: -0.6 };
 var GRIP_R = 0.0195;
 var SUPER = { stem: STEM, rake: RAKE, ...WHEELS, stand: STAND, saddle: SADDLE, grip: GRIP, peg: PEG, pillion: PILLION, lean: 0.72, hang: 0.9 };
-var v = new THREE6.Vector3();
+var v = new THREE7.Vector3();
 function gripAt(side, steer, out, F = SUPER) {
   return out.copy(v.set(side * F.grip.x, F.grip.y, F.grip.z).sub(F.stem).applyAxisAngle(F.rake, steer).add(F.stem));
 }
@@ -2202,7 +2422,7 @@ function mountPose(m, from, F = SUPER) {
 }
 
 // src/avatar/shaders.ts
-import * as THREE7 from "three";
+import * as THREE8 from "three";
 var AVATAR_VERT = (
   /* glsl */
   `
@@ -2343,10 +2563,10 @@ var AVATAR_VERT = (
   }`
 );
 function shadowTarget(size) {
-  const n = size || 1, d = new THREE7.DepthTexture(n, n, THREE7.UnsignedShortType);
-  d.compareFunction = THREE7.LessEqualCompare;
-  d.minFilter = d.magFilter = THREE7.LinearFilter;
-  return new THREE7.WebGLRenderTarget(n, n, { depthTexture: d, minFilter: THREE7.NearestFilter, magFilter: THREE7.NearestFilter });
+  const n = size || 1, d = new THREE8.DepthTexture(n, n, THREE8.UnsignedShortType);
+  d.compareFunction = THREE8.LessEqualCompare;
+  d.minFilter = d.magFilter = THREE8.LinearFilter;
+  return new THREE8.WebGLRenderTarget(n, n, { depthTexture: d, minFilter: THREE8.NearestFilter, magFilter: THREE8.NearestFilter });
 }
 var SHADOW_GLSL = (
   /* glsl */
@@ -2552,13 +2772,13 @@ var SEAT_REACH = 4.54 * SCALE;
 var SHADOW_LAYER = 2;
 var HOP = 3.95;
 var GRAVITY = 11;
-var quat = () => new THREE8.Quaternion();
+var quat = () => new THREE9.Quaternion();
 var XAX = V(1, 0, 0);
 var YAX = V(0, 1, 0);
 var ZAX = V(0, 0, 1);
 var vPool = Array.from({ length: 96 }, () => V());
 var qPool = Array.from({ length: 48 }, quat);
-var mPool = Array.from({ length: 12 }, () => new THREE8.Matrix4());
+var mPool = Array.from({ length: 12 }, () => new THREE9.Matrix4());
 var vi = 0;
 var qi = 0;
 var mi = 0;
@@ -2567,7 +2787,7 @@ var tc = (v2) => vPool[vi++ % vPool.length].copy(v2);
 var tq = () => qPool[qi++ % qPool.length].identity();
 var tcq = (q) => tq().copy(q);
 var tm = () => mPool[mi++ % mPool.length];
-var tmpE = new THREE8.Euler();
+var tmpE = new THREE9.Euler();
 function basis(hinge, bone, out) {
   const y = tc(bone).normalize().negate(), x = tc(hinge);
   x.addScaledVector(y, -x.dot(y)).normalize();
@@ -2580,6 +2800,8 @@ var GAIT = {
   run: { on: curve([[0, -7], [0.15, 0], [0.42, 3], [0.7, 22], [1, 50]]), th: curve([[0, -18], [0.16, -14], [0.38, 10], [0.6, 37], [0.78, 48], [0.9, 43], [1, 28]]), kn: curve([[0, 22], [0.17, 60], [0.4, 99], [0.54, 101], [0.76, 70], [0.9, 33], [1, 19]]), toe: curve([[0, 10], [0.4, 16], [1, 4]]) }
 };
 var HUB = V(0, -9.3, -0.25);
+var HIGH = new THREE9.Vector3(0, 0.3, 0.9);
+var LAP = new THREE9.Matrix4().makeTranslation(-0.3, 2.6, 2.95).multiply(new THREE9.Matrix4().makeRotationFromEuler(new THREE9.Euler(-0.16, Math.PI / 2 - 0.12, 0, "YXZ")));
 var handOf = (d, o) => {
   const y = tc(d).normalize(), z = tc(o).addScaledVector(y, -o.dot(y)).normalize();
   return tq().setFromRotationMatrix(tm().makeBasis(tv().crossVectors(y, z), y, z));
@@ -2597,17 +2819,17 @@ var riding = (F) => {
 var GhibliAvatar = class _GhibliAvatar {
   constructor(body) {
     this.body = body;
-    const u4 = (n) => Array.from({ length: n }, () => new THREE8.Vector4());
+    const u4 = (n) => Array.from({ length: n }, () => new THREE9.Vector4());
     this.setW = new Array(16).fill(1);
     this.G = {
       uTime: { value: 0 },
       uSun: { value: V(0.42, 0.22, -0.88).normalize() },
       uKey: { value: V(0, 1, 0) },
       uShadow: { value: null },
-      uShMat: { value: new THREE8.Matrix4() },
+      uShMat: { value: new THREE9.Matrix4() },
       uShCfg: { value: V(1 / 1024, 9e-4, 0) },
-      uHead: { value: new THREE8.Matrix4() },
-      uChest: { value: new THREE8.Matrix4() },
+      uHead: { value: new THREE9.Matrix4() },
+      uChest: { value: new THREE9.Matrix4() },
       uHairA: { value: V() },
       uHairB: { value: V() },
       uHairP: { value: V() },
@@ -2618,7 +2840,7 @@ var GhibliAvatar = class _GhibliAvatar {
       uSeat: { value: 0 },
       uSea: { value: -1e4 },
       uDusk: { value: 0 },
-      uWet: { value: new THREE8.Vector2(-99, 0) },
+      uWet: { value: new THREE9.Vector2(-99, 0) },
       uJ: { value: new Float32Array(48) },
       uQ: { value: new Float32Array(64) },
       uPants: { value: V() },
@@ -2652,27 +2874,27 @@ var GhibliAvatar = class _GhibliAvatar {
     man.position.y = -FLOOR;
     this.root.scale.setScalar(SCALE);
     const mk = (uniforms, defines, side, vert = AVATAR_VERT, frag = AVATAR_FRAG) => {
-      const m = new THREE8.ShaderMaterial({ uniforms, vertexShader: vert, fragmentShader: frag, defines, side, transparent: !defines.DEPTH && !("DEPTH" in defines) });
+      const m = new THREE9.ShaderMaterial({ uniforms, vertexShader: vert, fragmentShader: frag, defines, side, transparent: !defines.DEPTH && !("DEPTH" in defines) });
       this.materials.push(m);
       return m;
     };
     const toon = (def, defines, extra = {}) => {
-      const list = Array.isArray(def) ? def : [def], d = list[0], shade = (m) => m.shade ? rgb(m.shade) : V(0.62, 0.58, 0.62), multi = {}, defs = { FOLD: (d.fold ?? 0).toFixed(2), ...defines };
+      const list2 = Array.isArray(def) ? def : [def], d = list2[0], shade = (m) => m.shade ? rgb(m.shade) : V(0.62, 0.58, 0.62), multi = {}, defs = { FOLD: (d.fold ?? 0).toFixed(2), ...defines };
       if (Array.isArray(def)) {
-        defs.MULTI = String(list.length);
-        const par = u4(list.length), fx = u4(list.length);
-        list.forEach((m, i) => {
+        defs.MULTI = String(list2.length);
+        const par = u4(list2.length), fx = u4(list2.length);
+        list2.forEach((m, i) => {
           par[i].set(m.rim ?? 0.62, m.cast ?? 1, m.thick ?? 0.026, m.fold ?? 0);
           fx[i].set(m.plaid ? 1 : 0, m.rib ? 1 : 0, m.body ? 1 : 0, 0);
         });
-        Object.assign(multi, { uBaseA: { value: list.map((m) => rgb(m.base)) }, uLitA: { value: list.map((m) => rgb(m.lit ?? m.base)) }, uShadeA: { value: list.map(shade) }, uParA: { value: par }, uFxA: { value: fx } });
+        Object.assign(multi, { uBaseA: { value: list2.map((m) => rgb(m.base)) }, uLitA: { value: list2.map((m) => rgb(m.lit ?? m.base)) }, uShadeA: { value: list2.map(shade) }, uParA: { value: par }, uFxA: { value: fx } });
       }
       const u = { ...G, uBase: { value: rgb(d.base) }, uLit: { value: rgb(d.lit ?? d.base) }, uShade: { value: shade(d) }, uRim: { value: d.rim ?? 0.62 }, uCast: { value: d.cast ?? 1 }, uThick: { value: d.thick ?? 0.026 }, uProxyC: { value: V() }, uProxyR: { value: V(1, 1, 1) }, ...multi, ...extra };
-      return { fill: mk(u, defs, THREE8.DoubleSide), line: mk(u, { ...defs, OUTLINE: "" }, THREE8.BackSide), shadow: mk(u, { ...defs, DEPTH: "" }, THREE8.DoubleSide, AVATAR_VERT, "void main(){ gl_FragColor=vec4(1.); }") };
+      return { fill: mk(u, defs, THREE9.DoubleSide), line: mk(u, { ...defs, OUTLINE: "" }, THREE9.BackSide), shadow: mk(u, { ...defs, DEPTH: "" }, THREE9.DoubleSide, AVATAR_VERT, "void main(){ gl_FragColor=vec4(1.); }") };
     };
-    const ink = (defines) => mk({ ...G, uThick: { value: 0 }, uProxyC: { value: V() }, uProxyR: { value: V(1, 1, 1) } }, { OUTLINE: "", FOLD: "0.", INKCOL: "", ...defines }, THREE8.DoubleSide);
+    const ink = (defines) => mk({ ...G, uThick: { value: 0 }, uProxyC: { value: V() }, uProxyR: { value: V(1, 1, 1) } }, { OUTLINE: "", FOLD: "0.", INKCOL: "", ...defines }, THREE9.DoubleSide);
     const mesh = (parent, geo, m, layer = 0) => {
-      const o = new THREE8.Mesh(geo, m);
+      const o = new THREE9.Mesh(geo, m);
       o.frustumCulled = false;
       o.renderOrder = -0.6;
       o.layers.set(layer);
@@ -2703,15 +2925,15 @@ var GhibliAvatar = class _GhibliAvatar {
     mesh(head, body.headPaint, paint);
     this.mouthMesh = mesh(head, body.mouthAt(1), paint);
     this.jawU = { ...G, uThick: { value: 0 }, uProxyC: { value: V() }, uProxyR: { value: V(1, 1, 1) } };
-    mesh(head, body.jaw, mk(this.jawU, { OUTLINE: "", FOLD: "0.", JAW: "", ONSKIN: ".045" }, THREE8.DoubleSide));
-    const eyeU = this.eyeU = { uGaze: { value: new THREE8.Vector2() }, uBlink: { value: 0 }, uHappy: { value: 0 }, uWide: { value: 0 }, uPx: G.uPx, uScale: G.uScale, uKeyTint: G.uKeyTint, cInk: { value: rgb(PAL.ink) }, cW: { value: rgb(PAL.sclera) }, cWs: { value: rgb(PAL.scleraShade) }, cI: { value: rgb(PAL.iris) }, cG: { value: rgb(PAL.glint) }, cT: { value: rgb("#8f4f22") } };
-    const eyeM = new THREE8.ShaderMaterial({ uniforms: eyeU, vertexShader: EYE_VERT, fragmentShader: EYE_FRAG, transparent: true, depthWrite: false });
+    mesh(head, body.jaw, mk(this.jawU, { OUTLINE: "", FOLD: "0.", JAW: "", ONSKIN: ".045" }, THREE9.DoubleSide));
+    const eyeU = this.eyeU = { uGaze: { value: new THREE9.Vector2() }, uBlink: { value: 0 }, uHappy: { value: 0 }, uWide: { value: 0 }, uPx: G.uPx, uScale: G.uScale, uKeyTint: G.uKeyTint, cInk: { value: rgb(PAL.ink) }, cW: { value: rgb(PAL.sclera) }, cWs: { value: rgb(PAL.scleraShade) }, cI: { value: rgb(PAL.iris) }, cG: { value: rgb(PAL.glint) }, cT: { value: rgb("#8f4f22") } };
+    const eyeM = new THREE9.ShaderMaterial({ uniforms: eyeU, vertexShader: EYE_VERT, fragmentShader: EYE_FRAG, transparent: true, depthWrite: false });
     this.materials.push(eyeM);
     mesh(head, body.eyes, eyeM).renderOrder = 4;
-    this.groundU = { uFoot: { value: u4(2) }, uBody: { value: new THREE8.Vector4(0, 0, 5.2, 0) }, uDark: { value: 1 }, uShadow: G.uShadow, uShMat: G.uShMat, uShCfg: G.uShCfg };
-    const gm = new THREE8.ShaderMaterial({ uniforms: this.groundU, vertexShader: GROUND_VERT, fragmentShader: GROUND_FRAG, transparent: true, depthWrite: false });
+    this.groundU = { uFoot: { value: u4(2) }, uBody: { value: new THREE9.Vector4(0, 0, 5.2, 0) }, uDark: { value: 1 }, uShadow: G.uShadow, uShMat: G.uShMat, uShCfg: G.uShCfg };
+    const gm = new THREE9.ShaderMaterial({ uniforms: this.groundU, vertexShader: GROUND_VERT, fragmentShader: GROUND_FRAG, transparent: true, depthWrite: false });
     this.materials.push(gm);
-    const ground = mesh(this.root, new THREE8.PlaneGeometry(80, 80).rotateX(-Math.PI / 2).translate(0, 0.32, 0), gm);
+    const ground = mesh(this.root, new THREE9.PlaneGeometry(80, 80).rotateX(-Math.PI / 2).translate(0, 0.32, 0), gm);
     ground.renderOrder = 2;
     this.shade = ground;
     this.cup = buildCoconut({ uKey: G.uKey, uKeyTint: G.uKeyTint, uUnit: G.uUnit, uScale: G.uScale, uInk: G.uInk });
@@ -2736,7 +2958,7 @@ var GhibliAvatar = class _GhibliAvatar {
     this.setKeyLight(V(-0.3, 0.7, 0.65), 0);
   }
   body;
-  root = new THREE8.Group();
+  root = new THREE9.Group();
   state = {
     v: 0,
     go: 0,
@@ -2775,6 +2997,8 @@ var GhibliAvatar = class _GhibliAvatar {
     /** stooping to stroke the cat: seconds left, and how far down */
     patT: 0,
     pat: 0,
+    /** how far his arms are round what he carries */
+    hug: 0,
     /** in the sea: how deep it is here, afloat (0 to 1), stretched out, front crawl instead of breaststroke, and where in the stroke he is */
     deep: 0,
     swim: 0,
@@ -2811,10 +3035,10 @@ var GhibliAvatar = class _GhibliAvatar {
   scale = SCALE;
   /** Distance walked so far, in world units. */
   walked = 0;
-  man = new THREE8.Group();
-  chest = new THREE8.Group();
-  head = new THREE8.Group();
-  legs = new THREE8.Group();
+  man = new THREE9.Group();
+  chest = new THREE9.Group();
+  head = new THREE9.Group();
+  legs = new THREE9.Group();
   G;
   eyeU;
   groundU;
@@ -2828,7 +3052,7 @@ var GhibliAvatar = class _GhibliAvatar {
   shadowRT = null;
   shadowSize = 0;
   shadowTick = 0;
-  shadowCam = new THREE8.OrthographicCamera(-13.5 * SCALE, 13.5 * SCALE, 13.5 * SCALE, -13.5 * SCALE, 0.1 * SCALE, 90 * SCALE);
+  shadowCam = new THREE9.OrthographicCamera(-13.5 * SCALE, 13.5 * SCALE, 13.5 * SCALE, -13.5 * SCALE, 0.1 * SCALE, 90 * SCALE);
   key = V();
   cup;
   bar = { y: 0.98, z: 0.46 };
@@ -2853,7 +3077,7 @@ var GhibliAvatar = class _GhibliAvatar {
   pointer = null;
   night = 0;
   nightT = 0;
-  lamp = new THREE8.Vector3();
+  lamp = new THREE9.Vector3();
   hairY = [17, 14, 11.5].map((k) => ({ k, a: 0, v: 0, b: 0, w: 0 }));
   hairX = [18, 15, 13].map((k) => ({ k, a: 0, v: 0, b: 0, w: 0 }));
   legs3 = [9.5, 14].map((k) => ({ k, a: 0, v: 0, b: 0, w: 0 }));
@@ -2873,8 +3097,8 @@ var GhibliAvatar = class _GhibliAvatar {
     sink: 0,
     shift: V()
   };
-  pelvis = new THREE8.Matrix4();
-  pelvisInv = new THREE8.Matrix4();
+  pelvis = new THREE9.Matrix4();
+  pelvisInv = new THREE9.Matrix4();
   hipQ = quat();
   f3a = [0, 0, 0];
   f3b = [0, 0, 0];
@@ -3072,6 +3296,9 @@ var GhibliAvatar = class _GhibliAvatar {
       S.wetTop = -99;
     }
   }
+  /** Something soft lies in his arms. `arms` says where, in the world. */
+  carrying = false;
+  arms = new THREE9.Matrix4();
   laugh() {
     if (!this.state.laugh) this.state.laugh = 1e-3;
   }
@@ -3217,6 +3444,9 @@ var GhibliAvatar = class _GhibliAvatar {
     else if (S.sip >= 0) this.holdCup();
     else if (S.sit > 0) this.loll();
     else if (S.swim > 0.02 && S.flat > 0 && !S.lost) this.crawlArms();
+    S.hug += ((this.carrying ? 1 : 0) - S.hug) * ease(this.carrying ? 9 : 7);
+    if (S.hug < 4e-3 && !this.carrying) S.hug = 0;
+    if (S.hug > 0 && !R) this.cradle(S.hug);
     this.grasp.settle();
     if (S.sip < 0) this.cup.group.visible = false;
     G.uSeat.value = R ? R.mount ? smooth(0.44, 0.62, R.k) : 1 : S.sit * (1 - S.lie);
@@ -3270,6 +3500,9 @@ var GhibliAvatar = class _GhibliAvatar {
     G.uWet.value.set(S.wetTop, S.wet);
     this.shade.visible = S.swim < 0.4 && !R?.car;
     this.root.updateMatrixWorld();
+    if (this.carrying) {
+      this.arms.multiplyMatrices(chest.matrixWorld, this.blind ? tm().makeTranslation(HIGH.x, HIGH.y, HIGH.z).multiply(LAP) : LAP);
+    }
   }
   /** Draws him into his own shadow map, every other frame: the map travels with him, so only the pose is ever a frame old. Call before the main pass. */
   renderShadow(renderer, scene) {
@@ -3364,7 +3597,8 @@ var GhibliAvatar = class _GhibliAvatar {
     const up = S.y > S.ground + 0.03 || S.vy > 0;
     S.air += ((up ? 1 : 0) - S.air) * e(up ? 17 : 20);
     if (S.air < 4e-3 && !up) S.air = 0;
-    S.patT = S.v > 2 || S.y > S.ground + 0.05 ? 0 : Math.max(0, S.patT - dt);
+    if (this.carrying && S.pat) S.bendT = 0;
+    S.patT = S.v > 2 && !this.carrying || S.y > S.ground + 0.05 ? 0 : Math.max(0, S.patT - dt);
     S.pat += ((S.patT > 0 ? 1 : 0) - S.pat) * e(S.patT > 0 ? 6 : 8);
     if (S.pat < 4e-3 && !S.patT) S.pat = 0;
     S.bendT = S.crouch > 0 ? 0.55 : S.bendT * Math.exp(-9 * dt);
@@ -3570,7 +3804,7 @@ var GhibliAvatar = class _GhibliAvatar {
       this.swimPose(dt);
       return;
     }
-    const cup = this.sipping(), air = S.air, pat = S.pat, bend = S.bend + pat * 1.9, held = Math.max(go, air, Math.min(1, bend * 8), cup.hands);
+    const cup = this.sipping(), air = S.air, pat = this.carrying ? 0 : S.pat, bend = S.bend + pat * 1.9, held = Math.max(go, air, Math.min(1, bend * 8), cup.hands);
     const r = S.run, beat = Math.max(S.v, S.step), T = TC(beat), d = DUTY(beat), a = S.v * T * d / 2, turn = this.man.rotation.y;
     const before = S.ph * 2 % 1;
     S.ph = (S.ph + dt / T * (beat > 0.05 ? 1 - air * 0.85 : 0)) % 1;
@@ -3775,6 +4009,12 @@ var GhibliAvatar = class _GhibliAvatar {
     const t = this.state.sip;
     return t < 0 ? { reach: 0, lift: 0, suck: 0, hands: 0 } : { hands: smooth(0.05, 0.5, t) * (1 - smooth(4.15, 4.6, t)), reach: smooth(0.05, 0.5, t) * (1 - smooth(0.62, 1.15, t)) + smooth(3.35, 3.85, t) * (1 - smooth(4.1, 4.5, t)), lift: smooth(0.58, 1.35, t) * (1 - smooth(3.05, 3.85, t)), suck: smooth(1.25, 1.6, t) * (1 - smooth(2.8, 3.1, t)) };
   }
+  /** Both forearms under the cat: one below its chest, the other round its back legs. The hand nearer to its head strokes now and then. */
+  cradle(k) {
+    const S = this.state, C = this.chest.matrix, pet = S.pat, up = this.blind ? HIGH.y : 0, out = this.blind ? HIGH.z : 0, turn = (v2) => v2.transformDirection(C);
+    this.grab(0, tv(-1.25, 3.05 + up, 4.15 + out).applyMatrix4(C), k, tv(-0.85, -0.62, -0.25), 0, 26, { d: turn(tv(0.96, 0.1, -0.1)), o: turn(tv(-0.1, -0.62, 0.78)) });
+    this.grab(1, tv(mix(1.55, 2, pet), mix(3.3, 6.5 + 0.25 * Math.sin(S.t * 5), pet) + up, mix(4.25, 3.9 + 0.5 * Math.sin(S.t * 5), pet) + out).applyMatrix4(C), k, tv(0.85, -0.55, -0.25), 0, mix(26, 10, pet), { d: turn(tv(-0.93, mix(0.16, -0.25, pet), mix(-0.12, -0.3, pet))), o: turn(tv(0.1, mix(-0.55, 0.95, pet), mix(0.82, 0.25, pet))) });
+  }
   /** Two hands round a coconut: off the counter, up to his mouth, and back. */
   holdCup() {
     const S = this.state, { lift, suck, hands } = this.sipping(), g = this.cup.group, head = tv(0.02, 0.1, 2.05).applyMatrix4(tm().copy(this.chest.matrix).multiply(this.head.matrix)), low = tv(0, this.bar.y / SCALE + FLOOR, this.bar.z / SCALE), tilt = -0.16 * suck, gulp = suck * 0.05 * Math.sin(S.t * 9);
@@ -3893,8 +4133,8 @@ var Character = class _Character {
   group;
   view = { camera: null, azimuth: 0, elevation: 0, width: 1, height: 1, dpr: 1 };
   bike = null;
-  at = new THREE9.Vector3();
-  size = new THREE9.Vector2();
+  at = new THREE10.Vector3();
+  size = new THREE10.Vector2();
   static async create(onProgress) {
     return new _Character(await GhibliAvatar.create(onProgress));
   }

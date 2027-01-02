@@ -84,6 +84,7 @@ export class Environment {
   setOutdoors(on: boolean): void { this.outdoors = on; this.grass.visible = on; this.water.visible = this.sharks.group.visible = this.life.group.visible = on; }
   /** `near`: leave out sharks that are far off, while something else needs their draw calls. */
   update(camera: THREE.PerspectiveCamera, near = false): void {
+    { const p = camera.position, far = Math.hypot(p.x - COAST.cx, p.z - COAST.cz) > 180; this.water.position.set(far ? p.x : COAST.cx, WATER_Y, far ? p.z : COAST.cz); }   // far out on the speed strip the sea goes with him
     this.motes.visible = this.glint && camera.position.x < 29;   // they float round the house only, up to x = 24
     this.sharks.cull(camera, this.outdoors, this.dome?.visible ? near ? 50 : 72 : 400);
     if (this.dome?.visible) { const e = camera.matrixWorld.elements, t = Math.tan(camera.fov * Math.PI / 360), a = t * camera.aspect; this.ray.set(e[0] * a, e[4] * t, -e[8], e[1] * a, e[5] * t, -e[9], e[2] * a, e[6] * t, -e[10]); return; }

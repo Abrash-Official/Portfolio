@@ -8,7 +8,9 @@ import { shadowTarget } from '../avatar/shaders';
 import { LIGHT_SLOTS } from './lights';
 import { farShore, groundAt, ringAt, sandAt } from './layout';
 import { palm } from './beachProps';
-import { BAYS, BRIDGE, deckAt, gridSpot, HALF, HALL, paved, placeAt, RIM, SAMPLES, SPEEDWAY, STALLS, TRACK, trackAt, YARD } from './circuit';
+import { bush as growBush, rock, tree as growTree } from './procedural';
+import { BAYS, BRIDGE, deckAt, gridSpot, HALF, HALL, onStrip, paved, placeAt, RIM, SAMPLES, SPEEDWAY, STALLS, TRACK, trackAt, YARD } from './circuit';
+import { Dragstrip } from './Dragstrip';
 import { GRASS_FRAG, GRASS_VERT } from './shaders';
 import { hex } from './MeshBatch';
 
@@ -21,7 +23,7 @@ const START = 0, GREEN = 5, NIGHT = 8;
 export interface Label { name: string; line: string }
 
 /** Signs for the race track, painted once. */
-class Signs {
+export class Signs {
   readonly texture: THREE.CanvasTexture; readonly uv: Record<string, UV> = {}; private readonly jobs: (() => void)[] = []; private readonly c: CanvasRenderingContext2D; private x = 0; private y = 0; private row = 0; private readonly W = 1024; private readonly H = 1024;
   constructor(cars: Label[]) {
     const canvas = document.createElement('canvas'); canvas.width = this.W; canvas.height = this.H; this.c = canvas.getContext('2d')!; const F = '"Nunito Variable","Segoe UI",sans-serif';
@@ -32,6 +34,8 @@ class Signs {
     this.add('showroom', 640, 80, (x, y, w, h) => { box(x, y, w, h, '#7a4a2b'); text('SHOWROOM', x + w / 2, y + h / 2 + 4, 60, '#ffe2a0', w - 60); });
     for (const [id, a, b] of [['ad1', RED, 'BUILD'], ['ad2', TEAL, 'TRAIN'], ['ad3', '#3d4a86', 'DEPLOY'], ['ad4', GOLD, 'RACE']]) this.add(id, 230, 62, (x, y, w, h) => { box(x, y, w, h, a); text(b, x + w / 2, y + h / 2 + 3, 46, id === 'ad4' ? '#3a2114' : '#fff3d6', w - 20); });
     cars.forEach((k, i) => this.add('car' + i, 320, 92, (x, y, w, h) => { box(x, y, w, h, '#fff6e2'); box(x, y + h - 9, w, 9, RED); text(k.name, x + w / 2, y + 31, 38, '#2a1c12', w - 18); text(k.line, x + w / 2, y + 64, 21, '#7a4a2b', w - 18, 'center', 800); }));
+    this.add('quarter', 600, 84, (x, y, w, h) => { box(x, y, w, h, '#25222b'); check(x, y, 84, h, 4); check(x + w - 84, y, 84, h, 4); text('QUARTER MILE', x + w / 2, y + h / 2 + 4, 52, '#ffd66b', w - 190); });
+    for (const n of [100, 200, 300]) this.add('m' + n, 90, 84, (x, y, w, h) => { box(x, y, w, h, '#fff6e2'); box(x, y + h - 9, w, 9, RED); text(String(n), x + w / 2, y + 38, 42, '#2a1c12', w - 10); });
     this.add('arrow', 70, 92, (x, y, w, h) => { box(x, y, w, h, '#fff6e2'); const c = this.c; c.strokeStyle = RED; c.lineWidth = 15; c.lineJoin = 'miter'; c.beginPath(); c.moveTo(x + 18, y + 14); c.lineTo(x + 50, y + h / 2); c.lineTo(x + 18, y + h - 14); c.stroke(); });
     this.jobs.forEach(f => f()); this.texture = new THREE.CanvasTexture(canvas); this.texture.colorSpace = THREE.NoColorSpace; this.texture.generateMipmaps = true; this.texture.minFilter = THREE.LinearMipmapLinearFilter; this.texture.anisotropy = 4; void document.fonts?.ready.then(() => { this.jobs.forEach(f => f()); this.texture.needsUpdate = true; });
   }
@@ -41,21 +45,21 @@ class Signs {
 /** The race track on its own island: road, kerbs, bridge, showroom, stand and trees, in a handful of draw calls that rest while it is out of sight. */
 export class Speedway {
   readonly group = new THREE.Group(); readonly uniforms: Uniforms; readonly mats: { fill: THREE.ShaderMaterial; decal: THREE.ShaderMaterial }; private readonly near: THREE.Object3D[] = []; private readonly own: { dispose(): void }[] = []; private readonly scene = new THREE.Scene(); private readonly lights = new Float32Array(LIGHT_SLOTS * 4); private readonly ball = new THREE.Sphere(new THREE.Vector3(SPEEDWAY.cx - 3, 1, SPEEDWAY.cz), 74); private readonly pyramid = new THREE.Frustum(); private readonly m = new THREE.Matrix4(); private readonly grass: THREE.Mesh; private readonly tufts: number;
-  /** close enough for ink and small things */ detail = true; private readonly hulls: THREE.Mesh; private readonly boards: THREE.Mesh; /** Takes the roofs off, or puts them back. */ readonly lift: (off: boolean) => void;
+  /** close enough for ink and small things */ detail = true; private readonly hulls: THREE.Mesh; /** how far away everything is, drawn first. From the house it is too small to be worth it. */ private readonly ahead: THREE.Mesh; private readonly boards: THREE.Mesh; /** Takes the roofs off, or puts them back. */ readonly lift: (off: boolean) => void;
 
   constructor(private readonly house: HouseBuilder, cars: Label[], high: boolean) {
     const U = house.uniforms, M = house.mats, keep = <T extends { dispose(): void }>(o: T): T => { this.own.push(o); return o; }, signs = new Signs(cars), dark = keep(new THREE.DataTexture(new Uint8Array(4), 1, 1)); dark.needsUpdate = true; keep(signs.texture);
-    const size = high ? 2048 : 1024, rt = keep(shadowTarget(size)), cam = new THREE.OrthographicCamera(-66, 66, 60, -60, 1, 200), key = U.uKey.value as THREE.Vector3; cam.position.copy(key).multiplyScalar(90).add(new THREE.Vector3(SPEEDWAY.cx - 2, 0, SPEEDWAY.cz)); cam.lookAt(SPEEDWAY.cx - 2, 0, SPEEDWAY.cz); cam.updateMatrixWorld();
+    this.signs = signs.uv; const size = high ? 2048 : 1024, rt = keep(shadowTarget(size)), cam = new THREE.OrthographicCamera(-66, 66, 60, -60, 1, 200), key = U.uKey.value as THREE.Vector3; cam.position.copy(key).multiplyScalar(90).add(new THREE.Vector3(SPEEDWAY.cx - 2, 0, SPEEDWAY.cz)); cam.lookAt(SPEEDWAY.cx - 2, 0, SPEEDWAY.cz); cam.updateMatrixWorld();
     const my = this.uniforms = { ...U, uShadow: { value: rt.depthTexture }, uShMat: { value: new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse) }, uShCfg: { value: new THREE.Vector3(1 / size, .0014, 1) }, uAO: { value: dark }, uAORect: { value: new THREE.Vector4(0, 0, 1, 1) }, uCast: { value: dark }, uCastRect: { value: new THREE.Vector4(0, 0, 1, 1) }, uAtlas: { value: signs.texture }, uLamp: { value: this.lights } };
     const paint = (s: THREE.ShaderMaterial) => keep(new THREE.ShaderMaterial({ uniforms: my, vertexShader: s.vertexShader, fragmentShader: s.fragmentShader, defines: { ...s.defines }, side: s.side })); this.mats = { fill: paint(M.fill), decal: paint(M.decal) };
     const b = new MeshBatch((x, y, z, _nx, ny) => { const hall = HALL.wings.some(w => x > HALL.x0 - .3 && x < HALL.x1 + 2.5 && z > w.z0 - 1 && z < w.z1 + 1) ? .62 * Math.min(1, 1 - Math.max(0, x - HALL.x1) / 2.8) * (.7 + .3 * ny) : 0; let f = 0; for (const l of this.lamps) f = Math.max(f, 1 - Math.hypot(x - l[0], (y - 3) * .4, z - l[1]) / 15); return [hall, Math.max(0, f) ** 1.6 * .75, 0, 0, 0, 0, 0, 0, NIGHT]; });
     this.land(b); this.bridge(b); this.road(b); this.showroom(b, signs.uv); this.furniture(b, signs.uv); this.roofs(b, signs.uv);
     const add = (g: THREE.BufferGeometry, m: THREE.Material, order: number, close: boolean) => { const x = new THREE.Mesh(keep(g), m); x.frustumCulled = false; x.matrixAutoUpdate = false; x.renderOrder = order; this.group.add(x); if (close) this.near.push(x); return x; }, fill = MeshBatch.geometry(b.fill);
-    const top = b.zones[0], drawn = add(fill, this.mats.fill, .42, false), lines = b.edgeGeometry(), all = lines.instanceCount; this.hulls = add(MeshBatch.geometry(b.hull), M.hull, .42, true); const ink = add(lines, M.edge, .42, true); this.boards = add(MeshBatch.geometry(b.decals), this.mats.decal, .42, true);
+    this.ahead = add(fill, M.first, -5, false); const top = b.zones[0], drawn = add(fill, this.mats.fill, .42, false), lines = b.edgeGeometry(), all = lines.instanceCount; this.hulls = add(MeshBatch.geometry(b.hull), M.hull, .42, true); const ink = add(lines, M.edge, .42, true); this.boards = add(MeshBatch.geometry(b.decals), this.mats.decal, .42, true);
     this.lift = off => { for (const [q, n] of [[drawn, top.fill], [this.hulls, top.hull], [this.boards, top.decal]] as const) q.geometry.setDrawRange(0, off ? n : Infinity); (ink.geometry as THREE.InstancedBufferGeometry).instanceCount = off ? top.edge : all; };
     this.grass = add(this.meadow(), keep(new THREE.ShaderMaterial({ uniforms: my, vertexShader: GRASS_VERT, fragmentShader: GRASS_FRAG, side: THREE.DoubleSide })), 1, true); this.tufts = (this.grass.geometry as THREE.InstancedBufferGeometry).instanceCount;
     { const x = new THREE.Mesh(fill, M.depth); x.frustumCulled = false; this.scene.add(x); const r = house.renderer, was = r.getRenderTarget(); r.setRenderTarget(rt); r.clear(); r.render(this.scene, cam); r.setRenderTarget(was); }   // nothing here moves, so its shadows are drawn once
-    house.group.add(this.group);
+    house.group.add(this.group); this.strip = new Dragstrip(house, this);
   }
 
   /* ================= building ================= */
@@ -158,17 +162,17 @@ export class Speedway {
     for (let i = 0; i < 7; i++) { const z = 23 - i * 6.2, x = YARD.x1 + .5; if (Math.abs(z - BRIDGE.z) < 5.4) continue; b.bar([[x, 0, z], [x, 4.6, z]], .035, hull(WHITE), 5); b.surface(6, 2, (u, v) => ({ p: [x, 4.5 - v * .85 - .1 * Math.sin(u * 5), z - u * 1.4 + .0], n: [1, 0, 0], c: [RED, GOLD, TEAL, '#6d58b0'][i % 4] }), {}); b.polyline([[x, 4.5, z], [x, 4.42, z - .7], [x, 4.6, z - 1.4], [x, 3.75, z - 1.4], [x, 3.57, z - .7], [x, 3.65, z]], true, true); col.add(x, z, .12, .12); }
     // trees
     const clear = (x: number, z: number, r: number) => farShore(x, z) > RIM + r && Math.abs(trackAt(x, z).side) > HALF + 1.4 + r && !(x > YARD.x0 - r && x < YARD.x1 + r && z > YARD.z0 - r && z < YARD.z1 + r) && !(x > 84 - r && x < 91 + r && z > -5 - r && z < 19 + r) && col.free(x, z, r + .4);
-    const tree = (x: number, z: number, s: number, c: string, t: string) => { const h = 2.2 * s; b.bar([[x, 0, z], [x + .12 * s, h * .6, z], [x - .05, h * 1.2, z + .08]], .17 * s, hull('#7d5334'), 7); for (const [dx, dy, dz, r] of [[0, 1.35, 0, 1.25], [.85, 1.05, .25, .85], [-.8, 1.1, -.2, .9], [.1, 1.05, .85, .8], [-.1, 1.95, -.1, .85]]) b.ball(r * s, r * .82 * s, r * s, x + dx * s, h * dy, z + dz * s, { c, top: t, fx: FX.LEAF, ink: 'hull' }, .09, 8); col.add(x, z, .42 * s, .42 * s); };
+    const tree = (x: number, z: number, s: number, c: string, t: string) => { if (onStrip(x, z, 2)) return; growTree(b, x, 0, z, s * 1.2, c, t, x * 3.1 + z, .25); col.add(x, z, .42 * s, .42 * s); };
     const r = seeded(23); let trees = 0; for (let q = 0; q < 900 && trees < 20; q++) { const x = 58 + r() * 106, z = -34 + r() * 78, s = .85 + r() * .55; if (!clear(x, z, 1.7) || this.stood.some(p => Math.hypot(p[0] - x, p[1] - z) < 7)) continue; this.stood.push([x, z]); trees++; const k = Math.floor(r() * 4); tree(x, z, s, ['#6f9a45', '#7f9f3e', '#5f8f4a', '#d98a3a'][k], ['#9dbf58', '#b0c564', '#8fb552', '#f0b455'][k]); }
-    for (let q = 0, n = 0; q < 600 && n < 22; q++) { const x = 56 + r() * 110, z = -38 + r() * 86, s = .8 + r() * .6; if (!clear(x, z, .9) || this.stood.some(p => Math.hypot(p[0] - x, p[1] - z) < 3)) continue; this.stood.push([x, z]); n++; for (const [dx, dz, k] of [[0, 0, .5], [.4, .1, .36], [-.38, .08, .4]]) b.ball(k * s, k * .8 * s, k * s, x + dx * s, k * .55 * s, z + dz * s, { c: LEAF, top: LEAF2, fx: FX.LEAF, ink: 'hull' }, .1, 7); Object.assign(col.add(x, z, 1.0 * s, .7 * s), { top: .6 * s }); }
+    for (let q = 0, n = 0; q < 600 && n < 22; q++) { const x = 56 + r() * 110, z = -38 + r() * 86, s = .8 + r() * .6; if (!clear(x, z, .9) || this.stood.some(p => Math.hypot(p[0] - x, p[1] - z) < 3)) continue; this.stood.push([x, z]); n++; if (onStrip(x, z, 1.2)) continue; if (n % 4) growBush(b, x, 0, z, s * 1.15, LEAF, LEAF2, x + z * 2.3, n % 4 === 1 ? ['#f7b2bd', '#fff3d6', '#ef7f6a'][n % 3] : undefined); else for (const [dx, dz, k] of [[0, 0, .5], [.52, .16, .26], [-.40, .28, .16]]) rock(b, x + dx * s, k * .25 * s, z + dz * s, k * 1.2 * s, k * .85 * s, k * s, x + dx, { moss: .7 }); Object.assign(col.add(x, z, 1.0 * s, .7 * s), { top: .6 * s }); }
     ([[52.2, -7.5, 1.4], [51.6, 13.5, 1.9], [54, 34, 2.4], [97, 49, .2], [135, -36.5, 3.4], [163, 9, 1.5], [158, 43, .8]] as [number, number, number][]).forEach(([x, z, yaw], i) => { b.at(x, groundAt(x, z), z, yaw, () => palm(b, 4.2 + (i % 3) * .4, 1.0, i * 1.3)); col.add(x, z, .34, .34); });
   }
-  private readonly stood: number[][] = [];
+  private readonly stood: number[][] = []; /** where the signs are in their picture */ readonly signs: Record<string, UV>; /** the straight road in the sea, for speed */ readonly strip: Dragstrip;
 
   /** Tufts of grass and flowers beside the track. */
   private meadow(): THREE.InstancedBufferGeometry {
     const rnd = seeded(41), at: number[] = [], tint: number[] = [], greens = ['#86a848', '#9dbb55', '#79a045', '#b0c564'], blooms = ['#fff3d6', '#f7b2bd', '#ffd86b', '#ef7f6a', '#cdb7f5'];
-    for (let i = 0, q = 0; i < 3400 && q < 30000; q++) { const x = SPEEDWAY.cx + (rnd() * 2 - 1) * SPEEDWAY.rx, z = SPEEDWAY.cz + (rnd() * 2 - 1) * SPEEDWAY.rz; if (farShore(x, z) < RIM + .2 || paved(x, z) || Math.abs(trackAt(x, z).side) < HALF + 1.0 || !this.house.collisions.free(x, z, .02)) continue; const patch = Math.sin(x * .33) + Math.sin(z * .37 + 1.3) + Math.sin((x + z) * .19); if (patch < -.1 + rnd() * .8) continue; const flower = rnd() < .14, c = hex(flower ? blooms[Math.floor((Math.sin(x * .2) + Math.cos(z * .25) + 2 + rnd() * 1.2) * 1.05) % 5] : greens[Math.floor(rnd() * 4)]); at.push(x, z, .19 + rnd() * .2, rnd()); tint.push(c[0], c[1], c[2], flower ? 1 : 0); i++; }
+    for (let i = 0, q = 0; i < 3400 && q < 30000; q++) { const x = SPEEDWAY.cx + (rnd() * 2 - 1) * SPEEDWAY.rx, z = SPEEDWAY.cz + (rnd() * 2 - 1) * SPEEDWAY.rz; if (farShore(x, z) < RIM + .2 || paved(x, z) && !onStrip(x, z) || Math.abs(trackAt(x, z).side) < HALF + 1.0 || !this.house.collisions.free(x, z, .02)) continue; const patch = Math.sin(x * .33) + Math.sin(z * .37 + 1.3) + Math.sin((x + z) * .19); if (patch < -.1 + rnd() * .8) continue; const flower = rnd() < .14, c = hex(flower ? blooms[Math.floor((Math.sin(x * .2) + Math.cos(z * .25) + 2 + rnd() * 1.2) * 1.05) % 5] : greens[Math.floor(rnd() * 4)]); if (onStrip(x, z, .3)) { rnd(); rnd(); i++; continue; } at.push(x, z, .19 + rnd() * .2, rnd()); tint.push(c[0], c[1], c[2], flower ? 1 : 0); i++; }
     const g = new THREE.InstancedBufferGeometry(), P: number[] = [], I: number[] = []; for (let i = 0; i < 5; i++) { const a = i * 1.257, r = .20 + .06 * (i % 2), h = .72 + .28 * ((i * 3) % 5) / 4, s = Math.sin(a), c = Math.cos(a), n = P.length / 3; P.push(s * .10 - c * .09, 0, c * .10 + s * .09, s * .10 + c * .09, 0, c * .10 - s * .09, s * r * 1.7, h, c * r * 1.7); I.push(n, n + 1, n + 2); } for (let i = 0; i < 5; i++) { const n = P.length / 3, a = i * 1.257, b = a + 1; P.push(0, 3.1, 0, Math.sin(a) * .26, 3.22, Math.cos(a) * .26, Math.sin(b) * .26, 3.22, Math.cos(b) * .26); I.push(n, n + 1, n + 2); }
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); g.setIndex(I); g.setAttribute('aAt', new THREE.InstancedBufferAttribute(new Float32Array(at), 4)); g.setAttribute('aTint', new THREE.InstancedBufferAttribute(new Float32Array(tint), 4)); g.instanceCount = at.length / 4; return g;
   }
@@ -179,8 +183,8 @@ export class Speedway {
   setQuality(high: boolean): void { (this.grass.geometry as THREE.InstancedBufferGeometry).instanceCount = high ? this.tufts : Math.round(this.tufts * .35); }
   /** Rests while it is out of the picture; from the house only the shapes are drawn. */
   update(camera: THREE.PerspectiveCamera, outdoors: boolean, night: number): void {
-    const c = camera.position; this.group.visible = outdoors && this.pyramid.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)).intersectsSphere(this.ball); this.detail = c.x > 33 || c.y > 24 && c.x > 20; for (const o of this.near) o.visible = this.detail; if (c.x < 54 && camera.matrixWorldInverse.elements[2] > .5) this.grass.visible = this.boards.visible = false;   // on the bridge, looking home
-    const L = this.lights, k = .25 + .75 * night; L[NIGHT * 4 + 3] = 1; L[(NIGHT + 1) * 4 + 3] = night > .3 ? 1 : 0; for (const [i, s] of [[NIGHT, k], [NIGHT + 1, night]]) { L[i * 4] = 1.0 * s; L[i * 4 + 1] = .78 * s; L[i * 4 + 2] = .46 * s; }
+    const c = camera.position; this.group.visible = outdoors && this.pyramid.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)).intersectsSphere(this.ball); this.detail = c.x > 33 || c.y > 24 && c.x > 20; this.ahead.visible = this.detail; for (const o of this.near) o.visible = this.detail; if (c.x < 54 && camera.matrixWorldInverse.elements[2] > .5) this.grass.visible = this.boards.visible = false;   // on the bridge, looking home
+    this.strip.update(camera, outdoors); const L = this.lights, k = .25 + .75 * night; L[NIGHT * 4 + 3] = 1; L[(NIGHT + 1) * 4 + 3] = night > .3 ? 1 : 0; for (const [i, s] of [[NIGHT, k], [NIGHT + 1, night]]) { L[i * 4] = 1.0 * s; L[i * 4 + 1] = .78 * s; L[i * 4 + 2] = .46 * s; }
   }
-  dispose(): void { this.own.forEach(o => o.dispose()); this.group.removeFromParent(); }
+  dispose(): void { this.strip.dispose(); this.own.forEach(o => o.dispose()); this.group.removeFromParent(); }
 }

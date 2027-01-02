@@ -1,10 +1,11 @@
 import { SHADOW_GLSL } from '../avatar/shaders';
 import { BONE, CEIL, ISLAND } from './layout';
 import { LIGHT_SLOTS } from './lights';
+import { HOUSE_LIGHT } from './houseLight';
+import { MAT, PBR_GLSL } from './materials';
 import { achievements } from '../data/portfolioData';
 
-/** Surface effects, chosen per vertex. */
-export const FX = { NONE: 0, LEAF: 1, PLANKS: 2, TILES: 3, CONCRETE: 4, CARPET: 5, GRASS: 6, GRAIN: 7, LED: 8, ROCK: 9, PAVING: 10, NEON: 11, GOLD: 12, SHINGLE: 13, BRICK: 14, GLOSS: 15, SAND: 16, FLAME: 17, ROAD: 18 } as const;
+export { FX } from './fx';
 
 const RIG = /* glsl */ `
   uniform mat4 uBones[${BONE.COUNT}]; uniform float uTime,uHopY; uniform vec4 uHop;   // a trophy that has just been won: which one, where it stands, how far it has turned
@@ -44,11 +45,11 @@ const NOISE = /* glsl */ `
 
 export const HOUSE_VERT = /* glsl */ `
   attribute vec4 aCol,aLamp,aLamp2,aSwitch,aMeta; ${RIG} ${VEIL_IN} uniform vec4 uLamp[${LIGHT_SLOTS}];   // every light: colour times brightness, and how far it is on
-  varying vec3 vN,vW,vO,vLamp; varying vec4 vCol; flat varying vec4 vMeta;
+  varying vec3 vN,vW,vO,vLamp; varying vec4 vCol; flat varying vec4 vMeta; flat varying vec3 vRx,vRy;   // vRx, vRy: how the thing is turned
   #ifdef DECAL
     varying vec2 vUv;
   #endif
-  void main(){ mat4 B; vec3 w=rig(position,aMeta,B); vN=mat3(B)*normal; vW=w; vO=position; vCol=aCol; vMeta=aMeta; int b=int(aSwitch.x+.5); 
+  void main(){ mat4 B; vec3 w=rig(position,aMeta,B); vN=mat3(B)*normal; vW=w; vO=position; vCol=aCol; vMeta=vec4(aMeta.xyz,aSwitch.z); vRx=B[0].xyz; vRy=B[1].xyz; int b=int(aSwitch.x+.5); 
     float fire=1.; if(abs(aMeta.y-17.)<.5){ fire=uLamp[int(aSwitch.y-.5)].w; { float id=aMeta.z, h=clamp((position.y-.05)*1.,0.,1.2); if(id>29.5){ float q=fract(uTime*(.34+.05*fract(id*.37))+id*.377); w+=vec3(sin(uTime*2.1+id*3.)*.16*q,q*1.35,cos(uTime*1.7+id*5.)*.16*q); }
       else { float t=uTime*(5.2+fract(id*.618)*2.4)+id*2.3, s=h*h; w.xz+=vec2(sin(t-position.y*5.),cos(t*.83-position.y*4.))*.085*s; w.y+=h*(.13*sin(t*1.35)+.07*sin(t*2.7+1.)); } } w.y-=(1.-fire)*max(0.,position.y-.05); vW=w; }   // every tongue licks in its own time, sparks rise and start again
     vLamp=uLamp[b].rgb*aLamp.x+uLamp[b+1].rgb*aLamp.y+uLamp[b+2].rgb*aLamp.z+uLamp[b+3].rgb*aLamp.w+uLamp[b+4].rgb*aLamp2.x+uLamp[b+5].rgb*aLamp2.y+uLamp[b+6].rgb*aLamp2.z+uLamp[b+7].rgb*aLamp2.w;
@@ -59,22 +60,15 @@ export const HOUSE_VERT = /* glsl */ `
     #endif
     gl_Position=fire<.05?vec4(2.,2.,2.,1.):projectionMatrix*viewMatrix*vec4(w,1.); ${veilEnd('.001')} }`;
 
-export const HOUSE_LIGHT = /* glsl */ `
-  uniform vec3 uKey,uKeyCol,uShadeCol,uRoomCol; uniform float uRoof;
-  float under(vec3 p){ float s=p.x<-5.5?5.5:p.x<5.5?8.:6.5; return uRoof*step(abs(p.x),13.)*step(-11.,p.z)*step(p.z,s)*step(p.y,${(CEIL + .06).toFixed(2)}); }   // 1 in a room with the roof on
-  float cover=0.;   // shade painted on the ground beforehand
-  vec3 lightAt(vec3 N,vec3 wp,vec3 lamp){ float room=under(wp+N*.12);
-    float ndl=dot(N,uKey), lit=smoothstep(.01,.05,ndl); if(lit>0.)lit*=1.-max(cover,shadowRaw(wp+N*.035));
-    vec3 L=mix(mix(uShadeCol,uRoomCol,room),uKeyCol,lit)*(.92+mix(.10,.05,room)*N.y);
-    return min(L+lamp,vec3(1.16)); }`;
+export { HOUSE_LIGHT };
 
 export const HOUSE_FRAG = /* glsl */ `
   uniform float uTime,uPx,uGlow,uAch[${achievements.length + 1}]; uniform sampler2D uAO,uCast; uniform vec4 uAORect,uCastRect; uniform vec3 uHaze;
-  varying vec3 vN,vW,vO,vLamp; varying vec4 vCol; flat varying vec4 vMeta;
+  varying vec3 vN,vW,vO,vLamp; varying vec4 vCol; flat varying vec4 vMeta; flat varying vec3 vRx,vRy;
   #ifdef DECAL
     varying vec2 vUv; uniform sampler2D uAtlas;
   #endif
-  ${SHADOW_GLSL} ${NOISE} ${HOUSE_LIGHT} ${VEIL_OUT}
+  ${SHADOW_GLSL} ${NOISE} ${HOUSE_LIGHT} ${VEIL_OUT} ${PBR_GLSL}
   float line(float x,float w){ float d=abs(fract(x-.5)-.5), f=fwidth(x); return (1.-smoothstep(w,w+f*1.2,d))*clamp(1.4-f*5.,0.,1.); }
   void main(){ PAINT_VEIL;
     vec3 N=normalize(vN), c=vCol.rgb; int fx=int(vMeta.y+.5); float glow=vCol.a, big=vn(vW.xz*.9+vW.y*1.3);
@@ -82,8 +76,9 @@ export const HOUSE_FRAG = /* glsl */ `
       vec4 tx=texture2D(uAtlas,vUv); if(tx.a<.35)discard; c=tx.rgb*c;
       c*=lightAt(N,vW,vLamp)*(1.-glow)+glow*uGlow;
     #else
-      vec2 g=vW.xz; float rough=1.;
-      if(fx==2){ float row=floor(g.y/.30), off=hash(vec2(row,3.))*7., k=floor((g.x+off)/1.9), t=hash(vec2(row,k)); c*=.90+.17*t; c*=.97+.06*vn(vec2(g.x*1.6,g.y*16.)); rough=1.-.34*max(line(g.y/.30,.022),line((g.x+off)/1.9,.005)); if(N.y<0.)rough=mix(1.,rough,.42); }
+      vec2 g=vW.xz; float rough=1.; int mt=int(vMeta.w+.5); vec3 sp=vO;
+      mat3 R=mat3(normalize(vRx),normalize(vRy),normalize(cross(vRx,vRy))); vec3 No=N*R, pdx=dFdx(vO), pdy=dFdy(vO), dn=fwidth(N);   // the normal as the thing itself sees it
+      if(fx==2){ float row=floor(g.y/.30), off=hash(vec2(row,3.))*7., k=floor((g.x+off)/1.9), t=hash(vec2(row,k)); sp+=vec3(t*7.3,0.,row*.37+t*3.1); c*=.90+.17*t; c*=.97+.06*vn(vec2(g.x*1.6,g.y*16.)); rough=1.-.34*max(line(g.y/.30,.022),line((g.x+off)/1.9,.005)); if(N.y<0.)rough=mix(1.,rough,.42); }
       else if(fx==3){ vec2 q=g/.72; float ck=mod(floor(q.x)+floor(q.y),2.); c*=mix(.93,1.05,ck); rough=1.-.20*max(line(q.x,.016),line(q.y,.016)); }
       else if(fx==4){ c*=.93+.12*vn(g*2.3); rough=1.-.20*max(line(g.x/2.4,.006),line(g.y/2.4,.006)); }
       else if(fx==5){ c*=.93+.12*hash(floor(g*22.)); vec2 q=abs(fract(g*2.2)-.5); c*=1.+.10*step(abs(q.x+q.y-.36),.045)*clamp(1.5-fwidth(g.x)*30.,0.,1.); }
@@ -92,11 +87,10 @@ export const HOUSE_FRAG = /* glsl */ `
       else if(fx==8){ float ph=hash(floor(vO.xy*31.)+floor(vO.zy*17.)), on=step(.38,fract(uTime*(.35+ph*1.4)+ph*7.)); c*=.25+on; glow*=on; }
       else if(fx==9){ c*=.84+.30*step(.5,vn(vec2(vW.x+vW.z,vW.y*2.2)*1.2)); }
       else if(fx==10){ vec2 q=g/vec2(1.15,.8); q.x+=.5*mod(floor(q.y),2.); c*=.90+.18*hash(floor(q)); rough=1.-.26*max(line(q.x,.03),line(q.y,.03)); }
-      else if(fx==13){ vec2 q=abs(N.z)>abs(N.x)?vec2(vW.x,vO.y):vec2(vW.z,vO.y); q/=vec2(.36,.155); float row=floor(q.y); q.x+=.5*mod(row,2.); vec2 f=fract(q); float t=hash(vec2(floor(q.x),row)), k=clamp(1.5-fwidth(q.y)*2.4,0.,1.);   // scalloped tiles
+      else if(fx==13){ vec2 q=abs(N.z)>abs(N.x)?vec2(vW.x,vO.y):vec2(vW.z,vO.y); q/=vec2(.36,.155); float row=floor(q.y); q.x+=.5*mod(row,2.); vec2 f=fract(q); float t=hash(vec2(floor(q.x),row)), k=clamp(1.5-fwidth(q.y)*2.4,0.,1.); sp+=vec3(t*5.1,t*3.7,t*2.3);   // scalloped tiles
         float lip=.22*(1.-sqrt(max(0.,1.-pow(abs(f.x*2.-1.),2.2)))); c*=mix(1.,.86+.26*t,.35+.65*k); rough=1.-k*(.42*(1.-smoothstep(lip+.02,lip+.10+fwidth(q.y),f.y))+.16*smoothstep(.55,1.,f.y)+.26*(1.-smoothstep(.02,.05+fwidth(q.x),min(f.x,1.-f.x)))*step(lip,f.y)); }
-      else if(fx==14){ vec2 q=vec2(abs(N.x)>.5?vW.z:vW.x,vO.y)/vec2(.30,.115); q.x+=.5*mod(floor(q.y),2.); c*=.84+.30*hash(floor(q)); rough=1.-.30*max(line(q.x,.03),line(q.y,.05)); }
-      else if(fx==12){ float a=uAch[int(vMeta.z+.5)]; c=mix(vec3(.36,.34,.40),c,a); float sp=smoothstep(.55,.62,dot(N,normalize(uKey+normalize(cameraPosition-vW)))); c+=vec3(.42,.34,.16)*sp*a; glow=max(glow,a*.22); }
-      else if(fx==15){ vec3 r=reflect(normalize(vW-cameraPosition),N); float h=r.y+.10*sin(r.x*3.+r.z*2.); c=mix(c,c*1.55+vec3(.10,.12,.16),smoothstep(.16,.19,h)*(1.-smoothstep(.50,.53,h))); c=mix(c,vec3(.93,.95,.98),smoothstep(.60,.62,h)*(1.-smoothstep(.68,.70,h))*.50); c*=mix(.80,1.,smoothstep(-.30,-.26,h)); }   // lacquer: hard bands of sky
+      else if(fx==14){ vec2 q=vec2(abs(N.x)>.5?vW.z:vW.x,vO.y)/vec2(.30,.115); q.x+=.5*mod(floor(q.y),2.); float t=hash(floor(q)); c*=.84+.30*t; sp+=vec3(t*5.1,t*3.7,t*2.3); rough=1.-.30*max(line(q.x,.03),line(q.y,.05)); }
+      else if(fx==12){ float a=uAch[int(vMeta.z+.5)]; c=mix(vec3(.36,.34,.40),c,a); glow=max(glow,a*.22); }
       else if(fx==16){ float wet=smoothstep(-.60,-.70,vW.y+(vn(g*.8)-.5)*.10), far=clamp(1.3-fwidth(g.x)*7.,0.,1.), wind=vn(g*.35)*3.;   // sand: wind ripples, warm patches, specks, dark where the sea has been
         float rip=sin((g.y*.8+g.x*.35)*7.5+wind*2.6+vn(g*1.3)*1.6); c*=1.+.045*far*(1.-wet)*smoothstep(.2,.9,rip)-.055*far*(1.-wet)*smoothstep(.3,.95,-rip); c=mix(c,c*vec3(1.05,1.01,.93),smoothstep(.55,.60,vn(g*.42+3.)));
         float sp=hash(floor(g*26.)); c*=1.-.16*far*step(.972,sp)+.12*far*step(sp,.018); c=mix(c,c*vec3(.70,.66,.66),wet*.85); c=mix(c,vec3(.95,.93,.86),.35*wet*smoothstep(.80,.88,vn(g*vec2(1.1,1.4)+uTime*.05))); }
@@ -104,12 +98,24 @@ export const HOUSE_FRAG = /* glsl */ `
       else if(fx==18){ float far=clamp(1.3-fwidth(g.x)*6.,0.,1.), sp=hash(floor(g*30.)); c*=.95+.07*vn(g*.7)+.05*vn(g*vec2(3.1,2.7)); c*=1.+far*(.16*step(.95,sp)-.12*step(sp,.06)); }   // asphalt: old patches and bright chippings
       if(fx==16||fx==6) cover=texture2D(uCast,(vW.xz-uCastRect.xy)/uCastRect.zw).r;
       c*=rough*(.955+.09*big);
-      vec3 L=lightAt(N,vW,vLamp);
+      vec3 L=lightAt(N,vW,vLamp), V=normalize(cameraPosition-vW), spec=vec3(0.);
+      float away=length(cameraPosition-vW), metal=M_METAL[mt], coat=M_COAT[mt];
+      if(mt!=${MAT.PLAIN}&&(away<(uFine>.5?34.:18.)||metal+coat>.5)){   // what it is made of: relief, tone, and light thrown back as that material does
+        Surf q=surf(mt,sp,No,pdx,pdy,uFine>.5&&away<8.); vec3 Np=normalize(R*q.n); if(dot(Np,V)<0.) Np=normalize(Np-V*dot(Np,V)*1.02); float room=under(vW+N*.12);
+        if(fx==12) metal*=uAch[int(vMeta.z+.5)];
+        c*=q.tone; L*=1.+1.15*(dot(Np,uKey)-dot(N,uKey))*(.35+.65*sunlit)+.45*(Np.y-N.y);
+        float rg=clamp(sqrt(q.rough*q.rough+min(dot(dn,dn)*.35,.30)),.05,1.);   // relief too fine to see turns into roughness instead of glitter
+        rg=mix(rg,min(1.,rg+.25),1.-rough);
+        if(rg<.74||metal+coat>.04){ vec3 f0=mix(vec3(.04),c,metal); bool lacquer=coat>.5;   // under lacquer only the sun finds the paint itself; the world is mirrored in the lacquer
+          vec3 env=envAt(reflect(-V,lacquer?normalize(mix(N,Np,.12)):Np),lacquer?.05:rg,room,uKeyCol,uShadeCol,mix(uRoomCol,min(uRoomCol+vLamp,vec3(1.1)),.6),uHaze)*mix(.62,1.,sunlit);
+          spec=shine(Np,V,uKey,f0,rg,sunlit,uKeyCol,vLamp,lacquer?uShadeCol*.35:env*mix(1.,clamp(q.tone,0.,1.15),.6)); if(lacquer) spec+=shine(N,V,uKey,vec3(.045),.07,sunlit,uKeyCol,vLamp,env);
+          c*=1.-.62*metal; }
+      }
       if(N.y>.5&&vW.y<.09&&vW.y>(fx==16?-1.2:-.3)){ vec2 a=(vW.xz-uAORect.xy)/uAORect.zw; L*=1.-texture2D(uAO,a).r*.62; }
       else if(abs(N.y)<.5&&vW.y<.6&&vW.y>-.1) L*=mix(.84,1.,smoothstep(0.,.55,vW.y));
       else if(uRoof>0.&&abs(N.y)<.5&&vW.y>2.2) L*=1.-.16*under(vW+N*.12)*smoothstep(2.35,${CEIL.toFixed(2)},vW.y);
       if(fx==1){ float up=dot(N,normalize(vec3(-.3,.9,.35)))+(vn(vO.xz*7.+vO.y*5.)-.5)*.75; c=mix(c*vec3(.72,.80,.84),c,smoothstep(-.25,-.18,up)); c=mix(c,c*vec3(1.24,1.18,.86),smoothstep(.52,.58,up)); }
-      c=mix(c*L,c*uGlow,glow);
+      c=mix(c*L+spec,c*uGlow,glow);
       c=mix(c,uHaze,smoothstep(-1.4,-8.,vW.y)*.92);
     #endif
     c*=1.+(hash(floor(gl_FragCoord.xy/uPx)+.5)-.5)*.045;

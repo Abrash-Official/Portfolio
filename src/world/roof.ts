@@ -3,6 +3,7 @@ import { FX } from './MeshBatch';
 import { CEIL, DOORS, DOOR_H, DOOR_W, GATE, ROOMS, WALLS, WALL_COL, WALL_H, WALL_LOW, WALL_T, roomAt } from './layout';
 import type { RoomId } from './layout';
 import { bulb } from './lights';
+import { ivy } from './procedural';
 import { DOOR_PANE, outward, windowDress, windowFrame, WINDOWS } from './windows';
 
 /** A solid box the third-person camera must not pass through. */
@@ -60,6 +61,9 @@ export function buildRoof(b: MeshBatch): Block[] {
   // timber corner posts, the outsides of the windows in the tall walls, and roses on a trellis where the skills hang indoors
   for (const [x, z] of [[-13, -11], [13, -11], [-13, 5.5], [13, 6.5], [-5.5, 8], [5.5, 8]]) b.box(.26, EAVE + .1, .26, x, -.1, z, { c: BEAM, fx: FX.GRAIN, seg: 1.4 });
   for (const v of WINDOWS) b.at(v.axis === 'x' ? v.c : v.at, 0, v.axis === 'x' ? v.at : v.c, outward(v), () => windowDress(b, v.w, v.y, v.h, v.paint)); b.at(6.4, 0, -11 - T / 2, Math.PI, () => trellis(b));
+  // ivy that has found its way up between the windows
+  b.at(0, 0, 8 + T / 2, 0, () => ivy(b, { from: [.25, .62], to: [-5.25, 1.42, 2.82], keep: [[-4.72, .66, -.40, 2.38], [1.5, 0, 3.8, 3.4]], seed: 4, length: 30 })); b.at(0, 0, 6.5 + T / 2, 0, () => ivy(b, { from: [9.1, 9.4], to: [5.75, 12.8, 2.82], keep: [[6.3, .86, 8.9, 2.15], [9.6, .86, 12.2, 2.15]], seed: 9, length: 22 }));
+  b.at(-13 - T / 2, 0, 0, -Math.PI / 2, () => ivy(b, { from: [-1.6, -.9], to: [-4.2, 2.0, 2.82], keep: [], seed: 14, length: 30, bloom: '#f7b2bd' })); b.at(13 + T / 2, 0, 0, Math.PI / 2, () => ivy(b, { from: [2.95, 3.2], to: [-.4, 7.2, 2.82], keep: [[-.25, .86, 2.25, 2.2], [3.65, .76, 6.55, 2.4]], seed: 21, length: 22 }));
 
   /* ---------- ceilings ---------- */
   for (const id of Object.keys(LID) as (keyof typeof LID)[]) {
@@ -109,8 +113,7 @@ export function buildRoof(b: MeshBatch): Block[] {
 /** Climbing roses on laths, against the wall behind the skill plaques. */
 function trellis(b: MeshBatch): void {
   const W = 3.6, H = 2.3, k: Look = { c: '#e2cfa8', ink: 'thin', bottom: true }; for (let i = 0; i <= 6; i++) b.box(.05, H, .03, i / 6 * W - W / 2, .10, .03, k); for (let i = 0; i < 5; i++) b.box(W + .1, .05, .03, 0, .30 + i * .47, .055, k);
-  for (const s of [-1, 1]) b.bar([[s * 1.5, 0, .10], [s * 1.35, .7, .10], [s * .95, 1.3, .10], [s * .35, 2.0, .10], [s * -.25, 2.25, .10]], .024, { c: '#6b4a2c', ink: 'none' }, 5, 10);
-  for (let i = 0; i < 34; i++) { const s = i % 2 ? 1 : -1, t = (i * .618) % 1, x = s * (1.5 - 1.7 * t * t) + Math.sin(i * 5.1) * .22, y = .25 + 2.05 * t + Math.cos(i * 3.7) * .12, r = .10 + .05 * Math.sin(i * 2.3); b.ball(r * 1.15, r, r * .8, x, y, .11, { c: i % 3 ? '#6f9a45' : '#5f8a3c', top: '#8fb552', fx: FX.LEAF, ink: 'hull' }, .1, 5); if (i % 3 === 0) b.ball(.055, .055, .045, x + .04, y + .04, .20, { c: ['#ef7f6a', '#f7b2bd', '#fff3d6'][(i / 3) % 3], ink: 'none' }, 0, 5); }
+  b.at(0, 0, .05, 0, () => ivy(b, { from: [-1.5, 1.5], to: [-1.9, 1.9, 2.5], keep: [], seed: 31, length: 34, bloom: '#ef7f6a' }));
 }
 
 /** An opening between two rooms, or a room and the garden. Doors count while they are not fully shut. */

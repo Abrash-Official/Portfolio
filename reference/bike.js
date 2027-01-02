@@ -27,13 +27,199 @@
    AS A PICTURE ON A PAGE: <iframe src="bike.html?embed"> is transparent, with no buttons.
    ===================================================================== */
 // src/reference/bikeModel.ts
-import * as THREE4 from "three";
+import * as THREE5 from "three";
 
 // src/world/MeshBatch.ts
-import * as THREE from "three";
+import * as THREE2 from "three";
 
-// src/world/shaders.ts
+// src/world/fx.ts
 var FX = { NONE: 0, LEAF: 1, PLANKS: 2, TILES: 3, CONCRETE: 4, CARPET: 5, GRASS: 6, GRAIN: 7, LED: 8, ROCK: 9, PAVING: 10, NEON: 11, GOLD: 12, SHINGLE: 13, BRICK: 14, GLOSS: 15, SAND: 16, FLAME: 17, ROAD: 18 };
+
+// src/world/materials.ts
+import * as THREE from "three";
+var MAT = {
+  PLASTER: 0,
+  WOOD: 1,
+  TILE: 2,
+  CONCRETE: 3,
+  FABRIC: 4,
+  CARPET: 5,
+  LEATHER: 6,
+  RUBBER: 7,
+  METAL: 8,
+  CHROME: 9,
+  PAINT: 10,
+  PLASTIC: 11,
+  ROCK: 12,
+  BRICK: 13,
+  CLAY: 14,
+  GRASS: 15,
+  SAND: 16,
+  ASPHALT: 17,
+  BARK: 18,
+  LEAF: 19,
+  CARBON: 20,
+  PLAIN: 21,
+  GOLD: 22,
+  /** wood whose grain runs upwards */
+  POST: 23
+};
+var TABLE = [
+  [1.1, 0.55, 0.5, 1, 0, 0],
+  [1.3, 0.65, 0.62, 1, 0, 0.1],
+  [0.9, 0.35, 0.4, 1, 0, 0.3],
+  [1.6, 0.7, 0.7, 1, 0, 0],
+  [0.1, 0.75, 0.5, 1, 0, 0],
+  [0.2, 0.85, 0.52, 1, 0, 0],
+  [0.22, 0.75, 0.55, 1, 0, 0.06],
+  [0.2, 0.55, 0.4, 1, 0, 0],
+  [0.45, 0.35, 0.45, 1, 0.85, 0],
+  [0.6, 0.1, 0.15, 1, 1, 0],
+  [0.3, 0.1, 0.18, 1, 0.25, 1],
+  [0.22, 0.3, 0.25, 1, 0, 0],
+  [1.5, 1.1, 0.9, 1, 0, 0],
+  [0.6, 0.8, 0.7, 1, 0, 0],
+  [0.5, 0.55, 0.6, 1, 0, 0],
+  [1.2, 0.8, 0.7, 1, 0, 0],
+  [0.7, 0.6, 0.4, 1, 0, 0],
+  [0.55, 0.9, 0.6, 1, 0, 0],
+  [0.7, 1.2, 1, 1, 0, 0],
+  [0.95, 1.1, 0.85, 1, 0, 0],
+  [0.055, 0.45, 0.7, 1, 0.1, 1],
+  [1, 0, 0, 1, 0, 0],
+  [0.35, 0.22, 0.3, 0.8, 1, 0],
+  [1.3, 0.7, 0.85, 1, 0, 0.1]
+];
+var LAYER = TABLE.map((_, i) => i === MAT.GOLD ? MAT.METAL : i === MAT.POST ? MAT.WOOD : i);
+var BY_FX = { [FX.LEAF]: MAT.LEAF, [FX.PLANKS]: MAT.WOOD, [FX.TILES]: MAT.TILE, [FX.CONCRETE]: MAT.CONCRETE, [FX.CARPET]: MAT.CARPET, [FX.GRASS]: MAT.GRASS, [FX.GRAIN]: MAT.WOOD, [FX.LED]: MAT.PLASTIC, [FX.ROCK]: MAT.ROCK, [FX.PAVING]: MAT.CONCRETE, [FX.NEON]: MAT.PLAIN, [FX.GOLD]: MAT.GOLD, [FX.SHINGLE]: MAT.CLAY, [FX.BRICK]: MAT.BRICK, [FX.GLOSS]: MAT.PAINT, [FX.SAND]: MAT.SAND, [FX.FLAME]: MAT.PLAIN, [FX.ROAD]: MAT.ASPHALT };
+function madeOf(fx, r, g, b, glow, soft2) {
+  const known = BY_FX[fx];
+  if (known !== void 0) return known;
+  if (glow > 0.25) return MAT.PLAIN;
+  const hi = Math.max(r, g, b), lo = Math.min(r, g, b), pale = hi - lo < 0.13 * hi + 0.012 && b >= r - 4e-3;
+  if (pale && hi > 0.74 && hi < 0.96) return MAT.CHROME;
+  if (pale && hi > 0.3) return hi < 0.96 ? MAT.METAL : soft2 ? MAT.FABRIC : MAT.PLASTER;
+  if (hi < 0.3) return MAT.PLASTIC;
+  return soft2 ? MAT.FABRIC : MAT.PLASTER;
+}
+var list = (k) => TABLE.map((t) => t[k].toFixed(3)).join(",");
+var PBR_GLSL = (
+  /* glsl */
+  `
+  uniform sampler2DArray uPbr; uniform float uFine,uNight;
+  const float M_SIZE[${TABLE.length}]=float[](${list(0)}), M_RELIEF[${TABLE.length}]=float[](${list(1)}), M_TONE[${TABLE.length}]=float[](${list(2)}), M_ROUGH[${TABLE.length}]=float[](${list(3)}), M_METAL[${TABLE.length}]=float[](${list(4)}), M_COAT[${TABLE.length}]=float[](${list(5)}), M_LAYER[${TABLE.length}]=float[](${LAYER.map((l) => l.toFixed(1)).join(",")});
+  struct Surf { vec3 n; float rough, tone; };
+  /* p: the spot on the thing itself, n: which way it faces there. Three flat projections, each only where it counts. */
+  /* dx, dy: how p changes from pixel to pixel. Worked out by the caller: inside an if it would make the card run both sides of it. */
+  Surf surf(int m,vec3 p,vec3 n,vec3 dx,vec3 dy,bool fine){
+    float s=1./M_SIZE[m], l=M_LAYER[m]; p*=s; dx*=s; dy*=s; if(m==${MAT.POST}||m==${MAT.BARK}){ p=p.yxz; n=n.yxz; dx=dx.yxz; dy=dy.yxz; }
+    vec3 w=abs(n); if(!fine) w=w.x>w.y&&w.x>w.z?vec3(1.,0.,0.):w.y>w.z?vec3(0.,1.,0.):vec3(0.,0.,1.); else { w*=w; w*=w; w*=w; } w/=w.x+w.y+w.z;
+    w*=step(.12,w); w/=w.x+w.y+w.z; float lod=max(0.,.25*log2(dot(dx,dx)*dot(dy,dy)+1e-20)+(textureSize(uPbr,0).x>300?9.:8.)-.1);   // halfway between the long and the short side of a pixel
+    vec3 t=vec3(0.); vec2 rt=vec2(0.);
+    if(w.x>.12){ vec4 q=textureLod(uPbr,vec3(p.zy,l),lod); q.xy=q.xy*2.-1.; t+=w.x*vec3(0.,q.y,q.x); rt+=w.x*q.zw; }
+    if(w.y>.12){ vec4 q=textureLod(uPbr,vec3(p.xz,l),lod); q.xy=q.xy*2.-1.; t+=w.y*vec3(q.x,0.,q.y); rt+=w.y*q.zw; }
+    if(w.z>.12){ vec4 q=textureLod(uPbr,vec3(p.xy,l),lod); q.xy=q.xy*2.-1.; t+=w.z*vec3(q.x,q.y,0.); rt+=w.z*q.zw; }
+    n=n-t*M_RELIEF[m]*1.6; if(m==${MAT.POST}||m==${MAT.BARK}) n=n.yxz;
+    return Surf(normalize(n),clamp(rt.x*M_ROUGH[m],.05,1.),mix(1.,rt.y*2.,M_TONE[m])); }
+  /* what a shiny thing sees: sky, a bright horizon, the ground; softer the rougher it is. Indoors: a pale ceiling and a row of windows. */
+  vec3 envAt(vec3 r,float rough,float room,vec3 sun,vec3 shade,vec3 inside,vec3 haze){
+    vec3 outside=vec3(0.), indoors=vec3(0.);
+    if(room<.99){ float soft=.02+rough*.9, up=smoothstep(-soft,soft,r.y+.10*(1.-rough)*sin(r.x*3.+r.z*2.)-.02);
+    vec3 zen=mix(vec3(.52,.74,.90),vec3(.10,.13,.34),uNight), land=shade*vec3(.50,.45,.42), sky=mix(haze,zen,smoothstep(-.05,.75+rough*.4,r.y));
+    sky+=(1.-rough)*.30*(1.-uNight)*smoothstep(.60,.66,r.y)*(1.-smoothstep(.76,.84,r.y));   // a bank of cloud
+    outside=mix(land,sky,up); }
+    if(room>.01){ float a=atan(r.x,r.z)*1.9099, pane=smoothstep(.5,.5-.06-rough*.44,abs(fract(a)-.5)*1.25)*smoothstep(-.10-rough*.3,.02,r.y)*(1.-smoothstep(.42,.50+rough*.4,r.y));
+    indoors=inside*(.50+.34*smoothstep(-.6,.9,r.y))+mix(vec3(1.,.93,.78),vec3(.16,.20,.42),uNight)*pane*.55*(1.-.6*rough); }
+    return mix(outside,indoors,room); }
+  float ggx(float nh,float a){ float d=(nh*a*a-nh)*nh+1.; return a*a/(3.1416*d*d+1e-5); }
+  /* light thrown back: the sun as a highlight, everything else as a reflection. base: its colour, lit: is the sun on it, lamp: what the lamps give here */
+  vec3 shine(vec3 n,vec3 v,vec3 key,vec3 f0,float rough,float lit,vec3 sun,vec3 lamp,vec3 env){
+    vec3 h=normalize(v+key); float a=max(rough*rough,.004), nv=clamp(dot(n,v),.02,1.), nl=clamp(dot(n,key),0.,1.), k=a*.5, vis=.25/((nl*(1.-k)+k)*(nv*(1.-k)+k)+1e-4), f=pow(1.-clamp(dot(v,h),0.,1.),5.);
+    vec3 c=min(ggx(clamp(dot(n,h),0.,1.),a)*vis*nl,6.)*(f0+(1.-f0)*f)*sun*lit;
+    vec3 hl=normalize(v+vec3(0.,1.,0.)); c+=min(ggx(clamp(dot(n,hl),0.,1.),max(a,.03)),4.)*.22*f0*lamp;   // lamps hang overhead
+    vec3 fe=f0+(max(vec3(1.-rough),f0)-f0)*pow(1.-nv,5.); return c+env*fe*mix(1.,.55,rough); }`
+);
+var DRAW = (
+  /* glsl */
+  `
+  precision highp float; varying vec2 vUv;
+  float h1(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+  vec2 h2(vec2 p){ vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973)); q+=dot(q,q.yzx+33.33); return fract((q.xx+q.yz)*q.zy); }
+  /* everything repeats after n cells, so the tiles join */
+  float no(vec2 p,vec2 n){ vec2 i=floor(p), f=p-i; f=f*f*f*(f*(f*6.-15.)+10.); vec2 a=mod(i,n), b=mod(i+1.,n); return mix(mix(h1(a),h1(vec2(b.x,a.y)),f.x),mix(h1(vec2(a.x,b.y)),h1(b),f.x),f.y); }
+  float fbm(vec2 u,vec2 n,int o){ float s=0., a=.5, t=0.; for(int i=0;i<6;i++){ if(i>=o)break; s+=a*no(u*n+float(i)*0.,n); t+=a; a*=.5; n*=2.; } return s/t; }
+  /* nearest and second nearest of scattered points, and a number of its own for each */
+  vec3 cells(vec2 u,vec2 n,float jit){ vec2 p=u*n, i=floor(p), f=p-i; vec3 r=vec3(9.,9.,0.); for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 g=vec2(x,y), c=mod(i+g,n), o=.5+(h2(c)-.5)*jit, d=g+o-f; float l=dot(d,d); if(l<r.x) r=vec3(l,r.x,h1(c+7.)); else if(l<r.y) r.y=l; } return vec3(sqrt(r.xy),r.z); }
+  float ridge(vec2 u,vec2 n,int o){ float s=0., a=.5, t=0.; for(int i=0;i<6;i++){ if(i>=o)break; s+=a*(1.-abs(no(u*n,n)*2.-1.)); t+=a; a*=.5; n*=2.; } return s/t; }
+  /* height, roughness, tone (.5 = as it is) */
+  vec3 make(vec2 u){
+    #if LAYER==${MAT.PLASTER}
+       float a=fbm(u,vec2(5.),5), b=fbm(u+.3,vec2(28.),3), s=ridge(u,vec2(3.,9.),3); return vec3(a*.55+b*.25+s*.30,.80+.14*b,.46+.08*a);
+    #endif
+    #if LAYER==${MAT.WOOD}
+       float w=fbm(u,vec2(2.,4.),4), y=u.y*9.+w*3.2, r=fract(y), ring=smoothstep(0.,.72,r)*(1.-smoothstep(.80,1.,r)), fib=no(u*vec2(6.,220.),vec2(6.,220.)), pore=smoothstep(.74,.92,no(u*vec2(14.,160.)+3.,vec2(14.,160.)));
+      vec2 k=u-vec2(.31,.62); k=abs(k); k=min(k,1.-k); float kn=length(k*vec2(5.,11.)), knot=exp(-kn*kn*1.6); return vec3(ring*.35+fib*.22-pore*.5-knot*.35,.50+.16*pore+.10*(1.-ring),.47+.13*(ring-.5)+.07*(fib-.5)-.12*pore-.20*knot*(.6+.4*sin(kn*22.)));
+    #endif
+    #if LAYER==${MAT.TILE}
+       float a=fbm(u,vec2(3.),4), v=ridge(u+.2,vec2(3.,2.),5); return vec3(a*.30,.15+.16*fbm(u,vec2(9.),3),.50+.05*(a-.5)-.14*smoothstep(.80,.95,v));
+    #endif
+    #if LAYER==${MAT.CONCRETE}
+       float a=fbm(u,vec2(4.),6), p=smoothstep(.24,.10,cells(u,vec2(34.),1.).x)*step(.72,cells(u,vec2(34.),1.).z), g=no(u*190.,vec2(190.)); return vec3(a*.5+g*.10-p*.7,.76+.16*a,.44+.13*a+.04*(g-.5)-.16*p);
+    #endif
+    #if LAYER==${MAT.FABRIC}
+       vec2 p=u*vec2(16.), i=floor(p), f=p-i; float over=mod(i.x+i.y,2.), a=sin(f.x*3.1416), b=sin(f.y*3.1416), th=over>.5?a*(.55+.45*b):b*(.55+.45*a), fz=no((over>.5?u.yx:u)*vec2(240.,60.),vec2(240.,60.)); return vec3(th*.8+fz*.16,.86+.10*(1.-th),.38+.16*th+.06*(fz-.5)+.05*(h1(mod(i,16.))-.5));
+    #endif
+    #if LAYER==${MAT.CARPET}
+       vec3 c=cells(u,vec2(22.),.9); float t=1.-smoothstep(0.,.75,c.x), f=no(u*150.,vec2(150.)); return vec3(t*.9+f*.25,.95,.34+.22*t+.07*(f-.5)+.06*(c.z-.5));
+    #endif
+    #if LAYER==${MAT.LEATHER}
+       vec3 c=cells(u+(fbm(u,vec2(6.),3)-.5)*.05,vec2(20.),1.); float e=smoothstep(0.,.30,c.y-c.x), w=ridge(u,vec2(3.),3); return vec3(e*.7+.3*(1.-c.x)-.5*smoothstep(.86,.97,w),.40+.24*(1.-e)+.08*c.z,.44+.09*e-.07*smoothstep(.86,.97,w));
+    #endif
+    #if LAYER==${MAT.RUBBER}
+       float a=no(u*120.,vec2(120.)), b=fbm(u,vec2(6.),4); return vec3(a*.3+b*.3,.72+.16*b,.47+.06*a);
+    #endif
+    #if LAYER==${MAT.METAL}
+       float s=no(u*vec2(3.,260.),vec2(3.,260.))*.6+no(u*vec2(7.,140.),vec2(7.,140.))*.4, d=fbm(u,vec2(5.),4), sc=smoothstep(.965,1.,ridge(u*1.,vec2(4.,3.),2)); return vec3(s*.35-sc*.5,.27+.16*s+.12*d,.46+.07*s-.04*d);
+    #endif
+    #if LAYER==${MAT.CHROME}
+       float d=fbm(u,vec2(4.),5); return vec3(d*.12,.07+.10*smoothstep(.52,.75,d),.49+.02*d);
+    #endif
+    #if LAYER==${MAT.PAINT}
+       vec3 c=cells(u,vec2(150.),1.); float o=fbm(u,vec2(20.),2); return vec3(c.z*.16+o*.10,.34,.47+.06*c.z);
+    #endif
+    #if LAYER==${MAT.PLASTIC}
+       vec3 c=cells(u,vec2(64.),1.); return vec3((1.-c.x)*.45,.46+.12*c.x,.48+.03*(1.-c.x));
+    #endif
+    #if LAYER==${MAT.ROCK}
+       vec3 c=cells(u+(fbm(u,vec2(4.),4)-.5)*.16,vec2(4.),1.), d=cells(u+(fbm(u+.5,vec2(8.),3)-.5)*.10,vec2(11.),1.); float r=ridge(u,vec2(4.),6), e=smoothstep(0.,.10,c.y-c.x)*.6+smoothstep(0.,.10,d.y-d.x)*.4; return vec3(r*.55+e*.35+c.z*.25,.74+.18*r,.34+.16*r+.07*e+.08*(c.z-.5));
+    #endif
+    #if LAYER==${MAT.BRICK}
+       float a=fbm(u,vec2(6.),5), p=smoothstep(.34,.12,cells(u,vec2(18.),1.).x)*step(.55,cells(u,vec2(18.),1.).z); return vec3(a*.6-p*.55,.84+.10*a,.42+.16*a-.13*p);
+    #endif
+    #if LAYER==${MAT.CLAY}
+       float a=fbm(u,vec2(5.),5), g=no(u*130.,vec2(130.)), l=fbm(u+.6,vec2(3.),4); return vec3(a*.5+g*.14,.66+.20*a,.43+.14*a+.04*(g-.5)-.10*smoothstep(.58,.70,l));
+    #endif
+    #if LAYER==${MAT.GRASS}
+       float s=0.,q=0.; for(int i=0;i<4;i++){ float an=float(i)*.9-1.3; vec2 n=vec2(12.,12.); vec3 c=cells(vec2(u.x+floor(an*2.)*u.y*0.+float(i)*.17,u.y+float(i)*.29),n,1.); float b=max(0.,1.-abs(dot((u*n-floor(u*n)-.5),vec2(cos(an),sin(an))))*3.); s=max(s,(1.-c.x)*.7+b*.2*c.z); q+=c.z*.25; } float f=no(u*vec2(150.,40.),vec2(150.,40.)); return vec3(s+f*.35,.82,.33+.17*s+.09*(f-.5)+.07*(q-.5));
+    #endif
+    #if LAYER==${MAT.SAND}
+       float a=no(u*210.,vec2(210.)), b=fbm(u,vec2(6.),4); vec3 c=cells(u,vec2(70.),1.); return vec3(a*.35+b*.5+.25*(1.-c.x)*step(.8,c.z),.84+.08*a,.44+.07*a+.06*b);
+    #endif
+    #if LAYER==${MAT.ASPHALT}
+       vec3 c=cells(u,vec2(36.),1.), d=cells(u+.4,vec2(80.),1.); float s=(1.-smoothstep(.15,.62,c.x))*.7+(1.-smoothstep(.1,.6,d.x))*.3; return vec3(s,.78+.16*(1.-s)-.10*c.z,.37+.16*s+.10*(c.z-.5));
+    #endif
+    #if LAYER==${MAT.BARK}
+       float w=fbm(u,vec2(3.,5.),4), r=ridge(u+vec2(0.,w*.14),vec2(3.,14.),4), c=smoothstep(.55,.80,r), x=no(u*vec2(22.,60.),vec2(22.,60.)); return vec3(c*.9+x*.22,.88,.28+.24*c+.08*(x-.5));
+    #endif
+    #if LAYER==${MAT.LEAF}
+       float s=0., t=0.; for(int i=0;i<3;i++){ vec2 n=vec2(9.+float(i)*3.), p=fract(u+float(i)*.37)*n, k=floor(p); for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 g=k+vec2(x,y), q=mod(g,n), o=h2(q+float(i)*19.); float a=6.283*h1(q+3.+float(i)*5.); vec2 d=p-g-o; d=vec2(d.x*cos(a)+d.y*sin(a),d.y*cos(a)-d.x*sin(a)); float l=1.-length(d*vec2(1.25,2.5+d.x*1.2)); if(l>0.){ float z=.25+.25*float(i)+.25*h1(q+11.)+.16*l-.10*exp(-abs(d.y)*26.); if(z>s){ s=z; t=h1(q+23.); } } } } return vec3(s,.52+.10*t,.24+.30*s+.12*(t-.5));
+    #endif
+    #if LAYER==${MAT.CARBON}
+       vec2 p=u*8., i=floor(p), f=p-i; float over=step(mod(i.x+i.y,4.),1.5), a=over>.5?sin(f.x*3.1416):sin(f.y*3.1416); return vec3(a*.5,.34,.34+.20*over+.06*a);
+    #endif
+    return vec3(.5,.9,.5); }
+  void main(){ gl_FragColor=vec4(make(vUv),1.); }`
+);
 
 // src/world/MeshBatch.ts
 var cache = /* @__PURE__ */ new Map();
@@ -83,12 +269,12 @@ var MeshBatch = class {
   veil = 0;
   /** Parts of the house that can be drawn on their own, in the order they were built. */
   zones = [];
-  m = new THREE.Matrix4();
+  m = new THREE2.Matrix4();
   stack = [];
-  v = new THREE.Vector3();
-  n = new THREE.Vector3();
-  t = new THREE.Matrix4();
-  e = new THREE.Euler();
+  v = new THREE2.Vector3();
+  n = new THREE2.Vector3();
+  t = new THREE2.Matrix4();
+  e = new THREE2.Euler();
   /** From here on, everything built belongs to the zone `name`. */
   begin(name) {
     this.zones.push({ name, fill: this.fill.idx.length, hull: this.hull.idx.length, decal: this.decals.idx.length, edge: this.edgeMeta.length / 4 });
@@ -102,12 +288,13 @@ var MeshBatch = class {
     this.m.copy(this.stack.pop());
   }
   /** Everything built inside `fn` can dissolve together, as one thing. */
-  veiled(fn) {
+  veiled(fn, leaves) {
     this.veil = this.veils.length + 1;
     const { idx, marks, pos } = this.fill, from = marks.length, start = idx.length;
     fn();
+    const veil = this.veil, end = idx.length, cuts = [.../* @__PURE__ */ new Set([start, ...marks.slice(from), end])];
     this.veil = 0;
-    const cuts = [.../* @__PURE__ */ new Set([start, ...marks.slice(from), idx.length])], parts = [];
+    const parts = [];
     for (let i = 0; i < cuts.length - 1; i++) {
       const q = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
       for (let j = cuts[i]; j < cuts[i + 1]; j++) for (let a = 0; a < 3; a++) {
@@ -118,9 +305,14 @@ var MeshBatch = class {
       parts.push(q);
     }
     this.veils.push(parts);
-    const tri = new Float32Array((idx.length - start) * 3);
-    for (let j = start, k = 0; j < idx.length; j++) for (let a = 0; a < 3; a++) tri[k++] = pos[idx[j] * 3 + a];
+    const tri = new Float32Array((end - start) * 3);
+    for (let j = start, k = 0; j < end; j++) for (let a = 0; a < 3; a++) tri[k++] = pos[idx[j] * 3 + a];
     this.solids.push(tri);
+    if (leaves) {
+      this.veil = veil;
+      leaves();
+      this.veil = 0;
+    }
   }
   /** Everything drawn in here, its ink too, belongs to trophy number `n`. */
   asTrophy(n, fn) {
@@ -129,6 +321,15 @@ var MeshBatch = class {
     this.trophy = 0;
   }
   trophy = 0;
+  /** Everything built in here is made of this, unless it says otherwise itself. */
+  of(mat, fn) {
+    const was = this.made;
+    this.made = mat;
+    fn();
+    this.made = was;
+  }
+  made = void 0;
+  soft = false;
   withBone(bone, fn) {
     const b = this.bone;
     this.bone = bone;
@@ -136,7 +337,7 @@ var MeshBatch = class {
     this.bone = b;
   }
   world(x, y, z) {
-    return new THREE.Vector3(x, y, z).applyMatrix4(this.m);
+    return new THREE2.Vector3(x, y, z).applyMatrix4(this.m);
   }
   vert(b, x, y, z, nx, ny, nz, c, k, u = 0, w = 0) {
     const p = this.v.set(x, y, z).applyMatrix4(this.m), n = this.n.set(nx, ny, nz).transformDirection(this.m), i = b.count;
@@ -147,7 +348,7 @@ var MeshBatch = class {
     const l = this.lampAt(p.x, p.y, p.z, n.x, n.y, n.z);
     b.lamp.push(l[0], l[1], l[2], l[3]);
     b.lamp2.push(l[4] ?? 0, l[5] ?? 0, l[6] ?? 0, l[7] ?? 0);
-    b.sw.push(l[8] ?? 0, k.lamp ?? 0, 0, 0);
+    b.sw.push(l[8] ?? 0, k.lamp ?? 0, k.mat ?? this.made ?? madeOf(k.fx ?? 0, c[0], c[1], c[2], k.glow ?? 0, this.soft), 0);
     if (b === this.decals) b.uv.push(u, w);
     return i;
   }
@@ -215,6 +416,7 @@ var MeshBatch = class {
   /** A soft box with rounded edges of radius r. */
   rbox(w, h, d, x, y, z, r, k, puff = 0) {
     this.fill.marks.push(this.fill.idx.length);
+    this.soft = puff > 0;
     r = Math.min(r, w / 2 - 1e-3, h / 2 - 1e-3, d / 2 - 1e-3);
     const s = 2, cy = y + h / 2, C = hex(k.c), T = k.top ? hex(k.top) : C;
     const ax = (half) => {
@@ -252,6 +454,7 @@ var MeshBatch = class {
     if (k.bottom) face(2, 0, 1, -1);
     face(1, 2, 0, 1);
     face(1, 2, 0, -1);
+    this.soft = false;
   }
   /** A surface of revolution about y: profile is [radius, height] from bottom to top. */
   lathe(profile, x, y, z, k, seg = 14, smoothShade = true) {
@@ -334,12 +537,12 @@ var MeshBatch = class {
   /** A round bar bent along points. */
   bar(pts, r, k, seg = 7, steps = 0) {
     this.fill.marks.push(this.fill.idx.length);
-    const c = pts.length === 2 ? new THREE.LineCurve3(new THREE.Vector3(...pts[0]), new THREE.Vector3(...pts[1])) : new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(p[0], p[1], p[2])), false, "centripetal");
-    const nv = steps || (pts.length === 2 ? 1 : (pts.length - 1) * 4), C = hex(k.c), n = new THREE.Vector3(0.31, 0.83, 0.46), fb = this.fill.count, hb = this.hull.count;
+    const c = pts.length === 2 ? new THREE2.LineCurve3(new THREE2.Vector3(...pts[0]), new THREE2.Vector3(...pts[1])) : new THREE2.CatmullRomCurve3(pts.map((p) => new THREE2.Vector3(p[0], p[1], p[2])), false, "centripetal");
+    const nv = steps || (pts.length === 2 ? 1 : (pts.length - 1) * 4), C = hex(k.c), n = new THREE2.Vector3(0.31, 0.83, 0.46), fb = this.fill.count, hb = this.hull.count;
     for (let j = 0; j <= nv; j++) {
       const p = c.getPointAt(j / nv), t = c.getTangentAt(j / nv);
       n.addScaledVector(t, -n.dot(t)).normalize();
-      const q = new THREE.Vector3().crossVectors(t, n);
+      const q = new THREE2.Vector3().crossVectors(t, n);
       for (let i = 0; i <= seg; i++) {
         const a = i / seg * Math.PI * 2, x = n.x * Math.cos(a) + q.x * Math.sin(a), y = n.y * Math.cos(a) + q.y * Math.sin(a), z = n.z * Math.cos(a) + q.z * Math.sin(a);
         this.vert(this.fill, p.x + x * r, p.y + y * r, p.z + z * r, x, y, z, C, k);
@@ -383,7 +586,7 @@ var MeshBatch = class {
       face([[j, i], [j, e], [j + 1, e], [j + 1, i]], (m, f) => dot(sub(m, c), f));
     }
     for (const [j, o] of [[0, 1], [rings.length - 1, rings.length - 2]]) {
-      const w = sub(mid[j], mid[o]), tris = THREE.ShapeUtils.triangulateShape(rings[j].map((p) => new THREE.Vector2(p[0], p[1])), []);
+      const w = sub(mid[j], mid[o]), tris = THREE2.ShapeUtils.triangulateShape(rings[j].map((p) => new THREE2.Vector2(p[0], p[1])), []);
       for (const t of tris) face(t.map((i) => [j, i]), (_m, f) => dot(w, f), j && cap ? hex(cap) : void 0);
     }
     const round = /* @__PURE__ */ new Map();
@@ -413,7 +616,7 @@ var MeshBatch = class {
   /** A flat outline pushed out along z: for stars, cups' handles, signs. pts run anticlockwise seen from +z. */
   extrude(pts, depth, x, y, z, k) {
     this.fill.marks.push(this.fill.idx.length);
-    const C = hex(k.c), S = k.px ? hex(k.px) : C, shape = THREE.ShapeUtils.triangulateShape(pts.map((p) => new THREE.Vector2(p[0], p[1])), []), z1 = z + depth / 2, z0 = z - depth / 2, n = pts.length, I = this.fill.idx;
+    const C = hex(k.c), S = k.px ? hex(k.px) : C, shape = THREE2.ShapeUtils.triangulateShape(pts.map((p) => new THREE2.Vector2(p[0], p[1])), []), z1 = z + depth / 2, z0 = z - depth / 2, n = pts.length, I = this.fill.idx;
     for (const s of [1, -1]) {
       const b = this.fill.count;
       for (const p of pts) this.vert(this.fill, x + p[0], y + p[1], s > 0 ? z1 : z0, 0, 0, s, C, k);
@@ -484,6 +687,18 @@ var MeshBatch = class {
       if ((u[1] * v2[2] - u[2] * v2[1]) * n[0] + (u[2] * v2[0] - u[0] * v2[2]) * n[1] + (u[0] * v2[1] - u[1] * v2[0]) * n[2] > 0) this.fill.idx.push(at[a], at[b], at[c]);
       else this.fill.idx.push(at[a], at[c], at[b]);
     }
+  }
+  /** A grown shape: corners with a normal and a colour each, and its triangles. */
+  mesh(P, N, C, I, k) {
+    this.fill.marks.push(this.fill.idx.length);
+    const at = P.map((p, i) => this.vert(this.fill, p[0], p[1], p[2], N[i][0], N[i][1], N[i][2], C[i], k));
+    for (const i of I) this.fill.idx.push(at[i]);
+  }
+  /** The ink line round a grown shape. */
+  shell(P, N, I) {
+    const b = this.hull.count;
+    P.forEach((p, i) => this.hullVert(p[0], p[1], p[2], N[i][0], N[i][1], N[i][2]));
+    for (const i of I) this.hull.idx.push(b + i);
   }
   /** Cuts holes into what was drawn since `from`. `see` lays a corner flat ([u, v]), `hit` says whether a triangle round this point with this normal belongs to the skin that is being cut, `T` are the triangles of the hole. */
   cut(from, T, see, hit) {
@@ -604,50 +819,50 @@ var MeshBatch = class {
   }
   /* ---------- output ---------- */
   static geometry(b) {
-    const g = new THREE.BufferGeometry(), n = b.count, u8 = (a, s) => {
+    const g = new THREE2.BufferGeometry(), n = b.count, u8 = (a, s) => {
       const o = new Uint8Array(a.length);
       for (let i = 0; i < a.length; i++) o[i] = Math.max(0, Math.min(255, Math.round(a[i] * s)));
       return o;
     };
-    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(b.pos), 3));
+    g.setAttribute("position", new THREE2.BufferAttribute(new Float32Array(b.pos), 3));
     const N = new Int8Array(n * 4);
     for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) N[i * 4 + k] = Math.round(b.nor[i * 3 + k] * 127);
-    g.setAttribute("normal", new THREE.BufferAttribute(N, 4, true));
-    if (b.col.length) g.setAttribute("aCol", new THREE.BufferAttribute(u8(b.col, 255), 4, true));
+    g.setAttribute("normal", new THREE2.BufferAttribute(N, 4, true));
+    if (b.col.length) g.setAttribute("aCol", new THREE2.BufferAttribute(u8(b.col, 255), 4, true));
     if (b.lamp.length) {
-      g.setAttribute("aLamp", new THREE.BufferAttribute(u8(b.lamp, 255), 4, true));
-      g.setAttribute("aLamp2", new THREE.BufferAttribute(u8(b.lamp2, 255), 4, true));
-      g.setAttribute("aSwitch", new THREE.BufferAttribute(u8(b.sw, 1), 4, false));
+      g.setAttribute("aLamp", new THREE2.BufferAttribute(u8(b.lamp, 255), 4, true));
+      g.setAttribute("aLamp2", new THREE2.BufferAttribute(u8(b.lamp2, 255), 4, true));
+      g.setAttribute("aSwitch", new THREE2.BufferAttribute(u8(b.sw, 1), 4, false));
     }
-    if (b.meta.length) g.setAttribute("aMeta", new THREE.BufferAttribute(u8(b.meta, 1), 4, false));
-    if (b.uv.length) g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(b.uv), 2));
-    g.setIndex(n > 65535 ? new THREE.BufferAttribute(new Uint32Array(b.idx), 1) : new THREE.BufferAttribute(new Uint16Array(b.idx), 1));
+    if (b.meta.length) g.setAttribute("aMeta", new THREE2.BufferAttribute(u8(b.meta, 1), 4, false));
+    if (b.uv.length) g.setAttribute("uv", new THREE2.BufferAttribute(new Float32Array(b.uv), 2));
+    g.setIndex(n > 65535 ? new THREE2.BufferAttribute(new Uint32Array(b.idx), 1) : new THREE2.BufferAttribute(new Uint16Array(b.idx), 1));
     return g;
   }
   edgeGeometry(from = 0, to = this.edgeMeta.length / 4) {
-    const g = new THREE.InstancedBufferGeometry();
-    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array([0, -1, 0, 1, -1, 0, 0, 1, 0, 1, 1, 0]), 3));
+    const g = new THREE2.InstancedBufferGeometry();
+    g.setAttribute("position", new THREE2.BufferAttribute(new Float32Array([0, -1, 0, 1, -1, 0, 0, 1, 0, 1, 1, 0]), 3));
     g.setIndex([0, 1, 2, 1, 3, 2]);
-    g.setAttribute("aA", new THREE.InstancedBufferAttribute(new Float32Array(this.edgeA.slice(from * 3, to * 3)), 3));
-    g.setAttribute("aB", new THREE.InstancedBufferAttribute(new Float32Array(this.edgeB.slice(from * 3, to * 3)), 3));
-    g.setAttribute("aMeta", new THREE.InstancedBufferAttribute(new Uint8Array(this.edgeMeta.slice(from * 4, to * 4)), 4));
+    g.setAttribute("aA", new THREE2.InstancedBufferAttribute(new Float32Array(this.edgeA.slice(from * 3, to * 3)), 3));
+    g.setAttribute("aB", new THREE2.InstancedBufferAttribute(new Float32Array(this.edgeB.slice(from * 3, to * 3)), 3));
+    g.setAttribute("aMeta", new THREE2.InstancedBufferAttribute(new Uint8Array(this.edgeMeta.slice(from * 4, to * 4)), 4));
     g.instanceCount = to - from;
     return g;
   }
 };
 
 // src/world/bikeFrame.ts
-import * as THREE2 from "three";
-var STEM = new THREE2.Vector3(0, 0.86, 0.41);
-var RAKE = new THREE2.Vector3(0, 0.56, -0.3).normalize();
+import * as THREE3 from "three";
+var STEM = new THREE3.Vector3(0, 0.86, 0.41);
+var RAKE = new THREE3.Vector3(0, 0.56, -0.3).normalize();
 var WHEELS = { front: { z: 0.74, r: 0.3 }, rear: { z: -0.7, r: 0.32 } };
-var STAND = new THREE2.Vector3(0.12, 0.25, -0.1);
+var STAND = new THREE3.Vector3(0.12, 0.25, -0.1);
 var SADDLE = { y: 0.815, z: -0.27 };
 var GRIP = { x: 0.335, y: 0.905, z: 0.235 };
 var PEG = { x: 0.215, y: 0.37, z: -0.3 };
 var PILLION = { y: 0.95, z: -0.6 };
 var SUPER = { stem: STEM, rake: RAKE, ...WHEELS, stand: STAND, saddle: SADDLE, grip: GRIP, peg: PEG, pillion: PILLION, lean: 0.72, hang: 0.9 };
-var v = new THREE2.Vector3();
+var v = new THREE3.Vector3();
 function gripAt(side, steer, out, F = SUPER) {
   return out.copy(v.set(side * F.grip.x, F.grip.y, F.grip.z).sub(F.stem).applyAxisAngle(F.rake, steer).add(F.stem));
 }
@@ -656,14 +871,14 @@ function gripAt(side, steer, out, F = SUPER) {
 var LETTERS = { A: ["00 03 14 23 20", "02 22"], B: ["00 04 14 23 12 02", "12 21 20 00"], C: ["24 04 00 20"], D: ["00 04 14 23 21 10 00"], E: ["24 04 00 20", "02 12"], F: ["00 04 24", "02 12"], G: ["24 04 00 20 22 12"], H: ["00 04", "20 24", "02 22"], I: ["10 14"], K: ["00 04", "24 02 20"], L: ["04 00 20"], M: ["00 04 12 24 20"], N: ["00 04 20 24"], O: ["00 04 24 20 00"], P: ["00 04 24 22 02"], R: ["00 04 24 22 02", "12 20"], S: ["24 04 02 22 20 00"], T: ["10 14", "04 24"], U: ["04 00 20 24"], V: ["04 10 24"], X: ["00 24", "04 20"], "0": ["00 04 24 20 00"], "1": ["10 14"], "2": ["04 24 22 02 00 20"], "7": ["04 24 10"], "8": ["00 04 24 20 00", "02 22"], "9": ["22 02 04 24 20 00"], J: ["24 20 00 01"], Q: ["00 04 24 20 00", "11 20"], W: ["04 00 12 20 24"], Z: ["04 24 00 20"], "3": ["04 24 20 00", "02 22"], "4": ["20 24 01 21"], "6": ["24 04 00 20 22 02"], Y: ["04 12 24", "12 10"], "5": ["24 04 02 22 20 00"], "-": ["02 22"] };
 
 // src/world/mesh2d.ts
-import * as THREE3 from "three";
+import * as THREE4 from "three";
 function mesh2d(shape, L = 0.075) {
   const q = [];
   shape.forEach((a, i) => {
     const b = shape[(i + 1) % shape.length], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / L));
     for (let j = 0; j < n; j++) q.push([a[0] + (b[0] - a[0]) * j / n, a[1] + (b[1] - a[1]) * j / n]);
   });
-  let tri = THREE3.ShapeUtils.triangulateShape(q.map((v2) => new THREE3.Vector2(v2[0], v2[1])), []);
+  let tri = THREE4.ShapeUtils.triangulateShape(q.map((v2) => new THREE4.Vector2(v2[0], v2[1])), []);
   const V = q.slice(), cut = /* @__PURE__ */ new Map(), half = (a, b) => {
     const key = a < b ? a + "," + b : b + "," + a;
     let m = cut.get(key);
@@ -1203,7 +1418,7 @@ var VOICES = {
 // src/systems/SuperbikeEngine.ts
 var TYRES = { road: { f: 210, q: 0.5, rush: 0.07, grit: 0, open: 1 }, grass: { f: 1500, q: 0.5, rush: 0.075, grit: 0.05, open: 0.92 }, sand: { f: 620, q: 0.4, rush: 0.2, grit: 0.34, open: 0.58 }, water: { f: 1150, q: 0.35, rush: 0.34, grit: 0.08, open: 0.5 } };
 var clamp = (x) => Math.max(0, Math.min(1, x));
-function howl(c, rev, V) {
+function* howl(c, rev, V) {
   const sr = 32e3, T = 120 / rev, n = Math.max(4, Math.round(0.65 / T)), len = Math.round(sr * n * T), sum = new Float32Array(len), two = V.fire.some((f) => f[1]), apart = V.apart ?? 0.07;
   const loud = V.fire.map((_, i) => 1 - V.rough * 0.38 * ((i * 7 + 3) % 5) / 4), width = Math.max(35e-5, Math.min(34e-4, 60 / rev * 0.085));
   for (const side of two ? [0, 1] : [0]) {
@@ -1218,12 +1433,16 @@ function howl(c, rev, V) {
         x[(at + j) % len] += v2 * p * (1 + hiss * 0.55);
       }
     });
+    yield;
     const d = sr / (2 * V.pipe * (side ? 1 + 0.15 * apart : 1)), d0 = Math.floor(d), f = d - d0;
     let lp = 0;
-    for (let r = 0; r < 3; r++) for (let i = 0; i < len; i++) {
-      const a = y[(i - d0 + len * 9) % len], b = y[(i - d0 - 1 + len * 9) % len];
-      lp += (a + (b - a) * f - lp) * 0.55;
-      y[i] = x[i] - V.ring * lp;
+    for (let r = 0; r < 3; r++) {
+      for (let i = 0; i < len; i++) {
+        const a = y[(i - d0 + len * 9) % len], b = y[(i - d0 - 1 + len * 9) % len];
+        lp += (a + (b - a) * f - lp) * 0.55;
+        y[i] = x[i] - V.ring * lp;
+      }
+      yield;
     }
     const g = side ? 1 - apart : 1, lag = side ? Math.round(sr * 35e-4 * apart) : 0;
     for (let i = 0; i < len; i++) sum[(i + lag) % len] += y[i] * g;
@@ -1245,6 +1464,7 @@ function howl(c, rev, V) {
   for (const [hz, db] of V.tone) {
     const q = 2 * Math.PI * hz / sr, al = Math.sin(q) / 2.2, A = 10 ** (db / 40), k2 = -2 * Math.cos(q);
     eq(1 + al * A, k2, 1 - al * A, 1 + al / A, k2, 1 - al / A);
+    yield;
   }
   {
     const q = 2 * Math.PI * V.open / sr, al = Math.sin(q) / 1.3, k2 = Math.cos(q);
@@ -1254,6 +1474,7 @@ function howl(c, rev, V) {
     const q = 2 * Math.PI * 38 / sr, al = Math.sin(q) / 1.4, k2 = Math.cos(q);
     eq((1 + k2) / 2, -1 - k2, (1 + k2) / 2, 1 + al, -2 * k2, 1 - al);
   }
+  yield;
   const level = () => {
     let e = 0, lp = 0;
     for (let i = 0; i < len * 2; i++) {
@@ -1271,24 +1492,39 @@ function howl(c, rev, V) {
   return { b: buf, rev: n * 120 * sr / len };
 }
 var LOOPS = 6;
+function* build(c, V) {
+  const n = c.createBuffer(1, c.sampleRate, c.sampleRate), d = n.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  yield;
+  const g = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), e = g.getChannelData(0);
+  for (let k = 0; k < 520; k++) {
+    const i0 = Math.floor(Math.random() * e.length), len = 60 + Math.random() * 420, v2 = Math.random() ** 2;
+    for (let i = 0; i < len; i++) e[(i0 + i) % e.length] += (Math.random() * 2 - 1) * v2 * (1 - i / len) ** 2;
+  }
+  yield;
+  const span = V.red / V.idle, b = [];
+  for (let i = 0; i < LOOPS; i++) {
+    b.push(yield* howl(c, V.idle * span ** (i / (LOOPS - 1)), V));
+    yield;
+  }
+  return { b, n, g };
+}
 var SuperbikeEngine = class _SuperbikeEngine {
   constructor(c, out, V = VOICES.superbike) {
     this.c = c;
     this.out = out;
     this.V = V;
     const K = _SuperbikeEngine;
-    if (K.cache?.c !== c || K.cache.v !== V) {
-      const n2 = c.createBuffer(1, c.sampleRate, c.sampleRate), d = n2.getChannelData(0);
-      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-      const g = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), e = g.getChannelData(0);
-      for (let k = 0; k < 520; k++) {
-        const i0 = Math.floor(Math.random() * e.length), len = 60 + Math.random() * 420, v2 = Math.random() ** 2;
-        for (let i = 0; i < len; i++) e[(i0 + i) % e.length] += (Math.random() * 2 - 1) * v2 * (1 - i / len) ** 2;
-      }
-      const span = V.red / V.idle;
-      K.cache = { c, v: V, n: n2, g, b: Array.from({ length: LOOPS }, (_, i) => howl(c, V.idle * span ** (i / (LOOPS - 1)), V)) };
+    K.fresh(c);
+    let kit = K.kits.get(V);
+    if (!kit) {
+      const g = build(c, V);
+      let r = g.next();
+      while (!r.done) r = g.next();
+      kit = r.value;
     }
-    const t = this.t0 = this.then = c.currentTime, { b, n, g: grains } = K.cache, gain = (v2 = 0) => {
+    K.keep(V, kit);
+    const t = this.t0 = this.then = c.currentTime, { b, n, g: grains } = kit, gain = (v2 = 0) => {
       const g = c.createGain();
       g.gain.value = v2;
       return g;
@@ -1376,7 +1612,43 @@ var SuperbikeEngine = class _SuperbikeEngine {
   spool = 0;
   quiet = 0;
   near = 1;
-  static cache = null;
+  /** The engines heard last, ready to start again. */
+  static kits = /* @__PURE__ */ new Map();
+  static from = null;
+  static job = null;
+  static keep(V, k) {
+    const { kits } = this;
+    kits.delete(V);
+    kits.set(V, k);
+    if (kits.size > 6) kits.delete(kits.keys().next().value);
+    return k;
+  }
+  static fresh(c) {
+    if (this.from !== c) {
+      this.from = c;
+      this.kits.clear();
+      this.job = null;
+    }
+  }
+  /** Works out the sound of an engine a few milliseconds at a time, so that the picture never stops for it. True once it can be started. */
+  static prepare(c, V = VOICES.superbike) {
+    this.fresh(c);
+    if (this.kits.has(V)) return true;
+    if (this.job?.v === V) return false;
+    const job = this.job = { v: V, g: build(c, V) };
+    const go = () => {
+      if (this.job !== job) return;
+      const t = performance.now();
+      let r = job.g.next();
+      while (!r.done && performance.now() - t < 2.5) r = job.g.next();
+      if (r.done) {
+        this.keep(V, r.value);
+        this.job = null;
+      } else setTimeout(go, 6);
+    };
+    setTimeout(go, 0);
+    return false;
+  }
   skid;
   skidTone;
   skidVol;
@@ -1546,16 +1818,16 @@ function stickers(name, plate, accent, dark) {
   word2("N", 76, 184, 48, "#e9ffd0", 60);
   word2("000", 184, 160, 52, "#fff", 110);
   word2("BOOST", 184, 204, 24, accent, 110);
-  const map = new THREE4.CanvasTexture(e);
+  const map = new THREE5.CanvasTexture(e);
   map.anisotropy = 8;
   return { map, uv: { plate: uv(4, 4, 240, 80), name: uv(262, 8, 240, 76), dash: uv(4, 100, 256, 128) } };
 }
 var BikeModel = class {
-  group = new THREE4.Group();
+  group = new THREE5.Group();
   pose = { speed: 0, steer: 0, lean: 0, stand: 1 };
   uniforms;
-  bones = Array.from({ length: 5 }, () => new THREE4.Matrix4());
-  local = Array.from({ length: 5 }, () => new THREE4.Matrix4());
+  bones = Array.from({ length: 5 }, () => new THREE5.Matrix4());
+  local = Array.from({ length: 5 }, () => new THREE5.Matrix4());
   spin = 0;
   frame;
   own = [];
@@ -1567,27 +1839,27 @@ var BikeModel = class {
       if (design) design.build(on);
       else buildSuperbike(on, art.uv, colours);
     }
-    const v3 = (h) => new THREE4.Vector3(...[1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255));
+    const v3 = (h) => new THREE5.Vector3(...[1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255));
     const U = this.uniforms = {
       uBones: { value: this.bones },
-      uRes: { value: new THREE4.Vector2(1, 1) },
+      uRes: { value: new THREE5.Vector2(1, 1) },
       uInkPx: { value: o.ink ?? 1.5 },
       uInk: { value: v3("#2a1a14") },
       uAtlas: { value: art.map },
       uGlow: { value: 1 },
       /** towards the sun */
-      uKey: { value: new THREE4.Vector3(0.55, 0.72, 0.42).normalize() },
-      uKeyCol: { value: new THREE4.Vector3(1.1, 1.02, 0.88) },
-      uShadeCol: { value: new THREE4.Vector3(0.62, 0.6, 0.78) }
+      uKey: { value: new THREE5.Vector3(0.55, 0.72, 0.42).normalize() },
+      uKeyCol: { value: new THREE5.Vector3(1.1, 1.02, 0.88) },
+      uShadeCol: { value: new THREE5.Vector3(0.62, 0.6, 0.78) }
     };
-    const size = new THREE4.Vector2(), add = (g, vertexShader, fragmentShader, side, defines = {}) => {
-      const m = new THREE4.ShaderMaterial({ uniforms: U, vertexShader, fragmentShader, side, defines }), x = new THREE4.Mesh(g, m);
+    const size = new THREE5.Vector2(), add = (g, vertexShader, fragmentShader, side, defines = {}) => {
+      const m = new THREE5.ShaderMaterial({ uniforms: U, vertexShader, fragmentShader, side, defines }), x = new THREE5.Mesh(g, m);
       x.frustumCulled = false;
       this.own.push(g, m);
       this.group.add(x);
       return x;
     };
-    const all = [add(MeshBatch.geometry(b.fill), VERT, FRAG, THREE4.DoubleSide), add(MeshBatch.geometry(b.hull), HULL, INK, THREE4.BackSide), add(b.edgeGeometry(), EDGE, INK, THREE4.DoubleSide), add(MeshBatch.geometry(b.decals), VERT, FRAG, THREE4.DoubleSide, { DECAL: "" })];
+    const all = [add(MeshBatch.geometry(b.fill), VERT, FRAG, THREE5.DoubleSide), add(MeshBatch.geometry(b.hull), HULL, INK, THREE5.BackSide), add(b.edgeGeometry(), EDGE, INK, THREE5.DoubleSide), add(MeshBatch.geometry(b.decals), VERT, FRAG, THREE5.DoubleSide, { DECAL: "" })];
     this.own.push(art.map);
     for (const m of all) m.onBeforeRender = (r) => {
       const t = r.getRenderTarget();
@@ -1599,13 +1871,13 @@ var BikeModel = class {
   }
   /** Call once a frame, after changing `pose`. */
   update(dt) {
-    const { pose: p, local: L } = this, { front: F, rear: R, stem: STEM2, rake: RAKE2, stand: STAND2 } = this.frame, T = (x, y, z) => new THREE4.Matrix4().makeTranslation(x, y, z), about = (v2, m) => T(v2.x, v2.y, v2.z).multiply(m).multiply(T(-v2.x, -v2.y, -v2.z));
+    const { pose: p, local: L } = this, { front: F, rear: R, stem: STEM2, rake: RAKE2, stand: STAND2 } = this.frame, T = (x, y, z) => new THREE5.Matrix4().makeTranslation(x, y, z), about = (v2, m) => T(v2.x, v2.y, v2.z).multiply(m).multiply(T(-v2.x, -v2.y, -v2.z));
     this.spin = (this.spin + p.speed * dt / F.r) % (Math.PI * 200);
     L[PART.BODY].makeRotationZ(p.lean);
-    L[PART.BARS].copy(L[0]).multiply(about(STEM2, new THREE4.Matrix4().makeRotationAxis(RAKE2, p.steer)));
-    L[PART.FRONT].copy(L[1]).multiply(about(new THREE4.Vector3(0, F.r, F.z), new THREE4.Matrix4().makeRotationX(this.spin)));
-    L[PART.REAR].copy(L[0]).multiply(about(new THREE4.Vector3(0, R.r, R.z), new THREE4.Matrix4().makeRotationX(this.spin * F.r / R.r)));
-    L[PART.STAND].copy(L[0]).multiply(about(STAND2, new THREE4.Matrix4().makeRotationX((1 - p.stand) * 1.45)));
+    L[PART.BARS].copy(L[0]).multiply(about(STEM2, new THREE5.Matrix4().makeRotationAxis(RAKE2, p.steer)));
+    L[PART.FRONT].copy(L[1]).multiply(about(new THREE5.Vector3(0, F.r, F.z), new THREE5.Matrix4().makeRotationX(this.spin)));
+    L[PART.REAR].copy(L[0]).multiply(about(new THREE5.Vector3(0, R.r, R.z), new THREE5.Matrix4().makeRotationX(this.spin * F.r / R.r)));
+    L[PART.STAND].copy(L[0]).multiply(about(STAND2, new THREE5.Matrix4().makeRotationX((1 - p.stand) * 1.45)));
   }
   dispose() {
     for (const d of this.own) d.dispose();

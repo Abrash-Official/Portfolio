@@ -1,7 +1,7 @@
 import { lab, links, profile, projects } from '../data/portfolioData';
 import type { ViewName } from '../App';
 import { icon } from './icons';
-import { viewSwitch } from './HudController';
+import { bindViews, viewSwitch } from './viewMenu';
 import { button, chips, contactList, esc, labList, milestoneList, picture, pillarList, projectActions, skillList } from './content';
 
 /** The whole portfolio on one plain, fast page, for anyone in a hurry. Works without WebGL. */
@@ -18,7 +18,7 @@ export class ClassicView {
       <section id="c-contact"><h2>Contact</h2><p class="lead">Building something with AI? I would love to hear about it.</p>${contactList()}</section>
     </main>`;
     parent.append(el);
-    el.querySelector('.views')!.addEventListener('click', e => { const v = (e.target as HTMLElement).closest<HTMLElement>('[data-view]')?.dataset.view as ViewName | undefined; if (v && v !== 'classic') onView(v); }); el.querySelector('[data-theme-toggle]')!.addEventListener('click', onTheme);
+    bindViews(el, v => { if (v !== 'classic') onView(v); }, 'classic'); el.querySelector('[data-theme-toggle]')!.addEventListener('click', onTheme);
     el.addEventListener('click', e => { const a = (e.target as HTMLElement).closest<HTMLAnchorElement>('a[href^="#c-"]'); if (!a) return; e.preventDefault(); el.querySelector(a.getAttribute('href')!)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); });
   }
   show(): void { if (this.open) return; this.open = true; this.lastFocus = document.activeElement as HTMLElement | null; this.el.hidden = false; this.el.scrollTop = 0; this.el.focus({ preventScroll: true }); }

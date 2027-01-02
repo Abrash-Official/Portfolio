@@ -58,10 +58,10 @@
    AS A PICTURE ON A PAGE: <iframe src="fiat-500.html?embed"> is transparent, with no buttons.
    ===================================================================== */
 // src/reference/carsPage.ts
-import * as THREE7 from "three";
+import * as THREE8 from "three";
 
 // src/reference/carsModel.ts
-import * as THREE6 from "three";
+import * as THREE7 from "three";
 
 // src/world/carKit.ts
 import * as THREE4 from "three";
@@ -69,712 +69,250 @@ import * as THREE4 from "three";
 // src/world/MeshBatch.ts
 import * as THREE2 from "three";
 
-// src/avatar/shaders.ts
-import * as THREE from "three";
-var SHADOW_GLSL = (
-  /* glsl */
-  `
-  #ifdef NO_SHADOW
-  float shadowRaw(vec3 wp){ return 0.; }   // a model on its own has no shadow map
-  #else
-  uniform highp sampler2DShadow uShadow; uniform mat4 uShMat; uniform vec3 uShCfg;   // texel size, bias, on/off
-  float shadowRaw(vec3 wp){
-    if(uShCfg.z<.5)return 0.;
-    vec3 s=(uShMat*vec4(wp,1.)).xyz*.5+.5; if(s.x<0.||s.x>1.||s.y<0.||s.y>1.||s.z>1.)return 0.;
-    float t=uShCfg.x, z=s.z-uShCfg.y;   // each tap is already filtered between four texels by the hardware
-    float r=textureLod(uShadow,vec3(s.xy+vec2(-1.3,-.5)*t,z),0.)+textureLod(uShadow,vec3(s.xy+vec2(1.3,.5)*t,z),0.);
-    if(r<.001)return 1.; if(r>1.999)return 0.;   // clearly in shadow or clearly lit; only edges need the other two
-    r+=textureLod(uShadow,vec3(s.xy+vec2(.5,-1.3)*t,z),0.)+textureLod(uShadow,vec3(s.xy+vec2(-.5,1.3)*t,z),0.);
-    return smoothstep(.22,.78,1.-r*.25);
-  }
-  #endif
-`
-);
-var AVATAR_FRAG = (
-  /* glsl */
-  `
-  uniform vec3 uBase,uLit,uShade,uSun,uKey,uInk,uC1,uC2,uC3,uKeyTint,uSunTint; uniform float uRim,uPx,uCast,uTime,uScale,uSea,uDusk; uniform vec2 uWet;   // uWet: how high up he got wet, and how wet he still is
-  #ifdef MULTI
-    flat varying float vMat; uniform vec3 uBaseA[MULTI],uLitA[MULTI],uShadeA[MULTI]; uniform vec4 uParA[MULTI],uFxA[MULTI];
-  #endif
-  #ifdef INKCOL
-    varying vec3 vCol;
-  #endif
-  #ifdef PAINT
-    varying vec2 vPaint; uniform float uSet[16]; uniform vec3 uSkinCol;
-  #endif
-  #ifdef CREASE
-    varying float vCrease;
-  #endif
-  varying vec3 vWN,vWP,vPN,vON; varying vec2 vUv; varying vec3 vLock; varying vec3 vOP;
-  ${SHADOW_GLSL}
-  float aa(float e,float x){float w=fwidth(x)*.75+1e-5;return smoothstep(e-w,e+w,x);}
-  float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
-  float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
-  float stripe(float x){float f=abs(fract(x)-.5)*2.;float w=fwidth(x)*2.;return smoothstep(.5-w,.5+w,f);}
-  void main(){
-    vec3 c;
-    #ifdef OUTLINE
-      c=uInk;
-      #ifdef INKCOL
-        c=vCol;
-      #endif
-      #ifdef PAINT
-        int set=int(vPaint.x+.5); float vis=set>0?uSet[set]:1.;
-        if(vis<.02)discard;
-        if(vPaint.y>.5){ if(vUv.y>vis*1.1)discard; } else c=mix(uSkinCol,c,vis);
-      #endif
-      c*=uKeyTint;
-    #else
-      vec3 Base=uBase,Lit=uLit,Shade=uShade; float Rim=uRim,Cast=uCast,Fold=FOLD;
-      #ifdef MULTI
-        int m=int(vMat+.5); Base=uBaseA[m]; Lit=uLitA[m]; Shade=uShadeA[m]; Rim=uParA[m].x; Cast=uParA[m].y; Fold=uParA[m].w; vec4 fx=uFxA[m];
-      #endif
-      vec3 N=normalize(vWN); if(!gl_FrontFacing)N=-N;
-      vec3 E=normalize(cameraPosition-vWP);
-      #ifdef HAIR
-        vec3 pn=normalize(vPN);
-        float r=max(1.-dot(pn,E), dot(pn,uSun)*.55+.42);
-        r+=(abs(vLock.x)-.55)*.40*(1.-.5*vLock.y)+(vLock.z-.5)*.20+dot(N,vec3(.25,.55,-.3))*.13+.13*smoothstep(.55,.95,pn.y)-.13*smoothstep(.15,-.35,pn.y);
-        c=mix(Base*uKeyTint,Lit*uSunTint,aa(Rim,r));
-        c=mix(c,Shade*uKeyTint,aa(.93,abs(vLock.x))*(1.-aa(Rim,r))*.6);
-      #else
-        c=Base;
-        #ifdef MULTI
-          vec2 q=vUv+vec2(vUv.y*.045,0.)+(vec2(vn(vUv*.9+4.),vn(vUv*.9+11.))-.5)*.20; q/=.56; float a=stripe(q.x),b=stripe(q.y);
-          vec3 pc=mix(mix(Base,uC1,a),mix(uC2,uC3,a),b);
-          pc*=.96+.08*vn(vUv*vec2(9.,60.))+.03*vn(vUv*vec2(60.,9.));
-          c=mix(c,pc,fx.x);
-          c=mix(c,Shade,.55*stripe(vUv.x*9.)*fx.y);
-        #endif
-        float ndl=dot(N,uKey), fold=(vn(vOP.xy*vec2(1.5,.7)+vOP.z)-.5)*Fold;
-        float cs=Cast*shadowRaw(vWP+N*.06*uScale);
-        #ifdef FACE
-          cs*=1.-step(abs(vOP.x),.42)*step(abs(vOP.y-.45),.42)*step(0.,vOP.z);
-          cs*=1.-step(vOP.y,1.83)*step(.75,vOP.y)*step(abs(vOP.x),1.)*step(0.,vOP.z);
-        #endif
-        float sh=max(1.-aa(-.12+fold,ndl), cs);
-        #ifdef NECK
-          sh=max(sh, aa(0.,vOP.y-(-.27-1.05*min(vOP.z,0.))));
-        #endif
-        #ifdef CREASE
-          sh=max(sh, aa(0.,vCrease));
-        #endif
-        c=mix(c,c*Shade,sh);
-        float fres=1.-max(dot(N,E),0.);
-        float rim=fres*(.80+.32*dot(N,vec3(uSun.x*2.,.25,0.)))+fold*.35;
-        #ifdef EAR
-          rim=fres*(.92+.35*N.y)*smoothstep(.31,.37,vUv.y);
-        #endif
-        #ifdef FACE
-          rim=fres*(.93+.10*N.x)*(1.-.5*smoothstep(.25,.75,vON.z))*smoothstep(-.30,.05,vOP.y)*smoothstep(-.70,-.35,N.y);
-        #endif
-        rim=max(rim,dot(N,uSun)*.8+.12);
-        #ifdef MULTI
-          rim-=.35*smoothstep(6.6,5.6,vOP.y)*step(0.,vOP.z+.5)*fx.z;
-        #endif
-        float l=aa(Rim,rim)*(1.-sh*.75); vec3 litTo=Lit;
-        #ifdef MULTI
-          litTo=mix(Lit,c*.45+Lit*.5,fx.x);
-        #endif
-        c=mix(c*uKeyTint,litTo*uSunTint,l);
-      #endif
-      #if defined(HAIR) || defined(FACE) || defined(EAR)
-        float tall=vOP.y+.4;
-      #elif defined(CLOTH) || defined(NECK)
-        float tall=vOP.y-8.5;
-      #else
-        float tall=vOP.y;
-      #endif
-      float wet=uWet.y*(1.-smoothstep(-.18,.18,tall-uWet.x+(vn(vec2(vOP.x*1.7+vOP.z,uTime*.15))-.5)*.9));
-      if(wet>.01){   // soaked cloth is darker and shines, and drops run down it
-        #if defined(FACE) || defined(NECK) || defined(EAR)
-          c*=mix(1.,.94,wet);
-        #else
-          c*=mix(vec3(1.),vec3(.56,.62,.70),wet);
-        #endif
-        float shine=dot(N,normalize(uKey+E)), run=vn(vec2((vOP.x+vOP.z)*4.6,vOP.y*.9+uTime*1.7));
-        c+=wet*uKeyTint*(.15*smoothstep(.90,.93,shine+(run-.5)*.10)+.085*step(.84,run));
-      }
-    #endif
-    if(vWP.y<uSea+.05){   // what is under water takes on its colour, with a line of foam where he breaks the surface
-      float deep=uSea-vWP.y, far=distance(cameraPosition,vWP), v=max(.16,(cameraPosition.y-vWP.y)/far); vec3 w=mix(vec3(.27,.59,.70),vec3(.09,.13,.31),uDusk);
-      if(deep>0.)c=mix(c,w,clamp(.22+deep*.62/v,0.,.93));
-      c=mix(c,vec3(.98,.98,.94)*mix(1.,.6,uDusk),(1.-smoothstep(.006,.030,abs(deep+.012*sin(uTime*2.+vWP.x*9.))))*.8);
-    }
-    c*=1.+(hash(floor(gl_FragCoord.xy/uPx)+.5)-.5)*.07;
-    gl_FragColor=vec4(c,1.);
-  }`
-);
-var GROUND_FRAG = (
-  /* glsl */
-  `
-  varying vec3 vP,vW; uniform vec4 uFoot[2]; uniform vec4 uBody; uniform float uDark;
-  ${SHADOW_GLSL}
-  vec2 rot(vec2 v,float a){return vec2(v.x*cos(a)+v.y*sin(a),v.y*cos(a)-v.x*sin(a));}
-  void main(){ vec2 q=vP.xz; float soft=0.;
-    for(int i=0;i<2;i++){ vec4 F=uFoot[i]; vec2 f=rot(q-F.xy,-F.z)-vec2(0.,.55); float near=1./(1.+F.w*.9);
-      soft=max(soft,near*(1.-smoothstep(.72*near,1.45,length(f/vec2(1.05,2.25))))); }
-    float body=1.-smoothstep(.55,1.,length((q-uBody.xy)/uBody.z)), cel=uShCfg.z>.5?shadowRaw(vW):smoothstep(.34,.40,body)*.55;
-    cel*=1.-smoothstep(30.,38.,length(q));
-    float a=max(max(soft*.42,body*.16),cel*.34)*uDark; if(a<.004)discard;
-    gl_FragColor=vec4(.10,.06,.10,a); }`
-);
-
-// src/world/circuit.ts
-var SPEEDWAY = { cx: 108, cz: 5, rx: 61, rz: 47 };
-var even_ = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n);
-var HALL = { x0: 58.4, x1: 66.4, high: 4.3, wings: [{ z0: -25.3, z1: -0.2, posts: [...even_(-25.3, -7.8, 5), -4, -0.2] }, { z0: 6.8, z1: 29.6, posts: even_(6.8, 29.6, 6) }] };
-var CARS_IN = [5, 6];
-var BAYS = HALL.wings.flatMap((w, k) => Array.from({ length: CARS_IN[k] }, (_, i) => ({ x: 62.7, z: (w.posts[i] + w.posts[i + 1]) / 2 })));
-var STALLS = [0, 1].flatMap((k) => [0.68, 1.9, 3.12].map((d) => ({ x: 64.2, z: -0.2 - k * 3.8 - d })));
-var POINTS = [[76, 32], [76, 12], [76, -10], [79, -24], [90, -32], [103, -29], [111, -18], [122, -12], [134, -19], [146, -24], [156, -15], [155, -1], [144, 7], [129, 6], [114, 3], [102, 8], [103, 21], [115, 26], [130, 22], [145, 20], [156, 27], [151, 39], [136, 42], [112, 41], [92, 43], [80, 41]];
-var N = 440;
-function spline(P, n) {
-  const out = [], k = P.length;
-  for (let i = 0; i < k; i++) {
-    const q = [-1, 0, 1, 2].map((o) => P[(i + o + k) % k]), t = [0];
-    for (let j = 0; j < 3; j++) t.push(t[j] + Math.sqrt(Math.hypot(q[j + 1][0] - q[j][0], q[j + 1][1] - q[j][1])));
-    for (let s = 0; s < n; s++) {
-      const u = t[1] + (t[2] - t[1]) * s / n, L = (a, b, ta, tb) => [((tb - u) * a[0] + (u - ta) * b[0]) / (tb - ta), ((tb - u) * a[1] + (u - ta) * b[1]) / (tb - ta)], A = [0, 1, 2].map((j) => L(q[j], q[j + 1], t[j], t[j + 1]));
-      out.push(L(L(A[0], A[1], t[0], t[2]), L(A[1], A[2], t[1], t[3]), t[1], t[2]));
-    }
-  }
-  return out;
-}
-function even(S2, n) {
-  const acc = [0];
-  S2.forEach((a, i) => {
-    const b = S2[(i + 1) % S2.length];
-    acc.push(acc[i] + Math.hypot(b[0] - a[0], b[1] - a[1]));
-  });
-  const length = acc[S2.length], p = [];
-  let j = 0;
-  for (let k = 0; k < n; k++) {
-    const u = length * k / n;
-    while (acc[j + 1] < u) j++;
-    const t = (u - acc[j]) / (acc[j + 1] - acc[j]), a = S2[j], b = S2[(j + 1) % S2.length];
-    p.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
-  }
-  return { p, length };
-}
-var TRACK = (() => {
-  let S2 = even(spline(POINTS, 24), N).p;
-  for (let q = 0; q < 120; q++) S2 = S2.map((p2, i) => {
-    const a = S2[(i + N - 1) % N], b = S2[(i + 1) % N];
-    return [(a[0] + b[0]) / 4 + p2[0] / 2, (a[1] + b[1]) / 4 + p2[1] / 2];
-  });
-  const { p, length } = even(S2, N), first = p.reduce((m, q, i) => Math.hypot(q[0] - 76, q[1] + 6) < Math.hypot(p[m][0] - 76, p[m][1] + 6) ? i : m, 0), f = () => new Float32Array(N), T = { x: f(), z: f(), dx: f(), dz: f(), bend: f(), length, step: length / N };
-  for (let i = 0; i < N; i++) {
-    const q = p[(i + first) % N];
-    T.x[i] = q[0];
-    T.z[i] = q[1];
-  }
-  for (let i = 0; i < N; i++) {
-    const a = (i + N - 1) % N, b = (i + 1) % N, x = T.x[b] - T.x[a], z = T.z[b] - T.z[a], l = Math.hypot(x, z);
-    T.dx[i] = x / l;
-    T.dz[i] = z / l;
-  }
-  for (let i = 0; i < N; i++) {
-    const a = (i + N - 3) % N, b = (i + 3) % N;
-    T.bend[i] = (T.dz[a] * T.dx[b] - T.dx[a] * T.dz[b]) / (6 * T.step);
-  }
-  return T;
-})();
-var CELL = 2;
-var GX = SPEEDWAY.cx - SPEEDWAY.rx - 2;
-var GZ = SPEEDWAY.cz - SPEEDWAY.rz - 2;
-var NX = Math.ceil((2 * SPEEDWAY.rx + 4) / CELL);
-var NZ = Math.ceil((2 * SPEEDWAY.rz + 4) / CELL);
-
-// src/world/layout.ts
-var ROOMS = {
-  living: { x0: -5.5, z0: -3, x1: 5.5, z1: 8, name: "Living Room", spawn: [-0.6, 5.1], yaw: 0.5 },
-  projects: { x0: -13, z0: -11, x1: -0.5, z1: -3, name: "Projects Studio", spawn: [-4.6, -5.2], yaw: 0.3 },
-  achievements: { x0: -0.5, z0: -11, x1: 13, z1: -3, name: "Achievement Gallery", spawn: [4.6, -4.7], yaw: 0.3 },
-  gaming: { x0: -13, z0: -3, x1: -5.5, z1: 5.5, name: "Arcade Lounge", spawn: [-7.4, 3.6], yaw: 0.2 },
-  garage: { x0: 5.5, z0: -3, x1: 13, z1: 6.5, name: "Garage Workshop", spawn: [7.4, 3.5], yaw: 0.4 }
-};
-var ROOM_IDS = Object.keys(ROOMS);
-var CEIL = 2.95;
-var GATE = { x: 13, z0: 1.6, z1: 5, h: 2.1, panels: 5 };
-var ISLAND = { cx: 0.6, cz: -0.6, rx: 20.5, rz: 16.2, pow: 3.4 };
-var KEY_LIGHT = [-0.36, 0.72, 0.6];
-var BONE = {
-  STATIC: 0,
-  WALL: 1,
-  DOOR: 8,
-  GATE: 13,
-  /** what is left in the cat's bowls */
-  FOOD: 30,
-  LAMP: 31,
-  ROOF: 32,
-  /** motorbike: frame, bars, front wheel, back wheel, stand */
-  BIKE: 33,
-  WATER: 38,
-  /** the cat flap in each door */
-  FLAP: 39,
-  COUNT: 44
-};
-
-// src/world/lights.ts
-var HAND = [0.4, 0.5, 0.4];
-var sconce = (id, room, x, z, dx, dz, y = 1.72) => ({ id, room, kind: "warm", name: "wall lamp", use: { spot: [x + dx * 0.75, z + dz * 0.75], anchor: [x, y + 0.34, z], size: HAND, r: 0.8 } });
-var post = (id, x, z, y, dx, dz) => ({ id, room: "outside", kind: "warm", name: "garden lamp", use: { spot: [x + dx * 0.7, z + dz * 0.7], anchor: [x, y + 0.55, z], size: [0.45, 0.7, 0.45], r: 1 } });
-var hanging = (id, room, x, z, kind = "warm") => ({ id, room, kind, name: "ceiling lamps", use: { spot: [x, z], anchor: [x, 2.48, z], size: [0.6, 0.42, 0.6], r: 0, lid: true } });
-var LIGHTS = [
-  sconce("liv-w1", "living", -1.62, -2.78, 0, 1),
-  sconce("liv-w2", "living", 1.56, -2.78, 0, 1),
-  sconce("liv-w3", "living", -5.28, 5.35, 1, 0),
-  sconce("liv-w4", "living", 5.28, 5.6, -1, 0),
-  { id: "liv-table", room: "living", kind: "warm", name: "table lamp", use: { spot: [4.55, 0.95], anchor: [5.12, 1.42, 0.75], size: [0.42, 0.55, 0.42], r: 0.75 } },
-  { id: "liv-floor", room: "living", kind: "floor", name: "floor lamp", use: { spot: [2.35, 2], anchor: [1.98, 1.95, 2.55], size: [0.56, 1.8, 0.56], r: 1 } },
-  hanging("liv-ceil", "living", -2.9, 2.6),
-  { id: "liv-tv", room: "living", kind: "screen", name: "television", fixed: true },
-  sconce("pro-w1", "projects", -8.42, -10.78, 0, 1),
-  sconce("pro-w2", "projects", -4.5, -10.78, 0, 1),
-  sconce("pro-w3", "projects", -12.78, -9.6, 1, 0, 1.85),
-  { id: "pro-desk", room: "projects", kind: "warm", name: "desk lamp", use: { spot: [-4.85, -10], anchor: [-5.48, 1.45, -10.5], size: [0.42, 0.55, 0.42], r: 0.75 } },
-  hanging("pro-ceil", "projects", -8.6, -6.6),
-  { id: "pro-screens", room: "projects", kind: "screen", name: "screens", fixed: true },
-  { id: "ach-pictures", room: "achievements", kind: "warm", name: "picture lights", use: { spot: [9.65, -10.1], anchor: [9.1, 2.42, -10.8], size: [0.6, 0.3, 0.4], r: 0.8 } },
-  hanging("ach-ceil", "achievements", 3.4, -6),
-  { id: "gam-neon", room: "gaming", kind: "neon", name: "neon sign", use: { spot: [-12.3, 2.35], anchor: [-12.85, 2.32, 1.2], size: [0.3, 0.7, 1.9], r: 0.7 } },
-  { id: "gam-strips", room: "gaming", kind: "neon", name: "light strips", use: { spot: [-12.25, -0.75], anchor: [-12.85, 0.62, -0.75], size: [0.25, 0.35, 1], r: 0.7 } },
-  sconce("gam-w1", "gaming", -5.72, 1.6, -1, 0),
-  hanging("gam-ceil", "gaming", -9.3, 1.2, "neon"),
-  { id: "gam-snake", room: "gaming", kind: "screen", name: "screens", fixed: true },
-  { id: "gam-breaker", room: "gaming", kind: "neon", name: "screens", fixed: true },
-  { id: "gar-tubes", room: "garage", kind: "warm", name: "workbench lights", use: { spot: [9, -1.75], anchor: [9, 2.42, -2.8], size: [4.6, 0.22, 0.3], r: 0.55 } },
-  sconce("gar-w1", "garage", 5.72, 1.7, 1, 0),
-  hanging("gar-ceil", "garage", 9.2, 2),
-  post("out-gate1", 13.75, GATE.z0 - 0.75, 1.83, 1, 0),
-  post("out-gate2", 13.75, GATE.z1 + 0.75, 1.83, 1, 0),
-  post("out-path", 1.35, 9.3, 1.63, 0, 1),
-  post("out-west", -12.4, 7.4, 1.63, 0, 1),
-  { id: "out-beach", room: "outside", kind: "warm", name: "torch", use: { spot: [0.35, 17.2], anchor: [0.35, 2.05, 16.6], size: [0.4, 0.7, 0.4], r: 0.9 } },
-  { id: "out-hut", room: "outside", kind: "warm", name: "party lights", use: { spot: [24.5, 6.3], anchor: [25.1, 1.95, 6.7], size: [0.4, 0.5, 0.6], r: 0.7 } },
-  { id: "out-fire", room: "outside", kind: "fire", name: "campfire", use: { spot: [-13.6, 19.95], anchor: [-13.6, 1.05, 18.9], size: [1.2, 1.05, 1.2], r: 1.05 } }
-];
-var SWITCHES = [
-  { room: "living", x: 2.98, z: -2.92, yaw: 0, bone: BONE.WALL + 2 },
-  { room: "projects", x: -1.72, z: -10.92, yaw: 0, bone: 0 },
-  { room: "achievements", x: -0.42, z: -4.2, yaw: Math.PI / 2, bone: BONE.WALL + 4 },
-  { room: "gaming", x: -8.42, z: -2.92, yaw: 0, bone: BONE.WALL },
-  { room: "garage", x: 5.58, z: 2.52, yaw: Math.PI / 2, bone: BONE.WALL + 6 }
-];
-var LAMPS = [
-  { of: "liv-w1", x: -1.62, y: 1.72, z: -2.78, r: 4.6, k: 0.62, halo: 0.85 },
-  { of: "liv-w2", x: 1.56, y: 1.72, z: -2.78, r: 4.6, k: 0.62, halo: 0.85 },
-  { of: "liv-w3", x: -5.28, y: 1.72, z: 5.35, r: 5.2, k: 0.8, halo: 0.85 },
-  { of: "liv-table", x: 5.12, y: 1.45, z: 0.75, r: 4.2, k: 0.55, halo: 0.75 },
-  { of: "liv-w4", x: 5.28, y: 1.72, z: 5.6, r: 4.8, k: 0.6, halo: 0.8 },
-  { of: "liv-floor", x: 1.98, y: 1.58, z: 2.55, r: 5.6, k: 1.05, halo: 1.8 },
-  { of: "liv-tv", x: -0.05, y: 1.3, z: -2.2, r: 4.2, k: 0.6, halo: 2.6 },
-  { of: "liv-ceil", x: -2.9, y: 2.4, z: 2.6, r: 4.6, k: 0.3 },
-  { of: "liv-ceil", x: 2.9, y: 2.4, z: 4.4, r: 4.6, k: 0.3 },
-  { of: "pro-w1", x: -8.42, y: 1.72, z: -10.78, r: 7, k: 0.78, halo: 0.85 },
-  { of: "pro-w2", x: -4.5, y: 1.72, z: -10.78, r: 7, k: 0.78, halo: 0.85 },
-  { of: "pro-w3", x: -12.8, y: 1.85, z: -9.6, r: 6, k: 0.62, halo: 0.8 },
-  { of: "pro-desk", x: -5.56, y: 1.12, z: -10.42, r: 2.2, k: 0.5, halo: 0.55 },
-  { of: "pro-ceil", x: -4.6, y: 2.2, z: -4.6, r: 5.6, k: 0.5 },
-  { of: "pro-ceil", x: -8.6, y: 2.4, z: -6.6, r: 4.6, k: 0.25 },
-  { of: "pro-screens", x: -6.5, y: 1.25, z: -10.2, r: 3, k: 0.62, halo: 1.7 },
-  { of: "pro-screens", x: -11.1, y: 1.2, z: -5.4, r: 2.6, k: 0.42, halo: 1.3 },
-  { of: "pro-screens", x: -8.95, y: 1.2, z: -5.4, r: 2.6, k: 0.42, halo: 1.3 },
-  { of: "pro-screens", x: -1.95, y: 1.2, z: -5.4, r: 2.6, k: 0.42, halo: 1.3 },
-  ...[3.6, 5.8, 8, 9.9].map((x) => ({ of: "ach-pictures", x, y: 2.15, z: -10.6, r: 5.8, k: 0.52, halo: 0.9 })),
-  { of: "ach-ceil", x: 6.35, y: 1.9, z: -5.6, r: 5.2, k: 0.62 },
-  { of: "ach-ceil", x: 0.45, y: 1.7, z: -7.85, r: 4.2, k: 0.5 },
-  { of: "ach-ceil", x: 11.6, y: 1.6, z: -6, r: 4.8, k: 0.5 },
-  { of: "gam-neon", x: -12.7, y: 1.7, z: 0.95, r: 5.4, k: 1, halo: 2.9 },
-  { of: "gam-strips", x: -12.7, y: 1, z: 3.6, r: 4, k: 0.55 },
-  { of: "gam-snake", x: -11.35, y: 1.35, z: -1.8, r: 3.4, k: 0.7, halo: 1.7 },
-  { of: "gam-breaker", x: -9.35, y: 1.35, z: -1.8, r: 3.4, k: 0.7, halo: 1.7 },
-  { of: "gam-w1", x: -5.72, y: 1.72, z: 1.6, r: 4, k: 0.5, halo: 0.8 },
-  { of: "gam-ceil", x: -9.3, y: 2.4, z: 1.2, r: 4.4, k: 0.3 },
-  ...[6.9, 9, 11].map((x) => ({ of: "gar-tubes", x, y: 2.2, z: -2.6, r: 6.4, k: 0.55, halo: 1.1 })),
-  { of: "gar-ceil", x: 12.6, y: 1.9, z: 3.3, r: 6.4, k: 0.7 },
-  { of: "gar-w1", x: 5.72, y: 1.72, z: 1.7, r: 5.4, k: 0.62, halo: 0.8 },
-  { of: "out-gate1", x: 13.75, y: 1.83, z: GATE.z0 - 0.75, r: 4.4, k: 0.85, halo: 1.7 },
-  { of: "out-gate2", x: 13.75, y: 1.83, z: GATE.z1 + 0.75, r: 4.4, k: 0.85, halo: 1.7 },
-  { of: "out-path", x: 1.35, y: 1.63, z: 9.3, r: 4.4, k: 0.85, halo: 1.7 },
-  { of: "out-west", x: -12.4, y: 1.63, z: 7.4, r: 4.4, k: 0.85, halo: 1.7 },
-  { of: "out-beach", x: 0.35, y: 1.7, z: 16.6, r: 5, k: 0.85, halo: 1.7 },
-  { of: "out-hut", x: 25.1, y: 1.6, z: 6.7, r: 4.6, k: 0.6, halo: 1.1 },
-  { of: "out-hut", x: 25.1, y: 1.6, z: 9.7, r: 4.6, k: 0.6, halo: 1.1 },
-  { of: "out-fire", x: -13.6, y: 0.62, z: 18.9, r: 6, k: 1.1, halo: 2.4 }
-];
-var INDEX = new Map(LIGHTS.map((l, i) => [l.id, i]));
-var START = /* @__PURE__ */ new Map();
-LIGHTS.forEach((l, i) => {
-  if (!START.has(l.room)) START.set(l.room, i);
-});
-var LIGHT_SLOTS = Math.max(...START.values()) + 8;
-var HALOS = LAMPS.filter((l) => l.halo).map((l) => {
-  const i = INDEX.get(l.of);
-  return { at: [l.x, l.y, l.z], look: [l.halo, i, LIGHTS[i].kind === "screen" ? 0.16 : 0.34, 0] };
-});
-var placed = LAMPS.map((l) => {
-  const i = INDEX.get(l.of);
-  return { ...l, i, room: LIGHTS[i].room };
-});
-
-// src/data/portfolioData.ts
-var IMG = "/assets/img/";
-var profile = {
-  name: "Abrash Arshad",
-  title: "AI Engineer / Fast Learner",
-  tagline: "I love Architecture, Technology, and Story.",
-  url: "https://abrash.dev/",
-  email: "hello@abrash.dev",
-  location: "Lahore, Pakistan",
-  education: "BSCS, Institute for Arts and Culture, Lahore (CGPA 3.5/4)",
-  portrait: IMG + "portrait.webp",
-  about: IMG + "02.webp",
-  /** Set to e.g. '/assets/Abrash_Resume.pdf' (and put the file in public/assets) to show a Resume button. */
-  resume: null,
-  bio: "Hi, I'm Abrash Arshad, a passionate Computer Science undergraduate pursuing my BSCS at the Institute for Arts and Culture, Lahore (CGPA 3.5/4), on a journey to become a skilled Machine Learning and Robotics Engineer. I specialize in Python, AI/ML pipelines, Computer Vision, NLP, and Full-Stack Development, with 130+ LeetCode problems solved and a drive to build intelligent systems with real-world impact."
-};
-var links = {
-  email: { label: "Email", handle: profile.email, url: `mailto:${profile.email}` },
-  github: { label: "GitHub", handle: "@Abrash-Official", url: "https://github.com/Abrash-Official" },
-  linkedin: { label: "LinkedIn", handle: "in/abrasharshad", url: "https://www.linkedin.com/in/abrasharshad/" },
-  leetcode: { label: "LeetCode", handle: "Abrash-Official", url: "https://leetcode.com/u/Abrash-Official/" },
-  twitter: { label: "X / Twitter", handle: "@Abrash_Official", url: "https://x.com/Abrash_Official" }
-};
-var pillars = [
-  { title: "Architecture", icon: IMG + "design-skills.svg", text: "Designing scalable, intelligent systems like Graph RAG with Neo4j & FastAPI and autonomous extraction engines grounded in foundational math." },
-  { title: "Technology", icon: IMG + "tech.svg", text: "Merging advanced ML and CV pipelines (YOLO, BiRefNet, OpenCV, Gemini 2.5 Flash) with lightweight full-stack apps (FastAPI, Flask, Streamlit, Web) that run smoothly even on constrained hardware." },
-  { title: "Story", icon: IMG + "book-open.svg", text: "Demystifying complex algorithms through interactive education (Transformer Learning Hub) and turning neural networks into intuitive real-world tools." }
-];
-var projects = [
-  {
-    id: "rag",
-    title: "RAG Chatbot",
-    year: "2025",
-    role: "AI Engineering / Full-Stack Development",
-    stack: ["Python", "FastAPI", "LangChain", "ChromaDB", "Groq (Llama-3)"],
-    image: IMG + "Ragchat_Project.webp",
-    live: "https://rag-bot-learning.netlify.app/",
-    github: "https://github.com/Abrash-Official/Rag_Chatbot",
-    summary: "Two-phase privacy-focused RAG pipeline for uploading PDFs/text files, chunking & storing semantic embeddings in ChromaDB, and generating fast grounded answers with Groq, complete with interactive visual learning slides.",
-    points: ["Upload, chunk and embed PDFs or text files", "Semantic retrieval from ChromaDB", "Grounded answers from Llama-3 on Groq", "Interactive slides that explain each step"]
-  },
-  {
-    id: "transformer",
-    title: "Transformer Learning Hub",
-    year: "2025",
-    role: "Frontend Development / AI Education",
-    stack: ["HTML5", "CSS3", "JavaScript", "Interactive 3D LLM Visualizations"],
-    image: IMG + "Transformer_Project.webp",
-    live: "https://learn-transformers.netlify.app/",
-    github: "https://github.com/drwasimahmadkhan/Learn_Transformers",
-    summary: 'Interactive learning destination for "Attention Is All You Need" featuring slide decks tracing RNNs/LSTMs to self-attention, math deep dives, animated explainers, 3D visualizations, and 40+ foundational research papers.',
-    points: ["Slide decks from RNNs and LSTMs to self-attention", "Math deep dives and animated explainers", "3D visualizations of language models", "40+ foundational research papers"]
-  }
-];
-var S = IMG + "skills/";
-var skills = [
-  { name: "Python", level: 90, time: "2 yrs", icon: S + "python.svg" },
-  { name: "GitHub", level: 90, time: "2 yrs", icon: S + "github.svg" },
-  { name: "LeetCode", level: 90, time: "1 yr", icon: S + "leetcode.svg" },
-  { name: "OOP", level: 80, time: "2 yrs", icon: S + "oop.svg" },
-  { name: "DSA", level: 80, time: "1 yr", icon: S + "dsa.svg" },
-  { name: "Pandas", level: 80, time: "1 yr", icon: S + "pandas.svg" },
-  { name: "NumPy", level: 80, time: "1 yr", icon: S + "numpy.svg" },
-  { name: "Matplotlib", level: 70, time: "1 yr", icon: S + "matplotlib.svg" },
-  { name: "Computer Vision", level: 70, time: "1 yr", icon: S + "opencv.svg" },
-  { name: "Machine Learning", level: 70, time: "1 yr", icon: S + "scikitlearn.svg" },
-  { name: "RAG", level: 60, time: "6 mos", icon: S + "rag.svg" }
-];
-var achievements = [
-  { id: "welcome", title: "Welcome Home", hint: "Take a walk around the house" },
-  { id: "couch", title: "Couch Potato", hint: "Sit on the living room sofa" },
-  { id: "channel", title: "Channel Surfer", hint: "Watch the Smart TV showcase" },
-  { id: "sesame", title: "Open Sesame", hint: "Open three doors, one of them the garage door" },
-  { id: "code", title: "Code Inspector", hint: "Inspect a project in the Projects Studio" },
-  { id: "arcade", title: "Arcade Regular", hint: "Play a game in the Arcade Lounge" },
-  { id: "rider", title: "Full Throttle", hint: "Take a motorbike for a ride outside" },
-  { id: "cat", title: "Cat Person", hint: "Pet the cat" },
-  { id: "lights", title: "Lights Out", hint: "Switch off every light in the house" },
-  { id: "seats", title: "Musical Chairs", hint: "Sit in five different places" },
-  { id: "music", title: "Vinyl Lover", hint: "Play the record in the living room" },
-  { id: "sharks", title: "Shark Spotter", hint: "Walk to the edge of the island and watch the water" },
-  { id: "driver", title: "Behind the Wheel", hint: "Drive a car out of the showroom" },
-  { id: "passenger", title: "Shotgun", hint: "Take a passenger seat in a car or on a motorbike" },
-  { id: "horns", title: "Make Some Noise", hint: "Sound the horn of ten different cars and bikes" },
-  { id: "speed", title: "Need for Speed", hint: "Get the speedometer on the race track to 250 km/h" },
-  { id: "lap", title: "Clean Lap", hint: "Drive one lap of the race track without cutting a corner" },
-  { id: "finish", title: "Chequered Flag", hint: "Finish a race of three laps" },
-  { id: "bikes", title: "Two Wheels Good", hint: "Ride all seven motorbikes" },
-  { id: "collector", title: "The Collector", hint: "Drive all eleven cars" },
-  { id: "swim", title: "Into the Blue", hint: "Go for a swim in the sea" },
-  { id: "bait", title: "Shark Bait", hint: "Swim out too far and meet the sharks" },
-  { id: "coconut", title: "Island Time", hint: "Drink a coconut at the beach bar" },
-  { id: "hammock", title: "Do Not Disturb", hint: "Lie down in the hammock on the beach" }
-];
-var channels = [
-  { id: "rag", ch: "01", title: projects[0].title, line: projects[0].role, text: projects[0].summary, image: projects[0].image, live: projects[0].live, github: projects[0].github },
-  { id: "transformer", ch: "02", title: projects[1].title, line: projects[1].role, text: projects[1].summary, image: projects[1].image, live: projects[1].live, github: projects[1].github },
-  { id: "about", ch: "03", title: "About Me", line: profile.tagline, text: profile.bio, image: profile.about, live: void 0, github: links.github.url }
-];
-
-// src/world/shaders.ts
+// src/world/fx.ts
 var FX = { NONE: 0, LEAF: 1, PLANKS: 2, TILES: 3, CONCRETE: 4, CARPET: 5, GRASS: 6, GRAIN: 7, LED: 8, ROCK: 9, PAVING: 10, NEON: 11, GOLD: 12, SHINGLE: 13, BRICK: 14, GLOSS: 15, SAND: 16, FLAME: 17, ROAD: 18 };
-var RIG = (
+
+// src/world/materials.ts
+import * as THREE from "three";
+var MAT = {
+  PLASTER: 0,
+  WOOD: 1,
+  TILE: 2,
+  CONCRETE: 3,
+  FABRIC: 4,
+  CARPET: 5,
+  LEATHER: 6,
+  RUBBER: 7,
+  METAL: 8,
+  CHROME: 9,
+  PAINT: 10,
+  PLASTIC: 11,
+  ROCK: 12,
+  BRICK: 13,
+  CLAY: 14,
+  GRASS: 15,
+  SAND: 16,
+  ASPHALT: 17,
+  BARK: 18,
+  LEAF: 19,
+  CARBON: 20,
+  PLAIN: 21,
+  GOLD: 22,
+  /** wood whose grain runs upwards */
+  POST: 23
+};
+var TABLE = [
+  [1.1, 0.55, 0.5, 1, 0, 0],
+  [1.3, 0.65, 0.62, 1, 0, 0.1],
+  [0.9, 0.35, 0.4, 1, 0, 0.3],
+  [1.6, 0.7, 0.7, 1, 0, 0],
+  [0.1, 0.75, 0.5, 1, 0, 0],
+  [0.2, 0.85, 0.52, 1, 0, 0],
+  [0.22, 0.75, 0.55, 1, 0, 0.06],
+  [0.2, 0.55, 0.4, 1, 0, 0],
+  [0.45, 0.35, 0.45, 1, 0.85, 0],
+  [0.6, 0.1, 0.15, 1, 1, 0],
+  [0.3, 0.1, 0.18, 1, 0.25, 1],
+  [0.22, 0.3, 0.25, 1, 0, 0],
+  [1.5, 1.1, 0.9, 1, 0, 0],
+  [0.6, 0.8, 0.7, 1, 0, 0],
+  [0.5, 0.55, 0.6, 1, 0, 0],
+  [1.2, 0.8, 0.7, 1, 0, 0],
+  [0.7, 0.6, 0.4, 1, 0, 0],
+  [0.55, 0.9, 0.6, 1, 0, 0],
+  [0.7, 1.2, 1, 1, 0, 0],
+  [0.95, 1.1, 0.85, 1, 0, 0],
+  [0.055, 0.45, 0.7, 1, 0.1, 1],
+  [1, 0, 0, 1, 0, 0],
+  [0.35, 0.22, 0.3, 0.8, 1, 0],
+  [1.3, 0.7, 0.85, 1, 0, 0.1]
+];
+var LAYER = TABLE.map((_, i) => i === MAT.GOLD ? MAT.METAL : i === MAT.POST ? MAT.WOOD : i);
+var LAYERS = 22;
+var BY_FX = { [FX.LEAF]: MAT.LEAF, [FX.PLANKS]: MAT.WOOD, [FX.TILES]: MAT.TILE, [FX.CONCRETE]: MAT.CONCRETE, [FX.CARPET]: MAT.CARPET, [FX.GRASS]: MAT.GRASS, [FX.GRAIN]: MAT.WOOD, [FX.LED]: MAT.PLASTIC, [FX.ROCK]: MAT.ROCK, [FX.PAVING]: MAT.CONCRETE, [FX.NEON]: MAT.PLAIN, [FX.GOLD]: MAT.GOLD, [FX.SHINGLE]: MAT.CLAY, [FX.BRICK]: MAT.BRICK, [FX.GLOSS]: MAT.PAINT, [FX.SAND]: MAT.SAND, [FX.FLAME]: MAT.PLAIN, [FX.ROAD]: MAT.ASPHALT };
+function madeOf(fx, r, g, b, glow, soft2) {
+  const known = BY_FX[fx];
+  if (known !== void 0) return known;
+  if (glow > 0.25) return MAT.PLAIN;
+  const hi = Math.max(r, g, b), lo = Math.min(r, g, b), pale = hi - lo < 0.13 * hi + 0.012 && b >= r - 4e-3;
+  if (pale && hi > 0.74 && hi < 0.96) return MAT.CHROME;
+  if (pale && hi > 0.3) return hi < 0.96 ? MAT.METAL : soft2 ? MAT.FABRIC : MAT.PLASTER;
+  if (hi < 0.3) return MAT.PLASTIC;
+  return soft2 ? MAT.FABRIC : MAT.PLASTER;
+}
+var list = (k) => TABLE.map((t) => t[k].toFixed(3)).join(",");
+var PBR_GLSL = (
   /* glsl */
   `
-  uniform mat4 uBones[${BONE.COUNT}]; uniform float uTime,uHopY; uniform vec4 uHop;   // a trophy that has just been won: which one, where it stands, how far it has turned
-  vec3 rig(vec3 p,vec4 meta,out mat4 B){ B=uBones[int(meta.x+.5)];
-    if(meta.z>.5&&abs(meta.z-uHop.x)<.5&&abs(meta.y-17.)>.5){ float c=cos(uHop.w),s=sin(uHop.w); B=mat4(c,0.,-s,0., 0.,1.,0.,0., s,0.,c,0., uHop.y-c*uHop.y-s*uHop.z,uHopY,uHop.z+s*uHop.y-c*uHop.z,1.)*B; }
-    vec3 w=(B*vec4(p,1.)).xyz;
-    if(abs(meta.y-1.)<.5){ float s=uTime*1.3+w.x*.7+w.z*.5; w+=vec3(sin(s),.35*sin(s*1.7+1.),cos(s*.8))*.022*clamp(w.y,0.,3.); } return w; }`
+  uniform sampler2DArray uPbr; uniform float uFine,uNight;
+  const float M_SIZE[${TABLE.length}]=float[](${list(0)}), M_RELIEF[${TABLE.length}]=float[](${list(1)}), M_TONE[${TABLE.length}]=float[](${list(2)}), M_ROUGH[${TABLE.length}]=float[](${list(3)}), M_METAL[${TABLE.length}]=float[](${list(4)}), M_COAT[${TABLE.length}]=float[](${list(5)}), M_LAYER[${TABLE.length}]=float[](${LAYER.map((l) => l.toFixed(1)).join(",")});
+  struct Surf { vec3 n; float rough, tone; };
+  /* p: the spot on the thing itself, n: which way it faces there. Three flat projections, each only where it counts. */
+  /* dx, dy: how p changes from pixel to pixel. Worked out by the caller: inside an if it would make the card run both sides of it. */
+  Surf surf(int m,vec3 p,vec3 n,vec3 dx,vec3 dy,bool fine){
+    float s=1./M_SIZE[m], l=M_LAYER[m]; p*=s; dx*=s; dy*=s; if(m==${MAT.POST}||m==${MAT.BARK}){ p=p.yxz; n=n.yxz; dx=dx.yxz; dy=dy.yxz; }
+    vec3 w=abs(n); if(!fine) w=w.x>w.y&&w.x>w.z?vec3(1.,0.,0.):w.y>w.z?vec3(0.,1.,0.):vec3(0.,0.,1.); else { w*=w; w*=w; w*=w; } w/=w.x+w.y+w.z;
+    w*=step(.12,w); w/=w.x+w.y+w.z; float lod=max(0.,.25*log2(dot(dx,dx)*dot(dy,dy)+1e-20)+(textureSize(uPbr,0).x>300?9.:8.)-.1);   // halfway between the long and the short side of a pixel
+    vec3 t=vec3(0.); vec2 rt=vec2(0.);
+    if(w.x>.12){ vec4 q=textureLod(uPbr,vec3(p.zy,l),lod); q.xy=q.xy*2.-1.; t+=w.x*vec3(0.,q.y,q.x); rt+=w.x*q.zw; }
+    if(w.y>.12){ vec4 q=textureLod(uPbr,vec3(p.xz,l),lod); q.xy=q.xy*2.-1.; t+=w.y*vec3(q.x,0.,q.y); rt+=w.y*q.zw; }
+    if(w.z>.12){ vec4 q=textureLod(uPbr,vec3(p.xy,l),lod); q.xy=q.xy*2.-1.; t+=w.z*vec3(q.x,q.y,0.); rt+=w.z*q.zw; }
+    n=n-t*M_RELIEF[m]*1.6; if(m==${MAT.POST}||m==${MAT.BARK}) n=n.yxz;
+    return Surf(normalize(n),clamp(rt.x*M_ROUGH[m],.05,1.),mix(1.,rt.y*2.,M_TONE[m])); }
+  /* what a shiny thing sees: sky, a bright horizon, the ground; softer the rougher it is. Indoors: a pale ceiling and a row of windows. */
+  vec3 envAt(vec3 r,float rough,float room,vec3 sun,vec3 shade,vec3 inside,vec3 haze){
+    vec3 outside=vec3(0.), indoors=vec3(0.);
+    if(room<.99){ float soft=.02+rough*.9, up=smoothstep(-soft,soft,r.y+.10*(1.-rough)*sin(r.x*3.+r.z*2.)-.02);
+    vec3 zen=mix(vec3(.52,.74,.90),vec3(.10,.13,.34),uNight), land=shade*vec3(.50,.45,.42), sky=mix(haze,zen,smoothstep(-.05,.75+rough*.4,r.y));
+    sky+=(1.-rough)*.30*(1.-uNight)*smoothstep(.60,.66,r.y)*(1.-smoothstep(.76,.84,r.y));   // a bank of cloud
+    outside=mix(land,sky,up); }
+    if(room>.01){ float a=atan(r.x,r.z)*1.9099, pane=smoothstep(.5,.5-.06-rough*.44,abs(fract(a)-.5)*1.25)*smoothstep(-.10-rough*.3,.02,r.y)*(1.-smoothstep(.42,.50+rough*.4,r.y));
+    indoors=inside*(.50+.34*smoothstep(-.6,.9,r.y))+mix(vec3(1.,.93,.78),vec3(.16,.20,.42),uNight)*pane*.55*(1.-.6*rough); }
+    return mix(outside,indoors,room); }
+  float ggx(float nh,float a){ float d=(nh*a*a-nh)*nh+1.; return a*a/(3.1416*d*d+1e-5); }
+  /* light thrown back: the sun as a highlight, everything else as a reflection. base: its colour, lit: is the sun on it, lamp: what the lamps give here */
+  vec3 shine(vec3 n,vec3 v,vec3 key,vec3 f0,float rough,float lit,vec3 sun,vec3 lamp,vec3 env){
+    vec3 h=normalize(v+key); float a=max(rough*rough,.004), nv=clamp(dot(n,v),.02,1.), nl=clamp(dot(n,key),0.,1.), k=a*.5, vis=.25/((nl*(1.-k)+k)*(nv*(1.-k)+k)+1e-4), f=pow(1.-clamp(dot(v,h),0.,1.),5.);
+    vec3 c=min(ggx(clamp(dot(n,h),0.,1.),a)*vis*nl,6.)*(f0+(1.-f0)*f)*sun*lit;
+    vec3 hl=normalize(v+vec3(0.,1.,0.)); c+=min(ggx(clamp(dot(n,hl),0.,1.),max(a,.03)),4.)*.22*f0*lamp;   // lamps hang overhead
+    vec3 fe=f0+(max(vec3(1.-rough),f0)-f0)*pow(1.-nv,5.); return c+env*fe*mix(1.,.55,rough); }`
 );
-var VEIL_IN = (
+var DRAW = (
   /* glsl */
   `
-  #ifdef VEIL
-    uniform vec4 uVeil[(VEIL+3)/4]; flat varying float vVeil;
-  #endif
-`
-);
-var VEIL_SET = (
-  /* glsl */
-  `
-    #ifdef VEIL
-      int v=int(aMeta.w+.5); vVeil=uVeil[v>>2][v&3];
+  precision highp float; varying vec2 vUv;
+  float h1(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+  vec2 h2(vec2 p){ vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973)); q+=dot(q,q.yzx+33.33); return fract((q.xx+q.yz)*q.zy); }
+  /* everything repeats after n cells, so the tiles join */
+  float no(vec2 p,vec2 n){ vec2 i=floor(p), f=p-i; f=f*f*f*(f*(f*6.-15.)+10.); vec2 a=mod(i,n), b=mod(i+1.,n); return mix(mix(h1(a),h1(vec2(b.x,a.y)),f.x),mix(h1(vec2(a.x,b.y)),h1(b),f.x),f.y); }
+  float fbm(vec2 u,vec2 n,int o){ float s=0., a=.5, t=0.; for(int i=0;i<6;i++){ if(i>=o)break; s+=a*no(u*n+float(i)*0.,n); t+=a; a*=.5; n*=2.; } return s/t; }
+  /* nearest and second nearest of scattered points, and a number of its own for each */
+  vec3 cells(vec2 u,vec2 n,float jit){ vec2 p=u*n, i=floor(p), f=p-i; vec3 r=vec3(9.,9.,0.); for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 g=vec2(x,y), c=mod(i+g,n), o=.5+(h2(c)-.5)*jit, d=g+o-f; float l=dot(d,d); if(l<r.x) r=vec3(l,r.x,h1(c+7.)); else if(l<r.y) r.y=l; } return vec3(sqrt(r.xy),r.z); }
+  float ridge(vec2 u,vec2 n,int o){ float s=0., a=.5, t=0.; for(int i=0;i<6;i++){ if(i>=o)break; s+=a*(1.-abs(no(u*n,n)*2.-1.)); t+=a; a*=.5; n*=2.; } return s/t; }
+  /* height, roughness, tone (.5 = as it is) */
+  vec3 make(vec2 u){
+    #if LAYER==${MAT.PLASTER}
+       float a=fbm(u,vec2(5.),5), b=fbm(u+.3,vec2(28.),3), s=ridge(u,vec2(3.,9.),3); return vec3(a*.55+b*.25+s*.30,.80+.14*b,.46+.08*a);
     #endif
-`
-);
-var veilEnd = (gone) => (
-  /* glsl */
-  `
-    #ifdef VEIL
-      if(vVeil<=${gone}) gl_Position=vec4(2.,2.,2.,1.);
+    #if LAYER==${MAT.WOOD}
+       float w=fbm(u,vec2(2.,4.),4), y=u.y*9.+w*3.2, r=fract(y), ring=smoothstep(0.,.72,r)*(1.-smoothstep(.80,1.,r)), fib=no(u*vec2(6.,220.),vec2(6.,220.)), pore=smoothstep(.74,.92,no(u*vec2(14.,160.)+3.,vec2(14.,160.)));
+      vec2 k=u-vec2(.31,.62); k=abs(k); k=min(k,1.-k); float kn=length(k*vec2(5.,11.)), knot=exp(-kn*kn*1.6); return vec3(ring*.35+fib*.22-pore*.5-knot*.35,.50+.16*pore+.10*(1.-ring),.47+.13*(ring-.5)+.07*(fib-.5)-.12*pore-.20*knot*(.6+.4*sin(kn*22.)));
     #endif
-`
-);
-var VEIL_OUT = (
-  /* glsl */
-  `
-  #ifdef VEIL
-    flat varying float vVeil;
-    void veil(float k){ if(fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))>=k) discard; }
-    #define PAINT_VEIL veil(vVeil)
-    #define INK_VEIL veil((vVeil-.35)/.65)   // the outline goes first and comes back last
-  #else
-    #define PAINT_VEIL
-    #define INK_VEIL
-  #endif
-`
-);
-var NOISE = (
-  /* glsl */
-  `
-  float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
-  float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}`
-);
-var HOUSE_VERT = (
-  /* glsl */
-  `
-  attribute vec4 aCol,aLamp,aLamp2,aSwitch,aMeta; ${RIG} ${VEIL_IN} uniform vec4 uLamp[${LIGHT_SLOTS}];   // every light: colour times brightness, and how far it is on
-  varying vec3 vN,vW,vO,vLamp; varying vec4 vCol; flat varying vec4 vMeta;
-  #ifdef DECAL
-    varying vec2 vUv;
-  #endif
-  void main(){ mat4 B; vec3 w=rig(position,aMeta,B); vN=mat3(B)*normal; vW=w; vO=position; vCol=aCol; vMeta=aMeta; int b=int(aSwitch.x+.5); 
-    float fire=1.; if(abs(aMeta.y-17.)<.5){ fire=uLamp[int(aSwitch.y-.5)].w; { float id=aMeta.z, h=clamp((position.y-.05)*1.,0.,1.2); if(id>29.5){ float q=fract(uTime*(.34+.05*fract(id*.37))+id*.377); w+=vec3(sin(uTime*2.1+id*3.)*.16*q,q*1.35,cos(uTime*1.7+id*5.)*.16*q); }
-      else { float t=uTime*(5.2+fract(id*.618)*2.4)+id*2.3, s=h*h; w.xz+=vec2(sin(t-position.y*5.),cos(t*.83-position.y*4.))*.085*s; w.y+=h*(.13*sin(t*1.35)+.07*sin(t*2.7+1.)); } } w.y-=(1.-fire)*max(0.,position.y-.05); vW=w; }   // every tongue licks in its own time, sparks rise and start again
-    vLamp=uLamp[b].rgb*aLamp.x+uLamp[b+1].rgb*aLamp.y+uLamp[b+2].rgb*aLamp.z+uLamp[b+3].rgb*aLamp.w+uLamp[b+4].rgb*aLamp2.x+uLamp[b+5].rgb*aLamp2.y+uLamp[b+6].rgb*aLamp2.z+uLamp[b+7].rgb*aLamp2.w;
-    if(aSwitch.y>.5){ float on=uLamp[int(aSwitch.y-.5)].w; vCol.a*=on; vCol.rgb*=mix(vec3(.50,.48,.52),vec3(1.),on); }   // a shade or bulb that is switched off
-    ${VEIL_SET}
-    #ifdef DECAL
-      vUv=uv;
+    #if LAYER==${MAT.TILE}
+       float a=fbm(u,vec2(3.),4), v=ridge(u+.2,vec2(3.,2.),5); return vec3(a*.30,.15+.16*fbm(u,vec2(9.),3),.50+.05*(a-.5)-.14*smoothstep(.80,.95,v));
     #endif
-    gl_Position=fire<.05?vec4(2.,2.,2.,1.):projectionMatrix*viewMatrix*vec4(w,1.); ${veilEnd(".001")} }`
-);
-var HOUSE_LIGHT = (
-  /* glsl */
-  `
-  uniform vec3 uKey,uKeyCol,uShadeCol,uRoomCol; uniform float uRoof;
-  float under(vec3 p){ float s=p.x<-5.5?5.5:p.x<5.5?8.:6.5; return uRoof*step(abs(p.x),13.)*step(-11.,p.z)*step(p.z,s)*step(p.y,${(CEIL + 0.06).toFixed(2)}); }   // 1 in a room with the roof on
-  float cover=0.;   // shade painted on the ground beforehand
-  vec3 lightAt(vec3 N,vec3 wp,vec3 lamp){ float room=under(wp+N*.12);
-    float ndl=dot(N,uKey), lit=smoothstep(.01,.05,ndl); if(lit>0.)lit*=1.-max(cover,shadowRaw(wp+N*.035));
-    vec3 L=mix(mix(uShadeCol,uRoomCol,room),uKeyCol,lit)*(.92+mix(.10,.05,room)*N.y);
-    return min(L+lamp,vec3(1.16)); }`
-);
-var HOUSE_FRAG = (
-  /* glsl */
-  `
-  uniform float uTime,uPx,uGlow,uAch[${achievements.length + 1}]; uniform sampler2D uAO,uCast; uniform vec4 uAORect,uCastRect; uniform vec3 uHaze;
-  varying vec3 vN,vW,vO,vLamp; varying vec4 vCol; flat varying vec4 vMeta;
-  #ifdef DECAL
-    varying vec2 vUv; uniform sampler2D uAtlas;
-  #endif
-  ${SHADOW_GLSL} ${NOISE} ${HOUSE_LIGHT} ${VEIL_OUT}
-  float line(float x,float w){ float d=abs(fract(x-.5)-.5), f=fwidth(x); return (1.-smoothstep(w,w+f*1.2,d))*clamp(1.4-f*5.,0.,1.); }
-  void main(){ PAINT_VEIL;
-    vec3 N=normalize(vN), c=vCol.rgb; int fx=int(vMeta.y+.5); float glow=vCol.a, big=vn(vW.xz*.9+vW.y*1.3);
-    #ifdef DECAL
-      vec4 tx=texture2D(uAtlas,vUv); if(tx.a<.35)discard; c=tx.rgb*c;
-      c*=lightAt(N,vW,vLamp)*(1.-glow)+glow*uGlow;
-    #else
-      vec2 g=vW.xz; float rough=1.;
-      if(fx==2){ float row=floor(g.y/.30), off=hash(vec2(row,3.))*7., k=floor((g.x+off)/1.9), t=hash(vec2(row,k)); c*=.90+.17*t; c*=.97+.06*vn(vec2(g.x*1.6,g.y*16.)); rough=1.-.34*max(line(g.y/.30,.022),line((g.x+off)/1.9,.005)); if(N.y<0.)rough=mix(1.,rough,.42); }
-      else if(fx==3){ vec2 q=g/.72; float ck=mod(floor(q.x)+floor(q.y),2.); c*=mix(.93,1.05,ck); rough=1.-.20*max(line(q.x,.016),line(q.y,.016)); }
-      else if(fx==4){ c*=.93+.12*vn(g*2.3); rough=1.-.20*max(line(g.x/2.4,.006),line(g.y/2.4,.006)); }
-      else if(fx==5){ c*=.93+.12*hash(floor(g*22.)); vec2 q=abs(fract(g*2.2)-.5); c*=1.+.10*step(abs(q.x+q.y-.36),.045)*clamp(1.5-fwidth(g.x)*30.,0.,1.); }
-      else if(fx==6){ float n=vn(g*.55)+.5*vn(g*1.7+7.); c=mix(c,c*vec3(1.16,1.12,.80),smoothstep(.62,.66,n)); c=mix(c,c*vec3(.78,.86,.80),smoothstep(.98,1.02,n)); c*=.96+.08*vn(g*9.); }
-      else if(fx==7){ vec3 o=vO; c*=.95+.09*vn(vec2((o.x+o.z)*1.8,o.y*1.8)*vec2(1.,7.)); }
-      else if(fx==8){ float ph=hash(floor(vO.xy*31.)+floor(vO.zy*17.)), on=step(.38,fract(uTime*(.35+ph*1.4)+ph*7.)); c*=.25+on; glow*=on; }
-      else if(fx==9){ c*=.84+.30*step(.5,vn(vec2(vW.x+vW.z,vW.y*2.2)*1.2)); }
-      else if(fx==10){ vec2 q=g/vec2(1.15,.8); q.x+=.5*mod(floor(q.y),2.); c*=.90+.18*hash(floor(q)); rough=1.-.26*max(line(q.x,.03),line(q.y,.03)); }
-      else if(fx==13){ vec2 q=abs(N.z)>abs(N.x)?vec2(vW.x,vO.y):vec2(vW.z,vO.y); q/=vec2(.36,.155); float row=floor(q.y); q.x+=.5*mod(row,2.); vec2 f=fract(q); float t=hash(vec2(floor(q.x),row)), k=clamp(1.5-fwidth(q.y)*2.4,0.,1.);   // scalloped tiles
-        float lip=.22*(1.-sqrt(max(0.,1.-pow(abs(f.x*2.-1.),2.2)))); c*=mix(1.,.86+.26*t,.35+.65*k); rough=1.-k*(.42*(1.-smoothstep(lip+.02,lip+.10+fwidth(q.y),f.y))+.16*smoothstep(.55,1.,f.y)+.26*(1.-smoothstep(.02,.05+fwidth(q.x),min(f.x,1.-f.x)))*step(lip,f.y)); }
-      else if(fx==14){ vec2 q=vec2(abs(N.x)>.5?vW.z:vW.x,vO.y)/vec2(.30,.115); q.x+=.5*mod(floor(q.y),2.); c*=.84+.30*hash(floor(q)); rough=1.-.30*max(line(q.x,.03),line(q.y,.05)); }
-      else if(fx==12){ float a=uAch[int(vMeta.z+.5)]; c=mix(vec3(.36,.34,.40),c,a); float sp=smoothstep(.55,.62,dot(N,normalize(uKey+normalize(cameraPosition-vW)))); c+=vec3(.42,.34,.16)*sp*a; glow=max(glow,a*.22); }
-      else if(fx==15){ vec3 r=reflect(normalize(vW-cameraPosition),N); float h=r.y+.10*sin(r.x*3.+r.z*2.); c=mix(c,c*1.55+vec3(.10,.12,.16),smoothstep(.16,.19,h)*(1.-smoothstep(.50,.53,h))); c=mix(c,vec3(.93,.95,.98),smoothstep(.60,.62,h)*(1.-smoothstep(.68,.70,h))*.50); c*=mix(.80,1.,smoothstep(-.30,-.26,h)); }   // lacquer: hard bands of sky
-      else if(fx==16){ float wet=smoothstep(-.60,-.70,vW.y+(vn(g*.8)-.5)*.10), far=clamp(1.3-fwidth(g.x)*7.,0.,1.), wind=vn(g*.35)*3.;   // sand: wind ripples, warm patches, specks, dark where the sea has been
-        float rip=sin((g.y*.8+g.x*.35)*7.5+wind*2.6+vn(g*1.3)*1.6); c*=1.+.045*far*(1.-wet)*smoothstep(.2,.9,rip)-.055*far*(1.-wet)*smoothstep(.3,.95,-rip); c=mix(c,c*vec3(1.05,1.01,.93),smoothstep(.55,.60,vn(g*.42+3.)));
-        float sp=hash(floor(g*26.)); c*=1.-.16*far*step(.972,sp)+.12*far*step(sp,.018); c=mix(c,c*vec3(.70,.66,.66),wet*.85); c=mix(c,vec3(.95,.93,.86),.35*wet*smoothstep(.80,.88,vn(g*vec2(1.1,1.4)+uTime*.05))); }
-      else if(fx==17){ float h=vW.y+.10*vn(vec2(vO.x*7.+vMeta.z*3.,vO.y*5.-uTime*3.6)); c=mix(mix(vec3(1.,.90,.52),vec3(1.,.72,.26),smoothstep(.15,.18,h)),c,smoothstep(.33,.37,h)); c=mix(c,vec3(.90,.27,.12),smoothstep(.72,.78,h)*step(vMeta.z,29.)*.8); }   // yellow at the foot, orange, red tips; no discard in here, it would slow down every wall and floor
-      else if(fx==18){ float far=clamp(1.3-fwidth(g.x)*6.,0.,1.), sp=hash(floor(g*30.)); c*=.95+.07*vn(g*.7)+.05*vn(g*vec2(3.1,2.7)); c*=1.+far*(.16*step(.95,sp)-.12*step(sp,.06)); }   // asphalt: old patches and bright chippings
-      if(fx==16||fx==6) cover=texture2D(uCast,(vW.xz-uCastRect.xy)/uCastRect.zw).r;
-      c*=rough*(.955+.09*big);
-      vec3 L=lightAt(N,vW,vLamp);
-      if(N.y>.5&&vW.y<.09&&vW.y>(fx==16?-1.2:-.3)){ vec2 a=(vW.xz-uAORect.xy)/uAORect.zw; L*=1.-texture2D(uAO,a).r*.62; }
-      else if(abs(N.y)<.5&&vW.y<.6&&vW.y>-.1) L*=mix(.84,1.,smoothstep(0.,.55,vW.y));
-      else if(uRoof>0.&&abs(N.y)<.5&&vW.y>2.2) L*=1.-.16*under(vW+N*.12)*smoothstep(2.35,${CEIL.toFixed(2)},vW.y);
-      if(fx==1){ float up=dot(N,normalize(vec3(-.3,.9,.35)))+(vn(vO.xz*7.+vO.y*5.)-.5)*.75; c=mix(c*vec3(.72,.80,.84),c,smoothstep(-.25,-.18,up)); c=mix(c,c*vec3(1.24,1.18,.86),smoothstep(.52,.58,up)); }
-      c=mix(c*L,c*uGlow,glow);
-      c=mix(c,uHaze,smoothstep(-1.4,-8.,vW.y)*.92);
+    #if LAYER==${MAT.CONCRETE}
+       float a=fbm(u,vec2(4.),6), p=smoothstep(.24,.10,cells(u,vec2(34.),1.).x)*step(.72,cells(u,vec2(34.),1.).z), g=no(u*190.,vec2(190.)); return vec3(a*.5+g*.10-p*.7,.76+.16*a,.44+.13*a+.04*(g-.5)-.16*p);
     #endif
-    c*=1.+(hash(floor(gl_FragCoord.xy/uPx)+.5)-.5)*.045;
-    gl_FragColor=vec4(c,1.); }`
+    #if LAYER==${MAT.FABRIC}
+       vec2 p=u*vec2(16.), i=floor(p), f=p-i; float over=mod(i.x+i.y,2.), a=sin(f.x*3.1416), b=sin(f.y*3.1416), th=over>.5?a*(.55+.45*b):b*(.55+.45*a), fz=no((over>.5?u.yx:u)*vec2(240.,60.),vec2(240.,60.)); return vec3(th*.8+fz*.16,.86+.10*(1.-th),.38+.16*th+.06*(fz-.5)+.05*(h1(mod(i,16.))-.5));
+    #endif
+    #if LAYER==${MAT.CARPET}
+       vec3 c=cells(u,vec2(22.),.9); float t=1.-smoothstep(0.,.75,c.x), f=no(u*150.,vec2(150.)); return vec3(t*.9+f*.25,.95,.34+.22*t+.07*(f-.5)+.06*(c.z-.5));
+    #endif
+    #if LAYER==${MAT.LEATHER}
+       vec3 c=cells(u+(fbm(u,vec2(6.),3)-.5)*.05,vec2(20.),1.); float e=smoothstep(0.,.30,c.y-c.x), w=ridge(u,vec2(3.),3); return vec3(e*.7+.3*(1.-c.x)-.5*smoothstep(.86,.97,w),.40+.24*(1.-e)+.08*c.z,.44+.09*e-.07*smoothstep(.86,.97,w));
+    #endif
+    #if LAYER==${MAT.RUBBER}
+       float a=no(u*120.,vec2(120.)), b=fbm(u,vec2(6.),4); return vec3(a*.3+b*.3,.72+.16*b,.47+.06*a);
+    #endif
+    #if LAYER==${MAT.METAL}
+       float s=no(u*vec2(3.,260.),vec2(3.,260.))*.6+no(u*vec2(7.,140.),vec2(7.,140.))*.4, d=fbm(u,vec2(5.),4), sc=smoothstep(.965,1.,ridge(u*1.,vec2(4.,3.),2)); return vec3(s*.35-sc*.5,.27+.16*s+.12*d,.46+.07*s-.04*d);
+    #endif
+    #if LAYER==${MAT.CHROME}
+       float d=fbm(u,vec2(4.),5); return vec3(d*.12,.07+.10*smoothstep(.52,.75,d),.49+.02*d);
+    #endif
+    #if LAYER==${MAT.PAINT}
+       vec3 c=cells(u,vec2(150.),1.); float o=fbm(u,vec2(20.),2); return vec3(c.z*.16+o*.10,.34,.47+.06*c.z);
+    #endif
+    #if LAYER==${MAT.PLASTIC}
+       vec3 c=cells(u,vec2(64.),1.); return vec3((1.-c.x)*.45,.46+.12*c.x,.48+.03*(1.-c.x));
+    #endif
+    #if LAYER==${MAT.ROCK}
+       vec3 c=cells(u+(fbm(u,vec2(4.),4)-.5)*.16,vec2(4.),1.), d=cells(u+(fbm(u+.5,vec2(8.),3)-.5)*.10,vec2(11.),1.); float r=ridge(u,vec2(4.),6), e=smoothstep(0.,.10,c.y-c.x)*.6+smoothstep(0.,.10,d.y-d.x)*.4; return vec3(r*.55+e*.35+c.z*.25,.74+.18*r,.34+.16*r+.07*e+.08*(c.z-.5));
+    #endif
+    #if LAYER==${MAT.BRICK}
+       float a=fbm(u,vec2(6.),5), p=smoothstep(.34,.12,cells(u,vec2(18.),1.).x)*step(.55,cells(u,vec2(18.),1.).z); return vec3(a*.6-p*.55,.84+.10*a,.42+.16*a-.13*p);
+    #endif
+    #if LAYER==${MAT.CLAY}
+       float a=fbm(u,vec2(5.),5), g=no(u*130.,vec2(130.)), l=fbm(u+.6,vec2(3.),4); return vec3(a*.5+g*.14,.66+.20*a,.43+.14*a+.04*(g-.5)-.10*smoothstep(.58,.70,l));
+    #endif
+    #if LAYER==${MAT.GRASS}
+       float s=0.,q=0.; for(int i=0;i<4;i++){ float an=float(i)*.9-1.3; vec2 n=vec2(12.,12.); vec3 c=cells(vec2(u.x+floor(an*2.)*u.y*0.+float(i)*.17,u.y+float(i)*.29),n,1.); float b=max(0.,1.-abs(dot((u*n-floor(u*n)-.5),vec2(cos(an),sin(an))))*3.); s=max(s,(1.-c.x)*.7+b*.2*c.z); q+=c.z*.25; } float f=no(u*vec2(150.,40.),vec2(150.,40.)); return vec3(s+f*.35,.82,.33+.17*s+.09*(f-.5)+.07*(q-.5));
+    #endif
+    #if LAYER==${MAT.SAND}
+       float a=no(u*210.,vec2(210.)), b=fbm(u,vec2(6.),4); vec3 c=cells(u,vec2(70.),1.); return vec3(a*.35+b*.5+.25*(1.-c.x)*step(.8,c.z),.84+.08*a,.44+.07*a+.06*b);
+    #endif
+    #if LAYER==${MAT.ASPHALT}
+       vec3 c=cells(u,vec2(36.),1.), d=cells(u+.4,vec2(80.),1.); float s=(1.-smoothstep(.15,.62,c.x))*.7+(1.-smoothstep(.1,.6,d.x))*.3; return vec3(s,.78+.16*(1.-s)-.10*c.z,.37+.16*s+.10*(c.z-.5));
+    #endif
+    #if LAYER==${MAT.BARK}
+       float w=fbm(u,vec2(3.,5.),4), r=ridge(u+vec2(0.,w*.14),vec2(3.,14.),4), c=smoothstep(.55,.80,r), x=no(u*vec2(22.,60.),vec2(22.,60.)); return vec3(c*.9+x*.22,.88,.28+.24*c+.08*(x-.5));
+    #endif
+    #if LAYER==${MAT.LEAF}
+       float s=0., t=0.; for(int i=0;i<3;i++){ vec2 n=vec2(9.+float(i)*3.), p=fract(u+float(i)*.37)*n, k=floor(p); for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 g=k+vec2(x,y), q=mod(g,n), o=h2(q+float(i)*19.); float a=6.283*h1(q+3.+float(i)*5.); vec2 d=p-g-o; d=vec2(d.x*cos(a)+d.y*sin(a),d.y*cos(a)-d.x*sin(a)); float l=1.-length(d*vec2(1.25,2.5+d.x*1.2)); if(l>0.){ float z=.25+.25*float(i)+.25*h1(q+11.)+.16*l-.10*exp(-abs(d.y)*26.); if(z>s){ s=z; t=h1(q+23.); } } } } return vec3(s,.52+.10*t,.24+.30*s+.12*(t-.5));
+    #endif
+    #if LAYER==${MAT.CARBON}
+       vec2 p=u*8., i=floor(p), f=p-i; float over=step(mod(i.x+i.y,4.),1.5), a=over>.5?sin(f.x*3.1416):sin(f.y*3.1416); return vec3(a*.5,.34,.34+.20*over+.06*a);
+    #endif
+    return vec3(.5,.9,.5); }
+  void main(){ gl_FragColor=vec4(make(vUv),1.); }`
 );
-var DEPTH_VERT = (
+var SLOPE = (
   /* glsl */
-  `attribute vec4 aMeta; ${RIG} void main(){ mat4 B; vec3 w=rig(position,aMeta,B); gl_Position=abs(aMeta.y-17.)<.5?vec4(2.,2.,2.,1.):projectionMatrix*viewMatrix*vec4(w,1.); }`
+  `varying vec2 vUv; uniform sampler2D uMap; uniform float uStep; void main(){ vec4 c=texture2D(uMap,vUv); float e=uStep; vec2 g=vec2(texture2D(uMap,vUv+vec2(e,0.)).x-texture2D(uMap,vUv-vec2(e,0.)).x,texture2D(uMap,vUv+vec2(0.,e)).x-texture2D(uMap,vUv-vec2(0.,e)).x)*.9; g/=sqrt(1.+dot(g,g)); gl_FragColor=vec4(g*.5+.5,c.yz); }`
 );
-var DEPTH_FRAG = "void main(){ gl_FragColor=vec4(1.); }";
-var HULL_VERT = (
-  /* glsl */
-  `attribute vec4 aMeta; ${RIG} ${VEIL_IN} uniform float uUnitPx; uniform float uInkPx;
-  void main(){ ${VEIL_SET} mat4 B; vec3 w=rig(position,aMeta,B), n=normalize(mat3(B)*normal); float d=distance(cameraPosition,w); w+=n*clamp(uUnitPx*d*uInkPx,.004,.036); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); ${veilEnd(".35")} }`
-);
-var EDGE_VERT = (
-  /* glsl */
-  `
-  attribute vec3 aA,aB; attribute vec4 aMeta; ${RIG} ${VEIL_IN} uniform vec2 uRes; uniform float uInkPx; varying float vY;
-  void main(){ ${VEIL_SET} mat4 M; vec4 meta=vec4(aMeta.xy,floor(aMeta.z*.5),aMeta.w); vec3 a=rig(aA,meta,M), b=rig(aB,meta,M), w=mix(a,b,position.x); vY=w.y;
-    a+=normalize(cameraPosition-a)*.018; b+=normalize(cameraPosition-b)*.018;
-    vec4 va=viewMatrix*vec4(a,1.), vb=viewMatrix*vec4(b,1.); const float n0=-.09;   // clipped here: a line that runs behind the camera would smear across the screen
-    if(va.z>n0&&vb.z>n0){ gl_Position=vec4(2.,2.,2.,1.); return; } if(va.z>n0) va=mix(vb,va,(vb.z-n0)/(vb.z-va.z)); else if(vb.z>n0) vb=mix(va,vb,(va.z-n0)/(va.z-vb.z));
-    vec4 ca=projectionMatrix*va, cb=projectionMatrix*vb; vec4 c=mix(ca,cb,position.x);
-    vec2 d=(cb.xy/max(cb.w,.01)-ca.xy/max(ca.w,.01))*uRes; float l=length(d); d=l>1e-4?d/l:vec2(1.,0.); vec2 n=vec2(-d.y,d.x);
-    float px=uInkPx*(mod(aMeta.z,2.)>.5?.62:1.)*clamp(26./c.w,.55,1.5); c.xy+=(n*position.y+d*(position.x*2.-1.)*.5)*px*2./uRes*c.w; gl_Position=c; ${veilEnd(".35")} }`
-);
-var INK_FRAG = (
-  /* glsl */
-  `uniform vec3 uInk; ${VEIL_OUT} void main(){ INK_VEIL; gl_FragColor=vec4(uInk,1.); }`
-);
-var EDGE_FRAG = (
-  /* glsl */
-  `uniform vec3 uInk,uHaze; varying float vY; ${VEIL_OUT} void main(){ INK_VEIL; gl_FragColor=vec4(mix(uInk,uHaze,smoothstep(-1.4,-8.,vY)),1.); }`
-);
-var GLASS_VERT = (
-  /* glsl */
-  `attribute vec4 aMeta; uniform mat4 uBones[${BONE.COUNT}]; varying vec3 vW,vN; void main(){ vW=(uBones[int(aMeta.x+.5)]*vec4(position,1.)).xyz; vN=normal; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`
-);
-var HALO_VERT = (
-  /* glsl */
-  `attribute vec3 aAt; attribute vec4 aHalo; uniform vec4 uLamp[${LIGHT_SLOTS}]; uniform float uHalo,uRoof; varying vec2 vP; varying float vK; varying vec3 vC;
-  void main(){ vP=position.xy; vK=aHalo.z*uHalo; vC=uLamp[int(aHalo.y+.5)].rgb; vec4 v=viewMatrix*vec4(aAt,1.); v.xyz+=normalize(-v.xyz)*.35; v.xy+=position.xy*aHalo.x*(1.-.45*uRoof); gl_Position=projectionMatrix*v; }`
-);
-var GRASS_FRAG = (
-  /* glsl */
-  `varying vec3 vC,vW; varying float vH; ${SHADOW_GLSL} ${HOUSE_LIGHT} void main(){ gl_FragColor=vec4(vC*lightAt(vec3(0.,1.,0.),vec3(vW.x,.02,vW.z),vec3(0.)),1.); }`
-);
-var SKY_FRAG = (
-  /* glsl */
-  `
-  varying vec2 vUv; uniform sampler2D uClouds; uniform float uTime,uNight,uAspect,uPx; uniform vec2 uShift; ${NOISE}
-  vec3 grad(float y,vec3 a,vec3 b,vec3 c,vec3 d){ return y<.35?mix(a,b,y/.35):y<.7?mix(b,c,(y-.35)/.35):mix(c,d,(y-.7)/.3); }
-  void main(){ vec2 p=vec2((vUv.x-.5)*uAspect,vUv.y-.5)+uShift; float y=clamp(vUv.y+uShift.y*.6+(texture2D(uClouds,p*.25).r-.5)*.06,0.,1.);
-    vec3 day=grad(y,vec3(.94,.56,.27),vec3(.98,.74,.40),vec3(.93,.84,.62),vec3(.52,.74,.76)), nite=grad(y,vec3(.16,.13,.36),vec3(.11,.11,.32),vec3(.07,.08,.24),vec3(.04,.05,.17));
-    vec2 orb=vec2(.42*min(uAspect,1.9)*.92,.34); float r=length(p-uShift*.6-orb);
-    day=mix(day,vec3(1.,.93,.62),exp(-r*r*14.)*.75); day=mix(day,vec3(1.,.95,.70),1.-smoothstep(.062,.066,r));
-    float cr=length(p-uShift*.6-orb-vec2(-.030,.018)); nite+=vec3(.26,.28,.42)*exp(-r*r*22.); nite=mix(nite,vec3(.98,.95,.82),(1.-smoothstep(.054,.057,r))*smoothstep(.050,.053,cr));
-    vec4 s0=texture2D(uClouds,p*.62), s1=texture2D(uClouds,p*.37+.31); float tw=.55+.45*sin(uTime*1.7+p.x*37.+p.y*51.); nite+=vec3(.95,.93,1.)*(s0.b*tw+s1.b*.8);
-    vec2 q=p+vec2(uTime*.0035,0.); vec4 a=texture2D(uClouds,q*vec2(.62,1.25)), b=texture2D(uClouds,q*vec2(.40,.95)+vec2(uTime*.0012,.4));
-    float low=smoothstep(.75,-.05,vUv.y), da=a.r+low*.12, db=b.r+low*.10, ca=smoothstep(.575,.592,da), cb=smoothstep(.565,.585,db);
-    vec3 cd=mix(vec3(.97,.74,.53),vec3(1.,.88,.68),smoothstep(.40,.54,b.g)), cn=mix(vec3(.13,.13,.34),vec3(.23,.22,.47),smoothstep(.44,.50,b.g));
-    day=mix(day,cd,cb*.75); nite=mix(nite,cn,cb*.80);
-    cd=mix(vec3(.98,.79,.60),vec3(1.,.96,.84),smoothstep(.42,.53,a.g)); cn=mix(vec3(.16,.15,.38),vec3(.31,.29,.58),smoothstep(.46,.52,a.g));
-    day=mix(day,cd,ca*.92); nite=mix(nite,cn,ca*.90);
-    vec3 c=mix(day,nite,uNight); c*=1.+(hash(floor(gl_FragCoord.xy/uPx)+.5)-.5)*.035; gl_FragColor=vec4(c,1.); }`
-);
-var DOME_FRAG = (
-  /* glsl */
-  `
-  varying vec2 vUv; uniform sampler2D uClouds; uniform float uTime,uNight,uPx; uniform mat3 uRay; uniform vec3 uKey; ${NOISE}
-  vec3 grad(float y,vec3 a,vec3 b,vec3 c,vec3 d){ return y<.35?mix(a,b,y/.35):y<.7?mix(b,c,(y-.35)/.35):mix(c,d,(y-.7)/.3); }
-  void main(){ vec3 d=normalize(uRay*vec3(vUv*2.-1.,1.)); float az=atan(d.x,d.z)/6.2831853, el=asin(clamp(d.y,-1.,1.));
-    #define CL(p) textureLod(uClouds,p,0.)
-    float y=clamp(.10+el*1.55+(CL(vec2(az*2.,el*.4)).r-.5)*.07,0.,1.);
-    vec3 day=grad(y,vec3(.99,.83,.56),vec3(.86,.90,.77),vec3(.55,.79,.83),vec3(.33,.62,.76)), nite=grad(y,vec3(.20,.17,.42),vec3(.13,.13,.36),vec3(.07,.08,.24),vec3(.04,.05,.17));
-    float r=acos(clamp(dot(d,uKey),-1.,1.)); day=mix(day,vec3(1.,.95,.72),exp(-r*r*6.)*.75); day=mix(day,vec3(1.,.97,.80),1.-smoothstep(.066,.071,r));
-    vec3 k2=normalize(uKey+vec3(.030,.022,.012)); float cr=acos(clamp(dot(d,k2),-1.,1.)); nite+=vec3(.26,.28,.42)*exp(-r*r*10.); nite=mix(nite,vec3(.98,.95,.82),(1.-smoothstep(.056,.060,r))*smoothstep(.050,.054,cr));
-    vec4 s0=CL(vec2(az*5.,el*.9)), s1=CL(vec2(az*3.+.31,el*.55)); float tw=.55+.45*sin(uTime*1.7+az*470.+el*51.); nite+=vec3(.95,.93,1.)*(s0.b*tw+s1.b*.8)*smoothstep(-.02,.2,el);
-    // tall cumulus standing on the horizon, thinning out to a few small clouds overhead
-    vec4 a=CL(vec2(az*2.+uTime*.0011,el*.74+.12)), b=CL(vec2(az*3.+uTime*.0004+.37,el*1.15+.55)); float bank=smoothstep(.62,.02,el), high=smoothstep(.25,.9,el);
-    float da=a.r+(bank-.62)*.17-high*.05, db=b.r+(bank-.78)*.20-high*.09, ca=smoothstep(.585,.600,da), cb=smoothstep(.565,.585,db);
-    vec3 cd=mix(vec3(.93,.87,.80),vec3(1.,.97,.89),smoothstep(.40,.54,b.g)), cn=mix(vec3(.13,.13,.34),vec3(.23,.22,.47),smoothstep(.44,.50,b.g)); day=mix(day,cd,cb*.72); nite=mix(nite,cn,cb*.80);
-    float tone=smoothstep(.40,.55,a.g)*.65+.35*smoothstep(.60,.74,da); cd=mix(vec3(.94,.84,.77),vec3(1.,.99,.95),tone); cn=mix(vec3(.16,.15,.38),vec3(.33,.31,.60),tone); day=mix(day,cd,ca*.96); nite=mix(nite,cn,ca*.90);
-    if(el<.03){ float h=max(.012,-d.y+.012); vec2 q=d.xz/h*.055+vec2(uTime*.0012,0.); float lod=clamp(log2(.030/h)+1.,0.,6.); vec4 s=textureLod(uClouds,q,lod), t=textureLod(uClouds,q*2.7+.3,lod+1.);   // the cloud sea
-      float m=s.r+(t.r-.5)*.35, f=smoothstep(.03,-.05,el); vec3 sd=mix(vec3(.86,.83,.81),vec3(1.,.975,.92),smoothstep(.44,.60,m)), sn=mix(vec3(.12,.12,.33),vec3(.27,.26,.54),smoothstep(.44,.60,m)); float haze=exp(-h*9.); sd=mix(sd,vec3(.99,.86,.62),haze); sn=mix(sn,vec3(.22,.20,.46),haze); day=mix(day,sd,f); nite=mix(nite,sn,f); }
-    vec3 c=mix(day,nite,uNight); c*=1.+(hash(floor(gl_FragCoord.xy/uPx)+.5)-.5)*.035; gl_FragColor=vec4(c,1.); }`
-);
-var WATER_FRAG = (
-  /* glsl */
-  `
-  varying vec3 vW; uniform float uTime,uNight,uPx; uniform vec3 uKey,uKeyCol,uHaze; uniform vec4 uIsland,uFar; uniform float uEdge; ${NOISE}
-  float ring(vec2 q,float a){ return pow(pow(abs(q.x),${ISLAND.pow.toFixed(2)})+pow(abs(q.y),${ISLAND.pow.toFixed(2)}),${(1 / ISLAND.pow).toFixed(4)})/(1.+.022*sin(a*5.+1.)+.014*sin(a*11.)); }
-  void main(){ vec2 q=(vW.xz-uIsland.xy)/uIsland.zw; float a=atan(q.x,q.y), e=ring(q,a); q=(vW.xz-uFar.xy)/uFar.zw; { float a2=atan(q.x,q.y), e2=1.+(ring(q,a2)-1.)*uFar.z*.033; if(e2<e){ e=e2; a=a2; } }   // two islands: the nearer shore counts
-    if(e<.93)discard;
-    vec2 g=vW.xz; float d=distance(cameraPosition,vW), shore=1.-smoothstep(1.,1.35,e);
-    vec3 sd=mix(vec3(.24,.55,.68),vec3(.44,.78,.76),shore), sn=mix(vec3(.07,.10,.27),vec3(.15,.22,.44),shore), c=mix(sd,sn,uNight);
-    float n1=vn(g*vec2(.55,1.6)+vec2(uTime*.18,uTime*.05)), n2=vn(g*vec2(1.3,.42)-vec2(uTime*.07,uTime*.21)+9.), rip=smoothstep(.70,.74,n1*.55+n2*.55);
-    c=mix(c,c*vec3(1.16,1.12,1.04)+.04,rip*(1.-smoothstep(25.,70.,d)));
-    float w=e-1.-.011+.010*sin(uTime*.75+a*3.)+(vn(g*1.4+uTime*.3)-.5)*.014, lap=.5+.5*sin(w*90.-uTime*1.8), foam=(1.-smoothstep(.005,.012,w+.006*vn(g*4.)))+smoothstep(.80,.92,lap)*(1.-smoothstep(.03,.09,w));
-    if(w<0.)discard; foam=clamp(foam,0.,1.); c=mix(c,mix(vec3(1.,.97,.90),vec3(.55,.58,.80),uNight),foam*.92);   // each wave runs up, stops and draws back over the wet sand
-    vec3 v=normalize(cameraPosition-vW), n=normalize(vec3((n1-.5)*.16,1.,(n2-.5)*.16)), r=reflect(-v,n); float sp=smoothstep(.975,.99,dot(r,uKey))*(1.-smoothstep(40.,110.,d));
-    c*=mix(vec3(1.),uKeyCol,.35); c+=mix(vec3(1.,.93,.70),vec3(.80,.85,1.),uNight)*sp*.55;
-    c=mix(c,uHaze,smoothstep(20.,120.,d-max(0.,cameraPosition.y-14.)*1.4)*.75);
-    c*=1.+(hash(floor(gl_FragCoord.xy/uPx)+.5)-.5)*.035;
-    gl_FragColor=vec4(c,mix(max(foam*.92,mix(.34,.80,smoothstep(1.,1.10,e))),1.,smoothstep(1.08,1.24,e))*(1.-smoothstep(uEdge*.68,uEdge,d))); }`
-);
-var WAKE_FRAG = (
-  /* glsl */
-  `varying vec2 vP; varying vec3 vK; uniform float uTime,uNight; ${NOISE}
-  void main(){ vec2 p=vP/vK.z; float back=.12-p.y, n=vn(p*vec2(5.,2.6)+vec2(0.,uTime*2.6)), w=.045+back*.26, v=back>0.?1.-smoothstep(.030+.02*back,.055+.045*back,abs(abs(p.x)-w)+(n-.5)*.09):0.; v*=1.-smoothstep(.6,3.1,back+n*.7);
-    float churn=back>0.?(1.-smoothstep(.02,.10,abs(p.x)+(n-.5)*.08))*(1.-smoothstep(.2,1.3,back)):0.; float R=length(p-vec2(0.,.5)), g=vK.y*1.9, ring=(1.-smoothstep(.05,.13,abs(R-g)+(n-.5)*.14))*(1.-smoothstep(.45,1.2,vK.y))+(1.-smoothstep(g*.5,g,R+n*.3))*(1.-smoothstep(.2,.8,vK.y))*.8;
-    float a=clamp(max(v,churn)*vK.x+ring,0.,1.)*.88; if(a<.01)discard; gl_FragColor=vec4(mix(vec3(1.,.98,.93),vec3(.58,.62,.84),uNight),a); }`
-);
-var CARGLASS_VERT = (
-  /* glsl */
-  `attribute vec4 aMeta; uniform mat4 uBones[${BONE.COUNT}]; varying vec3 vW,vN; void main(){ mat4 B=uBones[int(aMeta.x+.5)]; vW=(B*vec4(position,1.)).xyz; vN=mat3(B)*normal; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`
-);
-var CARGLASS_FRAG = (
-  /* glsl */
-  `varying vec3 vW,vN; uniform vec3 uKeyCol; void main(){ vec3 r=reflect(normalize(vW-cameraPosition),normalize(vN)); float h=r.y+.12*sin(r.x*3.+r.z*2.), s=smoothstep(.34,.37,h)*(1.-smoothstep(.62,.65,h))+.55*smoothstep(.72,.74,h)*(1.-smoothstep(.79,.81,h)); gl_FragColor=vec4(mix(vec3(.07,.09,.14),vec3(.80,.92,.95)*mix(uKeyCol,vec3(1.),.3),s),.40+.30*s); }`
-);
-var GHOST_VERT = (
-  /* glsl */
-  `attribute vec4 aMeta; uniform mat4 uBones[${BONE.COUNT}]; varying vec3 vW,vN; void main(){ mat4 B=uBones[int(aMeta.x+.5)]; vW=(B*vec4(position,1.)).xyz; vN=mat3(B)*normal; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`
-);
+var MaterialBake = class {
+  constructor(r, size = 512, aniso = 4) {
+    this.r = r;
+    this.size = size;
+    const t = this.target = new THREE.WebGLArrayRenderTarget(size, size, LAYERS, { depthBuffer: false, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping });
+    t.texture.anisotropy = Math.min(aniso, r.capabilities.getMaxAnisotropy());
+    t.texture.generateMipmaps = true;
+    const vertexShader = "varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }", o = { vertexShader, depthTest: false, depthWrite: false };
+    this.mats = Array.from({ length: LAYERS }, (_, i) => new THREE.ShaderMaterial({ ...o, fragmentShader: DRAW, defines: { LAYER: i } }));
+    this.slope = new THREE.ShaderMaterial({ ...o, fragmentShader: SLOPE, uniforms: { uMap: { value: null }, uStep: { value: 1 / size } } });
+    this.quad.frustumCulled = false;
+    this.scene.add(this.quad);
+    const s = new THREE.Scene();
+    for (const m of [...this.mats, this.slope]) s.add(new THREE.Mesh(this.quad.geometry, m));
+    r.compile(s, this.cam);
+  }
+  r;
+  target;
+  mats;
+  slope;
+  quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
+  scene = new THREE.Scene();
+  cam = new THREE.Camera();
+  size;
+  /** Draws them. Does nothing the second time. */
+  paint() {
+    if (this.done) return;
+    this.done = true;
+    const { r, size, target: t, quad: q } = this, x = t.texture, half = new THREE.WebGLRenderTarget(size, size, { depthBuffer: false, type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping }), was = r.getRenderTarget(), face = r.getActiveCubeFace(), auto = r.autoClear;
+    r.autoClear = false;
+    this.slope.uniforms.uMap.value = half.texture;
+    for (let i = 0; i < LAYERS; i++) {
+      q.material = this.mats[i];
+      r.setRenderTarget(half);
+      r.render(this.scene, this.cam);
+      q.material = this.slope;
+      x.generateMipmaps = i === LAYERS - 1;
+      r.setRenderTarget(t, i);
+      r.render(this.scene, this.cam);
+    }
+    r.setRenderTarget(was, face);
+    r.autoClear = auto;
+    half.dispose();
+    for (const m of [...this.mats, this.slope]) m.dispose();
+    q.geometry.dispose();
+  }
+  done = false;
+  dispose() {
+    this.target.dispose();
+  }
+};
 
 // src/world/MeshBatch.ts
 var cache = /* @__PURE__ */ new Map();
@@ -843,12 +381,13 @@ var MeshBatch = class {
     this.m.copy(this.stack.pop());
   }
   /** Everything built inside `fn` can dissolve together, as one thing. */
-  veiled(fn) {
+  veiled(fn, leaves) {
     this.veil = this.veils.length + 1;
     const { idx, marks, pos } = this.fill, from = marks.length, start = idx.length;
     fn();
+    const veil = this.veil, end = idx.length, cuts = [.../* @__PURE__ */ new Set([start, ...marks.slice(from), end])];
     this.veil = 0;
-    const cuts = [.../* @__PURE__ */ new Set([start, ...marks.slice(from), idx.length])], parts = [];
+    const parts = [];
     for (let i = 0; i < cuts.length - 1; i++) {
       const q = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
       for (let j = cuts[i]; j < cuts[i + 1]; j++) for (let a = 0; a < 3; a++) {
@@ -859,9 +398,14 @@ var MeshBatch = class {
       parts.push(q);
     }
     this.veils.push(parts);
-    const tri = new Float32Array((idx.length - start) * 3);
-    for (let j = start, k = 0; j < idx.length; j++) for (let a = 0; a < 3; a++) tri[k++] = pos[idx[j] * 3 + a];
+    const tri = new Float32Array((end - start) * 3);
+    for (let j = start, k = 0; j < end; j++) for (let a = 0; a < 3; a++) tri[k++] = pos[idx[j] * 3 + a];
     this.solids.push(tri);
+    if (leaves) {
+      this.veil = veil;
+      leaves();
+      this.veil = 0;
+    }
   }
   /** Everything drawn in here, its ink too, belongs to trophy number `n`. */
   asTrophy(n, fn) {
@@ -870,6 +414,15 @@ var MeshBatch = class {
     this.trophy = 0;
   }
   trophy = 0;
+  /** Everything built in here is made of this, unless it says otherwise itself. */
+  of(mat, fn) {
+    const was = this.made;
+    this.made = mat;
+    fn();
+    this.made = was;
+  }
+  made = void 0;
+  soft = false;
   withBone(bone, fn) {
     const b = this.bone;
     this.bone = bone;
@@ -888,7 +441,7 @@ var MeshBatch = class {
     const l = this.lampAt(p.x, p.y, p.z, n.x, n.y, n.z);
     b.lamp.push(l[0], l[1], l[2], l[3]);
     b.lamp2.push(l[4] ?? 0, l[5] ?? 0, l[6] ?? 0, l[7] ?? 0);
-    b.sw.push(l[8] ?? 0, k.lamp ?? 0, 0, 0);
+    b.sw.push(l[8] ?? 0, k.lamp ?? 0, k.mat ?? this.made ?? madeOf(k.fx ?? 0, c[0], c[1], c[2], k.glow ?? 0, this.soft), 0);
     if (b === this.decals) b.uv.push(u, w);
     return i;
   }
@@ -956,6 +509,7 @@ var MeshBatch = class {
   /** A soft box with rounded edges of radius r. */
   rbox(w, h, d, x, y, z, r, k, puff = 0) {
     this.fill.marks.push(this.fill.idx.length);
+    this.soft = puff > 0;
     r = Math.min(r, w / 2 - 1e-3, h / 2 - 1e-3, d / 2 - 1e-3);
     const s = 2, cy = y + h / 2, C = hex(k.c), T = k.top ? hex(k.top) : C;
     const ax = (half) => {
@@ -993,6 +547,7 @@ var MeshBatch = class {
     if (k.bottom) face(2, 0, 1, -1);
     face(1, 2, 0, 1);
     face(1, 2, 0, -1);
+    this.soft = false;
   }
   /** A surface of revolution about y: profile is [radius, height] from bottom to top. */
   lathe(profile2, x, y, z, k, seg = 14, smoothShade = true) {
@@ -1225,6 +780,18 @@ var MeshBatch = class {
       if ((u[1] * v[2] - u[2] * v[1]) * n[0] + (u[2] * v[0] - u[0] * v[2]) * n[1] + (u[0] * v[1] - u[1] * v[0]) * n[2] > 0) this.fill.idx.push(at[a], at[b], at[c]);
       else this.fill.idx.push(at[a], at[c], at[b]);
     }
+  }
+  /** A grown shape: corners with a normal and a colour each, and its triangles. */
+  mesh(P, N2, C, I, k) {
+    this.fill.marks.push(this.fill.idx.length);
+    const at = P.map((p, i) => this.vert(this.fill, p[0], p[1], p[2], N2[i][0], N2[i][1], N2[i][2], C[i], k));
+    for (const i of I) this.fill.idx.push(at[i]);
+  }
+  /** The ink line round a grown shape. */
+  shell(P, N2, I) {
+    const b = this.hull.count;
+    P.forEach((p, i) => this.hullVert(p[0], p[1], p[2], N2[i][0], N2[i][1], N2[i][2]));
+    for (const i of I) this.hull.idx.push(b + i);
   }
   /** Cuts holes into what was drawn since `from`. `see` lays a corner flat ([u, v]), `hit` says whether a triangle round this point with this normal belongs to the skin that is being cut, `T` are the triangles of the hole. */
   cut(from, T, see, hit) {
@@ -2153,27 +1720,27 @@ var CarBody = class {
 };
 
 // src/systems/voices.ts
-var even2 = (n, bank = (i) => i % 2) => Array.from({ length: n }, (_, i) => [i * 720 / n, bank(i)]);
-var CROSS = even2(8, (i) => [0, 1, 0, 0, 1, 0, 1, 1][i]);
-var FLAT = even2(8);
+var even = (n, bank = (i) => i % 2) => Array.from({ length: n }, (_, i) => [i * 720 / n, bank(i)]);
+var CROSS = even(8, (i) => [0, 1, 0, 0, 1, 0, 1, 1][i]);
+var FLAT = even(8);
 var VOICES = {
   // cars
-  chiron: { idle: 850, red: 6900, fire: even2(16), pipe: 42, ring: 0.5, open: 2100, tone: [[120, 6], [420, 4]], rough: 0.25, bite: 1.5, turbo: 0.85, pop: 0.25 },
+  chiron: { idle: 850, red: 6900, fire: even(16), pipe: 42, ring: 0.5, open: 2100, tone: [[120, 6], [420, 4]], rough: 0.25, bite: 1.5, turbo: 0.85, pop: 0.25 },
   jesko: { idle: 900, red: 8500, fire: FLAT, pipe: 68, ring: 0.58, open: 4600, tone: [[240, 5], [1250, 6]], rough: 0.3, bite: 2.2, turbo: 0.8, pop: 0.9 },
-  aventador: { idle: 1e3, red: 8500, fire: even2(12), apart: 0.03, pipe: 88, ring: 0.56, open: 6200, tone: [[850, 7], [1750, 8]], rough: 0.16, bite: 2.3, pop: 1 },
+  aventador: { idle: 1e3, red: 8500, fire: even(12), apart: 0.03, pipe: 88, ring: 0.56, open: 6200, tone: [[850, 7], [1750, 8]], rough: 0.16, bite: 2.3, pop: 1 },
   f40: { idle: 1e3, red: 7750, fire: FLAT, pipe: 74, ring: 0.55, open: 3500, tone: [[300, 6], [900, 5]], rough: 0.35, bite: 2, turbo: 1, pop: 0.6 },
   p1: { idle: 950, red: 8500, fire: FLAT, pipe: 62, ring: 0.52, open: 3300, tone: [[210, 6], [760, 5]], rough: 0.25, bite: 1.9, turbo: 1, pop: 0.6 },
-  "911": { idle: 900, red: 9e3, fire: even2(6), pipe: 96, ring: 0.68, open: 5600, tone: [[430, 6], [1350, 7]], rough: 0.28, bite: 2.1, pop: 0.45 },
-  gtr: { idle: 950, red: 8e3, fire: even2(6, () => 0), pipe: 58, ring: 0.58, open: 3700, tone: [[290, 5], [900, 7]], rough: 0.22, bite: 1.8, turbo: 0.95, pop: 0.5 },
+  "911": { idle: 900, red: 9e3, fire: even(6), pipe: 96, ring: 0.68, open: 5600, tone: [[430, 6], [1350, 7]], rough: 0.28, bite: 2.1, pop: 0.45 },
+  gtr: { idle: 950, red: 8e3, fire: even(6, () => 0), pipe: 58, ring: 0.58, open: 3700, tone: [[290, 5], [900, 7]], rough: 0.22, bite: 1.8, turbo: 0.95, pop: 0.5 },
   mustang: { idle: 760, red: 6500, fire: CROSS, apart: 0.3, pipe: 46, ring: 0.6, open: 2700, tone: [[105, 6], [330, 5]], rough: 0.85, bite: 2.1, pop: 0.45 },
   formula: { idle: 3800, red: 12500, fire: [[0, 0], [90, 0], [240, 0], [330, 0], [480, 0], [570, 0]], pipe: 125, ring: 0.52, open: 5200, tone: [[620, 5], [1900, 5]], rough: 0.2, bite: 2.5, turbo: 0.7, pop: 0.7, gears: 0.8 },
-  fiat: { idle: 850, red: 5200, fire: even2(2, () => 0), pipe: 92, ring: 0.4, open: 1700, tone: [[190, 5], [640, 6]], rough: 0.6, bite: 1.2, gears: 0.25 },
+  fiat: { idle: 850, red: 5200, fire: even(2, () => 0), pipe: 92, ring: 0.4, open: 1700, tone: [[190, 5], [640, 6]], rough: 0.6, bite: 1.2, gears: 0.25 },
   gwagon: { idle: 650, red: 6800, fire: CROSS, apart: 0.3, pipe: 40, ring: 0.55, open: 2e3, tone: [[88, 7], [250, 5]], rough: 0.45, bite: 1.9, turbo: 0.35, pop: 0.7 },
   // motorbikes
-  superbike: { idle: 1350, red: 14e3, fire: even2(4, () => 0), pipe: 110, ring: 0.62, open: 5400, tone: [[460, 5], [1500, 6]], rough: 0.3, bite: 2.2, blower: 1, pop: 0.5 },
+  superbike: { idle: 1350, red: 14e3, fire: even(4, () => 0), pipe: 110, ring: 0.62, open: 5400, tone: [[460, 5], [1500, 6]], rough: 0.3, bite: 2.2, blower: 1, pop: 0.5 },
   panigale: { idle: 1450, red: 14e3, fire: [[0, 0], [90, 1], [290, 0], [380, 1]], apart: 0.2, pipe: 82, ring: 0.6, open: 4600, tone: [[230, 6], [980, 6]], rough: 0.5, bite: 2.3, pop: 0.8 },
   cruiser: { idle: 820, red: 5600, fire: [[0, 0], [315, 0]], pipe: 44, ring: 0.5, open: 1900, tone: [[82, 7], [260, 5]], rough: 0.8, bite: 2, pop: 0.45 },
-  gs: { idle: 1150, red: 9e3, fire: even2(2), pipe: 66, ring: 0.48, open: 2300, tone: [[140, 6], [480, 4]], rough: 0.45, bite: 1.7, pop: 0.3 },
+  gs: { idle: 1150, red: 9e3, fire: even(2), pipe: 66, ring: 0.48, open: 2300, tone: [[140, 6], [480, 4]], rough: 0.45, bite: 1.7, pop: 0.3 },
   ktm: { idle: 1900, red: 11500, fire: [[0, 0]], pipe: 88, ring: 0.46, open: 4200, tone: [[210, 6], [1050, 6]], rough: 0.6, bite: 2.5, pop: 0.5 },
   thruxton: { idle: 1050, red: 7600, fire: [[0, 0], [270, 1]], apart: 0.15, pipe: 58, ring: 0.55, open: 2500, tone: [[125, 6], [420, 5]], rough: 0.6, bite: 1.9, pop: 0.45 },
   vespa: { idle: 1650, red: 8600, fire: [[0, 0]], pipe: 128, ring: 0.34, open: 1500, tone: [[240, 5], [720, 5]], rough: 0.4, bite: 1 }
@@ -2813,10 +2380,734 @@ function furnish(k, m) {
 }
 var liningOf = (id) => TRIMS[id]?.lining ?? "#4a4854";
 
+// src/avatar/shaders.ts
+import * as THREE5 from "three";
+var SHADOW_GLSL = (
+  /* glsl */
+  `
+  #ifdef NO_SHADOW
+  float shadowRaw(vec3 wp){ return 0.; }   // a model on its own has no shadow map
+  #else
+  uniform highp sampler2DShadow uShadow; uniform mat4 uShMat; uniform vec3 uShCfg;   // texel size, bias, on/off
+  float shadowRaw(vec3 wp){
+    if(uShCfg.z<.5)return 0.;
+    vec3 s=(uShMat*vec4(wp,1.)).xyz*.5+.5; if(s.x<0.||s.x>1.||s.y<0.||s.y>1.||s.z>1.)return 0.;
+    float t=uShCfg.x, z=s.z-uShCfg.y;   // each tap is already filtered between four texels by the hardware
+    float r=textureLod(uShadow,vec3(s.xy+vec2(-1.3,-.5)*t,z),0.)+textureLod(uShadow,vec3(s.xy+vec2(1.3,.5)*t,z),0.);
+    if(r<.001)return 1.; if(r>1.999)return 0.;   // clearly in shadow or clearly lit; only edges need the other two
+    r+=textureLod(uShadow,vec3(s.xy+vec2(.5,-1.3)*t,z),0.)+textureLod(uShadow,vec3(s.xy+vec2(-.5,1.3)*t,z),0.);
+    return smoothstep(.22,.78,1.-r*.25);
+  }
+  #endif
+`
+);
+var AVATAR_FRAG = (
+  /* glsl */
+  `
+  uniform vec3 uBase,uLit,uShade,uSun,uKey,uInk,uC1,uC2,uC3,uKeyTint,uSunTint; uniform float uRim,uPx,uCast,uTime,uScale,uSea,uDusk; uniform vec2 uWet;   // uWet: how high up he got wet, and how wet he still is
+  #ifdef MULTI
+    flat varying float vMat; uniform vec3 uBaseA[MULTI],uLitA[MULTI],uShadeA[MULTI]; uniform vec4 uParA[MULTI],uFxA[MULTI];
+  #endif
+  #ifdef INKCOL
+    varying vec3 vCol;
+  #endif
+  #ifdef PAINT
+    varying vec2 vPaint; uniform float uSet[16]; uniform vec3 uSkinCol;
+  #endif
+  #ifdef CREASE
+    varying float vCrease;
+  #endif
+  varying vec3 vWN,vWP,vPN,vON; varying vec2 vUv; varying vec3 vLock; varying vec3 vOP;
+  ${SHADOW_GLSL}
+  float aa(float e,float x){float w=fwidth(x)*.75+1e-5;return smoothstep(e-w,e+w,x);}
+  float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+  float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
+  float stripe(float x){float f=abs(fract(x)-.5)*2.;float w=fwidth(x)*2.;return smoothstep(.5-w,.5+w,f);}
+  void main(){
+    vec3 c;
+    #ifdef OUTLINE
+      c=uInk;
+      #ifdef INKCOL
+        c=vCol;
+      #endif
+      #ifdef PAINT
+        int set=int(vPaint.x+.5); float vis=set>0?uSet[set]:1.;
+        if(vis<.02)discard;
+        if(vPaint.y>.5){ if(vUv.y>vis*1.1)discard; } else c=mix(uSkinCol,c,vis);
+      #endif
+      c*=uKeyTint;
+    #else
+      vec3 Base=uBase,Lit=uLit,Shade=uShade; float Rim=uRim,Cast=uCast,Fold=FOLD;
+      #ifdef MULTI
+        int m=int(vMat+.5); Base=uBaseA[m]; Lit=uLitA[m]; Shade=uShadeA[m]; Rim=uParA[m].x; Cast=uParA[m].y; Fold=uParA[m].w; vec4 fx=uFxA[m];
+      #endif
+      vec3 N=normalize(vWN); if(!gl_FrontFacing)N=-N;
+      vec3 E=normalize(cameraPosition-vWP);
+      #ifdef HAIR
+        vec3 pn=normalize(vPN);
+        float r=max(1.-dot(pn,E), dot(pn,uSun)*.55+.42);
+        r+=(abs(vLock.x)-.55)*.40*(1.-.5*vLock.y)+(vLock.z-.5)*.20+dot(N,vec3(.25,.55,-.3))*.13+.13*smoothstep(.55,.95,pn.y)-.13*smoothstep(.15,-.35,pn.y);
+        c=mix(Base*uKeyTint,Lit*uSunTint,aa(Rim,r));
+        c=mix(c,Shade*uKeyTint,aa(.93,abs(vLock.x))*(1.-aa(Rim,r))*.6);
+      #else
+        c=Base;
+        #ifdef MULTI
+          vec2 q=vUv+vec2(vUv.y*.045,0.)+(vec2(vn(vUv*.9+4.),vn(vUv*.9+11.))-.5)*.20; q/=.56; float a=stripe(q.x),b=stripe(q.y);
+          vec3 pc=mix(mix(Base,uC1,a),mix(uC2,uC3,a),b);
+          pc*=.96+.08*vn(vUv*vec2(9.,60.))+.03*vn(vUv*vec2(60.,9.));
+          c=mix(c,pc,fx.x);
+          c=mix(c,Shade,.55*stripe(vUv.x*9.)*fx.y);
+        #endif
+        float ndl=dot(N,uKey), fold=(vn(vOP.xy*vec2(1.5,.7)+vOP.z)-.5)*Fold;
+        float cs=Cast*shadowRaw(vWP+N*.06*uScale);
+        #ifdef FACE
+          cs*=1.-step(abs(vOP.x),.42)*step(abs(vOP.y-.45),.42)*step(0.,vOP.z);
+          cs*=1.-step(vOP.y,1.83)*step(.75,vOP.y)*step(abs(vOP.x),1.)*step(0.,vOP.z);
+        #endif
+        float sh=max(1.-aa(-.12+fold,ndl), cs);
+        #ifdef NECK
+          sh=max(sh, aa(0.,vOP.y-(-.27-1.05*min(vOP.z,0.))));
+        #endif
+        #ifdef CREASE
+          sh=max(sh, aa(0.,vCrease));
+        #endif
+        c=mix(c,c*Shade,sh);
+        float fres=1.-max(dot(N,E),0.);
+        float rim=fres*(.80+.32*dot(N,vec3(uSun.x*2.,.25,0.)))+fold*.35;
+        #ifdef EAR
+          rim=fres*(.92+.35*N.y)*smoothstep(.31,.37,vUv.y);
+        #endif
+        #ifdef FACE
+          rim=fres*(.93+.10*N.x)*(1.-.5*smoothstep(.25,.75,vON.z))*smoothstep(-.30,.05,vOP.y)*smoothstep(-.70,-.35,N.y);
+        #endif
+        rim=max(rim,dot(N,uSun)*.8+.12);
+        #ifdef MULTI
+          rim-=.35*smoothstep(6.6,5.6,vOP.y)*step(0.,vOP.z+.5)*fx.z;
+        #endif
+        float l=aa(Rim,rim)*(1.-sh*.75); vec3 litTo=Lit;
+        #ifdef MULTI
+          litTo=mix(Lit,c*.45+Lit*.5,fx.x);
+        #endif
+        c=mix(c*uKeyTint,litTo*uSunTint,l);
+      #endif
+      #if defined(HAIR) || defined(FACE) || defined(EAR)
+        float tall=vOP.y+.4;
+      #elif defined(CLOTH) || defined(NECK)
+        float tall=vOP.y-8.5;
+      #else
+        float tall=vOP.y;
+      #endif
+      float wet=uWet.y*(1.-smoothstep(-.18,.18,tall-uWet.x+(vn(vec2(vOP.x*1.7+vOP.z,uTime*.15))-.5)*.9));
+      if(wet>.01){   // soaked cloth is darker and shines, and drops run down it
+        #if defined(FACE) || defined(NECK) || defined(EAR)
+          c*=mix(1.,.94,wet);
+        #else
+          c*=mix(vec3(1.),vec3(.56,.62,.70),wet);
+        #endif
+        float shine=dot(N,normalize(uKey+E)), run=vn(vec2((vOP.x+vOP.z)*4.6,vOP.y*.9+uTime*1.7));
+        c+=wet*uKeyTint*(.15*smoothstep(.90,.93,shine+(run-.5)*.10)+.085*step(.84,run));
+      }
+    #endif
+    if(vWP.y<uSea+.05){   // what is under water takes on its colour, with a line of foam where he breaks the surface
+      float deep=uSea-vWP.y, far=distance(cameraPosition,vWP), v=max(.16,(cameraPosition.y-vWP.y)/far); vec3 w=mix(vec3(.27,.59,.70),vec3(.09,.13,.31),uDusk);
+      if(deep>0.)c=mix(c,w,clamp(.22+deep*.62/v,0.,.93));
+      c=mix(c,vec3(.98,.98,.94)*mix(1.,.6,uDusk),(1.-smoothstep(.006,.030,abs(deep+.012*sin(uTime*2.+vWP.x*9.))))*.8);
+    }
+    c*=1.+(hash(floor(gl_FragCoord.xy/uPx)+.5)-.5)*.07;
+    gl_FragColor=vec4(c,1.);
+  }`
+);
+var GROUND_FRAG = (
+  /* glsl */
+  `
+  varying vec3 vP,vW; uniform vec4 uFoot[2]; uniform vec4 uBody; uniform float uDark;
+  ${SHADOW_GLSL}
+  vec2 rot(vec2 v,float a){return vec2(v.x*cos(a)+v.y*sin(a),v.y*cos(a)-v.x*sin(a));}
+  void main(){ vec2 q=vP.xz; float soft=0.;
+    for(int i=0;i<2;i++){ vec4 F=uFoot[i]; vec2 f=rot(q-F.xy,-F.z)-vec2(0.,.55); float near=1./(1.+F.w*.9);
+      soft=max(soft,near*(1.-smoothstep(.72*near,1.45,length(f/vec2(1.05,2.25))))); }
+    float body=1.-smoothstep(.55,1.,length((q-uBody.xy)/uBody.z)), cel=uShCfg.z>.5?shadowRaw(vW):smoothstep(.34,.40,body)*.55;
+    cel*=1.-smoothstep(30.,38.,length(q));
+    float a=max(max(soft*.42,body*.16),cel*.34)*uDark; if(a<.004)discard;
+    gl_FragColor=vec4(.10,.06,.10,a); }`
+);
+
+// src/world/circuit.ts
+var SPEEDWAY = { cx: 108, cz: 5, rx: 61, rz: 47 };
+var STRIP = { z: -64, half: 5.2, from: 56, to: 56 - 201.2, lane: 2.5, yaw: -Math.PI / 2 };
+var STRIP_PARTS = { run: { x0: -226, x1: 57, z0: -69.2, z1: -58.8 }, end: { x0: -250, x1: -226, z0: -75, z1: -53 }, pad: { x0: 57, x1: 86, z0: -72.5, z1: -55.5 }, link: { x0: 66.9, x1: 72.1, z0: -55.5, z1: -26.1 } };
+var PARTS_ = Object.values(STRIP_PARTS);
+var even_ = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n);
+var HALL = { x0: 58.4, x1: 66.4, high: 4.3, wings: [{ z0: -25.3, z1: -0.2, posts: [...even_(-25.3, -7.8, 5), -4, -0.2] }, { z0: 6.8, z1: 29.6, posts: even_(6.8, 29.6, 6) }] };
+var CARS_IN = [5, 6];
+var BAYS = HALL.wings.flatMap((w, k) => Array.from({ length: CARS_IN[k] }, (_, i) => ({ x: 62.7, z: (w.posts[i] + w.posts[i + 1]) / 2 })));
+var STALLS = [0, 1].flatMap((k) => [0.68, 1.9, 3.12].map((d) => ({ x: 64.2, z: -0.2 - k * 3.8 - d })));
+var POINTS = [[76, 32], [76, 12], [76, -10], [79, -24], [90, -32], [103, -29], [111, -18], [122, -12], [134, -19], [146, -24], [156, -15], [155, -1], [144, 7], [129, 6], [114, 3], [102, 8], [103, 21], [115, 26], [130, 22], [145, 20], [156, 27], [151, 39], [136, 42], [112, 41], [92, 43], [80, 41]];
+var N = 440;
+function spline(P, n) {
+  const out = [], k = P.length;
+  for (let i = 0; i < k; i++) {
+    const q = [-1, 0, 1, 2].map((o) => P[(i + o + k) % k]), t = [0];
+    for (let j = 0; j < 3; j++) t.push(t[j] + Math.sqrt(Math.hypot(q[j + 1][0] - q[j][0], q[j + 1][1] - q[j][1])));
+    for (let s = 0; s < n; s++) {
+      const u = t[1] + (t[2] - t[1]) * s / n, L = (a, b, ta, tb) => [((tb - u) * a[0] + (u - ta) * b[0]) / (tb - ta), ((tb - u) * a[1] + (u - ta) * b[1]) / (tb - ta)], A = [0, 1, 2].map((j) => L(q[j], q[j + 1], t[j], t[j + 1]));
+      out.push(L(L(A[0], A[1], t[0], t[2]), L(A[1], A[2], t[1], t[3]), t[1], t[2]));
+    }
+  }
+  return out;
+}
+function even2(S2, n) {
+  const acc = [0];
+  S2.forEach((a, i) => {
+    const b = S2[(i + 1) % S2.length];
+    acc.push(acc[i] + Math.hypot(b[0] - a[0], b[1] - a[1]));
+  });
+  const length = acc[S2.length], p = [];
+  let j = 0;
+  for (let k = 0; k < n; k++) {
+    const u = length * k / n;
+    while (acc[j + 1] < u) j++;
+    const t = (u - acc[j]) / (acc[j + 1] - acc[j]), a = S2[j], b = S2[(j + 1) % S2.length];
+    p.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+  }
+  return { p, length };
+}
+var TRACK = (() => {
+  let S2 = even2(spline(POINTS, 24), N).p;
+  for (let q = 0; q < 120; q++) S2 = S2.map((p2, i) => {
+    const a = S2[(i + N - 1) % N], b = S2[(i + 1) % N];
+    return [(a[0] + b[0]) / 4 + p2[0] / 2, (a[1] + b[1]) / 4 + p2[1] / 2];
+  });
+  const { p, length } = even2(S2, N), first = p.reduce((m, q, i) => Math.hypot(q[0] - 76, q[1] + 6) < Math.hypot(p[m][0] - 76, p[m][1] + 6) ? i : m, 0), f = () => new Float32Array(N), T = { x: f(), z: f(), dx: f(), dz: f(), bend: f(), length, step: length / N };
+  for (let i = 0; i < N; i++) {
+    const q = p[(i + first) % N];
+    T.x[i] = q[0];
+    T.z[i] = q[1];
+  }
+  for (let i = 0; i < N; i++) {
+    const a = (i + N - 1) % N, b = (i + 1) % N, x = T.x[b] - T.x[a], z = T.z[b] - T.z[a], l = Math.hypot(x, z);
+    T.dx[i] = x / l;
+    T.dz[i] = z / l;
+  }
+  for (let i = 0; i < N; i++) {
+    const a = (i + N - 3) % N, b = (i + 3) % N;
+    T.bend[i] = (T.dz[a] * T.dx[b] - T.dx[a] * T.dz[b]) / (6 * T.step);
+  }
+  return T;
+})();
+var CELL = 2;
+var GX = SPEEDWAY.cx - SPEEDWAY.rx - 2;
+var GZ = SPEEDWAY.cz - SPEEDWAY.rz - 2;
+var NX = Math.ceil((2 * SPEEDWAY.rx + 4) / CELL);
+var NZ = Math.ceil((2 * SPEEDWAY.rz + 4) / CELL);
+
+// src/world/layout.ts
+var ROOMS = {
+  living: { x0: -5.5, z0: -3, x1: 5.5, z1: 8, name: "Living Room", spawn: [-0.6, 5.1], yaw: 0.5 },
+  projects: { x0: -13, z0: -11, x1: -0.5, z1: -3, name: "Projects Studio", spawn: [-4.6, -5.2], yaw: 0.3 },
+  achievements: { x0: -0.5, z0: -11, x1: 13, z1: -3, name: "Achievement Gallery", spawn: [4.6, -4.7], yaw: 0.3 },
+  gaming: { x0: -13, z0: -3, x1: -5.5, z1: 5.5, name: "Arcade Lounge", spawn: [-7.4, 3.6], yaw: 0.2 },
+  garage: { x0: 5.5, z0: -3, x1: 13, z1: 6.5, name: "Garage Workshop", spawn: [7.4, 3.5], yaw: 0.4 }
+};
+var ROOM_IDS = Object.keys(ROOMS);
+var CEIL = 2.95;
+var GATE = { x: 13, z0: 1.6, z1: 5, h: 2.1, panels: 5 };
+var ISLAND = { cx: 0.6, cz: -0.6, rx: 20.5, rz: 16.2, pow: 3.4 };
+var KEY_LIGHT = [-0.36, 0.72, 0.6];
+var BONE = {
+  STATIC: 0,
+  WALL: 1,
+  DOOR: 8,
+  GATE: 13,
+  /** what is left in the cat's bowls */
+  FOOD: 30,
+  LAMP: 31,
+  ROOF: 32,
+  /** motorbike: frame, bars, front wheel, back wheel, stand */
+  BIKE: 33,
+  WATER: 38,
+  /** the cat flap in each door */
+  FLAP: 39,
+  COUNT: 44
+};
+
+// src/world/lights.ts
+var HAND = [0.4, 0.5, 0.4];
+var sconce = (id, room, x, z, dx, dz, y = 1.72) => ({ id, room, kind: "warm", name: "wall lamp", use: { spot: [x + dx * 0.75, z + dz * 0.75], anchor: [x, y + 0.34, z], size: HAND, r: 0.8 } });
+var post = (id, x, z, y, dx, dz) => ({ id, room: "outside", kind: "warm", name: "garden lamp", use: { spot: [x + dx * 0.7, z + dz * 0.7], anchor: [x, y + 0.55, z], size: [0.45, 0.7, 0.45], r: 1 } });
+var hanging = (id, room, x, z, kind = "warm") => ({ id, room, kind, name: "ceiling lamps", use: { spot: [x, z], anchor: [x, 2.48, z], size: [0.6, 0.42, 0.6], r: 0, lid: true } });
+var LIGHTS = [
+  sconce("liv-w1", "living", -1.62, -2.78, 0, 1),
+  sconce("liv-w2", "living", 1.56, -2.78, 0, 1),
+  sconce("liv-w3", "living", -5.28, 5.35, 1, 0),
+  sconce("liv-w4", "living", 5.28, 5.6, -1, 0),
+  { id: "liv-table", room: "living", kind: "warm", name: "table lamp", use: { spot: [4.55, 0.95], anchor: [5.12, 1.42, 0.75], size: [0.42, 0.55, 0.42], r: 0.75 } },
+  { id: "liv-floor", room: "living", kind: "floor", name: "floor lamp", use: { spot: [2.35, 2], anchor: [1.98, 1.95, 2.55], size: [0.56, 1.8, 0.56], r: 1 } },
+  hanging("liv-ceil", "living", -2.9, 2.6),
+  { id: "liv-tv", room: "living", kind: "screen", name: "television", fixed: true },
+  sconce("pro-w1", "projects", -8.42, -10.78, 0, 1),
+  sconce("pro-w2", "projects", -4.5, -10.78, 0, 1),
+  sconce("pro-w3", "projects", -12.78, -9.6, 1, 0, 1.85),
+  { id: "pro-desk", room: "projects", kind: "warm", name: "desk lamp", use: { spot: [-4.85, -10], anchor: [-5.48, 1.45, -10.5], size: [0.42, 0.55, 0.42], r: 0.75 } },
+  hanging("pro-ceil", "projects", -8.6, -6.6),
+  { id: "pro-screens", room: "projects", kind: "screen", name: "screens", fixed: true },
+  { id: "ach-pictures", room: "achievements", kind: "warm", name: "picture lights", use: { spot: [9.65, -10.1], anchor: [9.1, 2.42, -10.8], size: [0.6, 0.3, 0.4], r: 0.8 } },
+  hanging("ach-ceil", "achievements", 3.4, -6),
+  { id: "gam-neon", room: "gaming", kind: "neon", name: "neon sign", use: { spot: [-12.3, 2.35], anchor: [-12.85, 2.32, 1.2], size: [0.3, 0.7, 1.9], r: 0.7 } },
+  { id: "gam-strips", room: "gaming", kind: "neon", name: "light strips", use: { spot: [-12.25, -0.75], anchor: [-12.85, 0.62, -0.75], size: [0.25, 0.35, 1], r: 0.7 } },
+  sconce("gam-w1", "gaming", -5.72, 1.6, -1, 0),
+  hanging("gam-ceil", "gaming", -9.3, 1.2, "neon"),
+  { id: "gam-snake", room: "gaming", kind: "screen", name: "screens", fixed: true },
+  { id: "gam-breaker", room: "gaming", kind: "neon", name: "screens", fixed: true },
+  { id: "gar-tubes", room: "garage", kind: "warm", name: "workbench lights", use: { spot: [9, -1.75], anchor: [9, 2.42, -2.8], size: [4.6, 0.22, 0.3], r: 0.55 } },
+  sconce("gar-w1", "garage", 5.72, 1.7, 1, 0),
+  hanging("gar-ceil", "garage", 9.2, 2),
+  post("out-gate1", 13.75, GATE.z0 - 0.75, 1.83, 1, 0),
+  post("out-gate2", 13.75, GATE.z1 + 0.75, 1.83, 1, 0),
+  post("out-path", 1.35, 9.3, 1.63, 0, 1),
+  post("out-west", -12.4, 7.4, 1.63, 0, 1),
+  { id: "out-beach", room: "outside", kind: "warm", name: "torch", use: { spot: [0.35, 17.2], anchor: [0.35, 2.05, 16.6], size: [0.4, 0.7, 0.4], r: 0.9 } },
+  { id: "out-hut", room: "outside", kind: "warm", name: "party lights", use: { spot: [24.5, 6.3], anchor: [25.1, 1.95, 6.7], size: [0.4, 0.5, 0.6], r: 0.7 } },
+  { id: "out-fire", room: "outside", kind: "fire", name: "campfire", use: { spot: [-13.6, 19.95], anchor: [-13.6, 1.05, 18.9], size: [1.2, 1.05, 1.2], r: 1.05 } }
+];
+var SWITCHES = [
+  { room: "living", x: 2.98, z: -2.92, yaw: 0, bone: BONE.WALL + 2 },
+  { room: "projects", x: -1.72, z: -10.92, yaw: 0, bone: 0 },
+  { room: "achievements", x: -0.42, z: -4.2, yaw: Math.PI / 2, bone: BONE.WALL + 4 },
+  { room: "gaming", x: -8.42, z: -2.92, yaw: 0, bone: BONE.WALL },
+  { room: "garage", x: 5.58, z: 2.52, yaw: Math.PI / 2, bone: BONE.WALL + 6 }
+];
+var LAMPS = [
+  { of: "liv-w1", x: -1.62, y: 1.72, z: -2.78, r: 4.6, k: 0.62, halo: 0.85 },
+  { of: "liv-w2", x: 1.56, y: 1.72, z: -2.78, r: 4.6, k: 0.62, halo: 0.85 },
+  { of: "liv-w3", x: -5.28, y: 1.72, z: 5.35, r: 5.2, k: 0.8, halo: 0.85 },
+  { of: "liv-table", x: 5.12, y: 1.45, z: 0.75, r: 4.2, k: 0.55, halo: 0.75 },
+  { of: "liv-w4", x: 5.28, y: 1.72, z: 5.6, r: 4.8, k: 0.6, halo: 0.8 },
+  { of: "liv-floor", x: 1.98, y: 1.58, z: 2.55, r: 5.6, k: 1.05, halo: 1.8 },
+  { of: "liv-tv", x: -0.05, y: 1.3, z: -2.2, r: 4.2, k: 0.6, halo: 2.6 },
+  { of: "liv-ceil", x: -2.9, y: 2.4, z: 2.6, r: 4.6, k: 0.3 },
+  { of: "liv-ceil", x: 2.9, y: 2.4, z: 4.4, r: 4.6, k: 0.3 },
+  { of: "pro-w1", x: -8.42, y: 1.72, z: -10.78, r: 7, k: 0.78, halo: 0.85 },
+  { of: "pro-w2", x: -4.5, y: 1.72, z: -10.78, r: 7, k: 0.78, halo: 0.85 },
+  { of: "pro-w3", x: -12.8, y: 1.85, z: -9.6, r: 6, k: 0.62, halo: 0.8 },
+  { of: "pro-desk", x: -5.56, y: 1.12, z: -10.42, r: 2.2, k: 0.5, halo: 0.55 },
+  { of: "pro-ceil", x: -4.6, y: 2.2, z: -4.6, r: 5.6, k: 0.5 },
+  { of: "pro-ceil", x: -8.6, y: 2.4, z: -6.6, r: 4.6, k: 0.25 },
+  { of: "pro-screens", x: -6.5, y: 1.25, z: -10.2, r: 3, k: 0.62, halo: 1.7 },
+  { of: "pro-screens", x: -11.1, y: 1.2, z: -5.4, r: 2.6, k: 0.42, halo: 1.3 },
+  { of: "pro-screens", x: -8.95, y: 1.2, z: -5.4, r: 2.6, k: 0.42, halo: 1.3 },
+  { of: "pro-screens", x: -1.95, y: 1.2, z: -5.4, r: 2.6, k: 0.42, halo: 1.3 },
+  ...[3.6, 5.8, 8, 9.9].map((x) => ({ of: "ach-pictures", x, y: 2.15, z: -10.6, r: 5.8, k: 0.52, halo: 0.9 })),
+  { of: "ach-ceil", x: 6.35, y: 1.9, z: -5.6, r: 5.2, k: 0.62 },
+  { of: "ach-ceil", x: 0.45, y: 1.7, z: -7.85, r: 4.2, k: 0.5 },
+  { of: "ach-ceil", x: 11.6, y: 1.6, z: -6, r: 4.8, k: 0.5 },
+  { of: "gam-neon", x: -12.7, y: 1.7, z: 0.95, r: 5.4, k: 1, halo: 2.9 },
+  { of: "gam-strips", x: -12.7, y: 1, z: 3.6, r: 4, k: 0.55 },
+  { of: "gam-snake", x: -11.35, y: 1.35, z: -1.8, r: 3.4, k: 0.7, halo: 1.7 },
+  { of: "gam-breaker", x: -9.35, y: 1.35, z: -1.8, r: 3.4, k: 0.7, halo: 1.7 },
+  { of: "gam-w1", x: -5.72, y: 1.72, z: 1.6, r: 4, k: 0.5, halo: 0.8 },
+  { of: "gam-ceil", x: -9.3, y: 2.4, z: 1.2, r: 4.4, k: 0.3 },
+  ...[6.9, 9, 11].map((x) => ({ of: "gar-tubes", x, y: 2.2, z: -2.6, r: 6.4, k: 0.55, halo: 1.1 })),
+  { of: "gar-ceil", x: 12.6, y: 1.9, z: 3.3, r: 6.4, k: 0.7 },
+  { of: "gar-w1", x: 5.72, y: 1.72, z: 1.7, r: 5.4, k: 0.62, halo: 0.8 },
+  { of: "out-gate1", x: 13.75, y: 1.83, z: GATE.z0 - 0.75, r: 4.4, k: 0.85, halo: 1.7 },
+  { of: "out-gate2", x: 13.75, y: 1.83, z: GATE.z1 + 0.75, r: 4.4, k: 0.85, halo: 1.7 },
+  { of: "out-path", x: 1.35, y: 1.63, z: 9.3, r: 4.4, k: 0.85, halo: 1.7 },
+  { of: "out-west", x: -12.4, y: 1.63, z: 7.4, r: 4.4, k: 0.85, halo: 1.7 },
+  { of: "out-beach", x: 0.35, y: 1.7, z: 16.6, r: 5, k: 0.85, halo: 1.7 },
+  { of: "out-hut", x: 25.1, y: 1.6, z: 6.7, r: 4.6, k: 0.6, halo: 1.1 },
+  { of: "out-hut", x: 25.1, y: 1.6, z: 9.7, r: 4.6, k: 0.6, halo: 1.1 },
+  { of: "out-fire", x: -13.6, y: 0.62, z: 18.9, r: 6, k: 1.1, halo: 2.4 }
+];
+var INDEX = new Map(LIGHTS.map((l, i) => [l.id, i]));
+var START = /* @__PURE__ */ new Map();
+LIGHTS.forEach((l, i) => {
+  if (!START.has(l.room)) START.set(l.room, i);
+});
+var LIGHT_SLOTS = Math.max(...START.values()) + 8;
+var HALOS = LAMPS.filter((l) => l.halo).map((l) => {
+  const i = INDEX.get(l.of);
+  return { at: [l.x, l.y, l.z], look: [l.halo, i, LIGHTS[i].kind === "screen" ? 0.16 : 0.34, 0] };
+});
+var placed = LAMPS.map((l) => {
+  const i = INDEX.get(l.of);
+  return { ...l, i, room: LIGHTS[i].room };
+});
+
+// src/world/houseLight.ts
+var HOUSE_LIGHT = (
+  /* glsl */
+  `
+  uniform vec3 uKey,uKeyCol,uShadeCol,uRoomCol; uniform float uRoof;
+  float under(vec3 p){ float s=p.x<-5.5?5.5:p.x<5.5?8.:6.5; return uRoof*step(abs(p.x),13.)*step(-11.,p.z)*step(p.z,s)*step(p.y,${(CEIL + 0.06).toFixed(2)}); }   // 1 in a room with the roof on
+  float cover=0.;   // shade painted on the ground beforehand
+  float sunlit=0.;   // how much of the sun arrives, left here by lightAt
+  vec3 lightAt(vec3 N,vec3 wp,vec3 lamp){ float room=under(wp+N*.12);
+    float ndl=dot(N,uKey), lit=smoothstep(.01,.05,ndl); if(lit>0.)lit*=1.-max(cover,shadowRaw(wp+N*.035)); sunlit=lit;
+    vec3 L=mix(mix(uShadeCol,uRoomCol,room),uKeyCol,lit)*(.92+mix(.10,.05,room)*N.y);
+    return min(L+lamp,vec3(1.16)); }`
+);
+
+// src/data/portfolioData.ts
+var IMG = "/assets/img/";
+var profile = {
+  name: "Abrash Arshad",
+  title: "AI Engineer / Fast Learner",
+  tagline: "I love Architecture, Technology, and Story.",
+  url: "https://abrash.dev/",
+  email: "hello@abrash.dev",
+  location: "Lahore, Pakistan",
+  education: "BSCS, Institute for Arts and Culture, Lahore (CGPA 3.5/4)",
+  portrait: IMG + "portrait.webp",
+  about: IMG + "02.webp",
+  /** Set to e.g. '/assets/Abrash_Resume.pdf' (and put the file in public/assets) to show a Resume button. */
+  resume: null,
+  bio: "Hi, I'm Abrash Arshad, a passionate Computer Science undergraduate pursuing my BSCS at the Institute for Arts and Culture, Lahore (CGPA 3.5/4), on a journey to become a skilled Machine Learning and Robotics Engineer. I specialize in Python, AI/ML pipelines, Computer Vision, NLP, and Full-Stack Development, with 130+ LeetCode problems solved and a drive to build intelligent systems with real-world impact."
+};
+var links = {
+  email: { label: "Email", handle: profile.email, url: `mailto:${profile.email}` },
+  github: { label: "GitHub", handle: "@Abrash-Official", url: "https://github.com/Abrash-Official" },
+  linkedin: { label: "LinkedIn", handle: "in/abrasharshad", url: "https://www.linkedin.com/in/abrasharshad/" },
+  leetcode: { label: "LeetCode", handle: "Abrash-Official", url: "https://leetcode.com/u/Abrash-Official/" },
+  twitter: { label: "X / Twitter", handle: "@Abrash_Official", url: "https://x.com/Abrash_Official" }
+};
+var pillars = [
+  { title: "Architecture", icon: IMG + "design-skills.svg", text: "Designing scalable, intelligent systems like Graph RAG with Neo4j & FastAPI and autonomous extraction engines grounded in foundational math." },
+  { title: "Technology", icon: IMG + "tech.svg", text: "Merging advanced ML and CV pipelines (YOLO, BiRefNet, OpenCV, Gemini 2.5 Flash) with lightweight full-stack apps (FastAPI, Flask, Streamlit, Web) that run smoothly even on constrained hardware." },
+  { title: "Story", icon: IMG + "book-open.svg", text: "Demystifying complex algorithms through interactive education (Transformer Learning Hub) and turning neural networks into intuitive real-world tools." }
+];
+var projects = [
+  {
+    id: "rag",
+    title: "RAG Chatbot",
+    year: "2025",
+    role: "AI Engineering / Full-Stack Development",
+    stack: ["Python", "FastAPI", "LangChain", "ChromaDB", "Groq (Llama-3)"],
+    image: IMG + "Ragchat_Project.webp",
+    live: "https://rag-bot-learning.netlify.app/",
+    github: "https://github.com/Abrash-Official/Rag_Chatbot",
+    summary: "Two-phase privacy-focused RAG pipeline for uploading PDFs/text files, chunking & storing semantic embeddings in ChromaDB, and generating fast grounded answers with Groq, complete with interactive visual learning slides.",
+    points: ["Upload, chunk and embed PDFs or text files", "Semantic retrieval from ChromaDB", "Grounded answers from Llama-3 on Groq", "Interactive slides that explain each step"]
+  },
+  {
+    id: "transformer",
+    title: "Transformer Learning Hub",
+    year: "2025",
+    role: "Frontend Development / AI Education",
+    stack: ["HTML5", "CSS3", "JavaScript", "Interactive 3D LLM Visualizations"],
+    image: IMG + "Transformer_Project.webp",
+    live: "https://learn-transformers.netlify.app/",
+    github: "https://github.com/drwasimahmadkhan/Learn_Transformers",
+    summary: 'Interactive learning destination for "Attention Is All You Need" featuring slide decks tracing RNNs/LSTMs to self-attention, math deep dives, animated explainers, 3D visualizations, and 40+ foundational research papers.',
+    points: ["Slide decks from RNNs and LSTMs to self-attention", "Math deep dives and animated explainers", "3D visualizations of language models", "40+ foundational research papers"]
+  }
+];
+var S = IMG + "skills/";
+var skills = [
+  { name: "Python", level: 90, time: "2 yrs", icon: S + "python.svg" },
+  { name: "GitHub", level: 90, time: "2 yrs", icon: S + "github.svg" },
+  { name: "LeetCode", level: 90, time: "1 yr", icon: S + "leetcode.svg" },
+  { name: "OOP", level: 80, time: "2 yrs", icon: S + "oop.svg" },
+  { name: "DSA", level: 80, time: "1 yr", icon: S + "dsa.svg" },
+  { name: "Pandas", level: 80, time: "1 yr", icon: S + "pandas.svg" },
+  { name: "NumPy", level: 80, time: "1 yr", icon: S + "numpy.svg" },
+  { name: "Matplotlib", level: 70, time: "1 yr", icon: S + "matplotlib.svg" },
+  { name: "Computer Vision", level: 70, time: "1 yr", icon: S + "opencv.svg" },
+  { name: "Machine Learning", level: 70, time: "1 yr", icon: S + "scikitlearn.svg" },
+  { name: "RAG", level: 60, time: "6 mos", icon: S + "rag.svg" }
+];
+var achievements = [
+  { id: "welcome", title: "Welcome Home", hint: "Take a walk around the house" },
+  { id: "couch", title: "Couch Potato", hint: "Sit on the living room sofa" },
+  { id: "channel", title: "Channel Surfer", hint: "Watch the Smart TV showcase" },
+  { id: "sesame", title: "Open Sesame", hint: "Open three doors, one of them the garage door" },
+  { id: "code", title: "Code Inspector", hint: "Inspect a project in the Projects Studio" },
+  { id: "arcade", title: "Arcade Regular", hint: "Play a game in the Arcade Lounge" },
+  { id: "rider", title: "Full Throttle", hint: "Take a motorbike for a ride outside" },
+  { id: "cat", title: "Cat Person", hint: "Pet the cat" },
+  { id: "lights", title: "Lights Out", hint: "Switch off every light in the house" },
+  { id: "seats", title: "Musical Chairs", hint: "Sit in five different places" },
+  { id: "music", title: "Vinyl Lover", hint: "Play the record in the living room" },
+  { id: "sharks", title: "Shark Spotter", hint: "Walk to the edge of the island and watch the water" },
+  { id: "driver", title: "Behind the Wheel", hint: "Drive a car out of the showroom" },
+  { id: "passenger", title: "Shotgun", hint: "Take a passenger seat in a car or on a motorbike" },
+  { id: "horns", title: "Make Some Noise", hint: "Sound the horn of ten different cars and bikes" },
+  { id: "speed", title: "Need for Speed", hint: "Get the speedometer on the race track to 250 km/h" },
+  { id: "lap", title: "Clean Lap", hint: "Drive one lap of the race track without cutting a corner" },
+  { id: "finish", title: "Chequered Flag", hint: "Finish a race of three laps" },
+  { id: "bikes", title: "Two Wheels Good", hint: "Ride all seven motorbikes" },
+  { id: "collector", title: "The Collector", hint: "Drive all eleven cars" },
+  { id: "swim", title: "Into the Blue", hint: "Go for a swim in the sea" },
+  { id: "bait", title: "Shark Bait", hint: "Swim out too far and meet the sharks" },
+  { id: "coconut", title: "Island Time", hint: "Drink a coconut at the beach bar" },
+  { id: "hammock", title: "Do Not Disturb", hint: "Lie down in the hammock on the beach" }
+];
+var channels = [
+  { id: "rag", ch: "01", title: projects[0].title, line: projects[0].role, text: projects[0].summary, image: projects[0].image, live: projects[0].live, github: projects[0].github },
+  { id: "transformer", ch: "02", title: projects[1].title, line: projects[1].role, text: projects[1].summary, image: projects[1].image, live: projects[1].live, github: projects[1].github },
+  { id: "about", ch: "03", title: "About Me", line: profile.tagline, text: profile.bio, image: profile.about, live: void 0, github: links.github.url }
+];
+
+// src/world/shaders.ts
+var RIG = (
+  /* glsl */
+  `
+  uniform mat4 uBones[${BONE.COUNT}]; uniform float uTime,uHopY; uniform vec4 uHop;   // a trophy that has just been won: which one, where it stands, how far it has turned
+  vec3 rig(vec3 p,vec4 meta,out mat4 B){ B=uBones[int(meta.x+.5)];
+    if(meta.z>.5&&abs(meta.z-uHop.x)<.5&&abs(meta.y-17.)>.5){ float c=cos(uHop.w),s=sin(uHop.w); B=mat4(c,0.,-s,0., 0.,1.,0.,0., s,0.,c,0., uHop.y-c*uHop.y-s*uHop.z,uHopY,uHop.z+s*uHop.y-c*uHop.z,1.)*B; }
+    vec3 w=(B*vec4(p,1.)).xyz;
+    if(abs(meta.y-1.)<.5){ float s=uTime*1.3+w.x*.7+w.z*.5; w+=vec3(sin(s),.35*sin(s*1.7+1.),cos(s*.8))*.022*clamp(w.y,0.,3.); } return w; }`
+);
+var VEIL_IN = (
+  /* glsl */
+  `
+  #ifdef VEIL
+    uniform vec4 uVeil[(VEIL+3)/4]; flat varying float vVeil;
+  #endif
+`
+);
+var VEIL_SET = (
+  /* glsl */
+  `
+    #ifdef VEIL
+      int v=int(aMeta.w+.5); vVeil=uVeil[v>>2][v&3];
+    #endif
+`
+);
+var veilEnd = (gone) => (
+  /* glsl */
+  `
+    #ifdef VEIL
+      if(vVeil<=${gone}) gl_Position=vec4(2.,2.,2.,1.);
+    #endif
+`
+);
+var VEIL_OUT = (
+  /* glsl */
+  `
+  #ifdef VEIL
+    flat varying float vVeil;
+    void veil(float k){ if(fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))>=k) discard; }
+    #define PAINT_VEIL veil(vVeil)
+    #define INK_VEIL veil((vVeil-.35)/.65)   // the outline goes first and comes back last
+  #else
+    #define PAINT_VEIL
+    #define INK_VEIL
+  #endif
+`
+);
+var NOISE = (
+  /* glsl */
+  `
+  float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+  float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}`
+);
+var HOUSE_VERT = (
+  /* glsl */
+  `
+  attribute vec4 aCol,aLamp,aLamp2,aSwitch,aMeta; ${RIG} ${VEIL_IN} uniform vec4 uLamp[${LIGHT_SLOTS}];   // every light: colour times brightness, and how far it is on
+  varying vec3 vN,vW,vO,vLamp; varying vec4 vCol; flat varying vec4 vMeta; flat varying vec3 vRx,vRy;   // vRx, vRy: how the thing is turned
+  #ifdef DECAL
+    varying vec2 vUv;
+  #endif
+  void main(){ mat4 B; vec3 w=rig(position,aMeta,B); vN=mat3(B)*normal; vW=w; vO=position; vCol=aCol; vMeta=vec4(aMeta.xyz,aSwitch.z); vRx=B[0].xyz; vRy=B[1].xyz; int b=int(aSwitch.x+.5); 
+    float fire=1.; if(abs(aMeta.y-17.)<.5){ fire=uLamp[int(aSwitch.y-.5)].w; { float id=aMeta.z, h=clamp((position.y-.05)*1.,0.,1.2); if(id>29.5){ float q=fract(uTime*(.34+.05*fract(id*.37))+id*.377); w+=vec3(sin(uTime*2.1+id*3.)*.16*q,q*1.35,cos(uTime*1.7+id*5.)*.16*q); }
+      else { float t=uTime*(5.2+fract(id*.618)*2.4)+id*2.3, s=h*h; w.xz+=vec2(sin(t-position.y*5.),cos(t*.83-position.y*4.))*.085*s; w.y+=h*(.13*sin(t*1.35)+.07*sin(t*2.7+1.)); } } w.y-=(1.-fire)*max(0.,position.y-.05); vW=w; }   // every tongue licks in its own time, sparks rise and start again
+    vLamp=uLamp[b].rgb*aLamp.x+uLamp[b+1].rgb*aLamp.y+uLamp[b+2].rgb*aLamp.z+uLamp[b+3].rgb*aLamp.w+uLamp[b+4].rgb*aLamp2.x+uLamp[b+5].rgb*aLamp2.y+uLamp[b+6].rgb*aLamp2.z+uLamp[b+7].rgb*aLamp2.w;
+    if(aSwitch.y>.5){ float on=uLamp[int(aSwitch.y-.5)].w; vCol.a*=on; vCol.rgb*=mix(vec3(.50,.48,.52),vec3(1.),on); }   // a shade or bulb that is switched off
+    ${VEIL_SET}
+    #ifdef DECAL
+      vUv=uv;
+    #endif
+    gl_Position=fire<.05?vec4(2.,2.,2.,1.):projectionMatrix*viewMatrix*vec4(w,1.); ${veilEnd(".001")} }`
+);
+var HOUSE_FRAG = (
+  /* glsl */
+  `
+  uniform float uTime,uPx,uGlow,uAch[${achievements.length + 1}]; uniform sampler2D uAO,uCast; uniform vec4 uAORect,uCastRect; uniform vec3 uHaze;
+  varying vec3 vN,vW,vO,vLamp; varying vec4 vCol; flat varying vec4 vMeta; flat varying vec3 vRx,vRy;
+  #ifdef DECAL
+    varying vec2 vUv; uniform sampler2D uAtlas;
+  #endif
+  ${SHADOW_GLSL} ${NOISE} ${HOUSE_LIGHT} ${VEIL_OUT} ${PBR_GLSL}
+  float line(float x,float w){ float d=abs(fract(x-.5)-.5), f=fwidth(x); return (1.-smoothstep(w,w+f*1.2,d))*clamp(1.4-f*5.,0.,1.); }
+  void main(){ PAINT_VEIL;
+    vec3 N=normalize(vN), c=vCol.rgb; int fx=int(vMeta.y+.5); float glow=vCol.a, big=vn(vW.xz*.9+vW.y*1.3);
+    #ifdef DECAL
+      vec4 tx=texture2D(uAtlas,vUv); if(tx.a<.35)discard; c=tx.rgb*c;
+      c*=lightAt(N,vW,vLamp)*(1.-glow)+glow*uGlow;
+    #else
+      vec2 g=vW.xz; float rough=1.; int mt=int(vMeta.w+.5); vec3 sp=vO;
+      mat3 R=mat3(normalize(vRx),normalize(vRy),normalize(cross(vRx,vRy))); vec3 No=N*R, pdx=dFdx(vO), pdy=dFdy(vO), dn=fwidth(N);   // the normal as the thing itself sees it
+      if(fx==2){ float row=floor(g.y/.30), off=hash(vec2(row,3.))*7., k=floor((g.x+off)/1.9), t=hash(vec2(row,k)); sp+=vec3(t*7.3,0.,row*.37+t*3.1); c*=.90+.17*t; c*=.97+.06*vn(vec2(g.x*1.6,g.y*16.)); rough=1.-.34*max(line(g.y/.30,.022),line((g.x+off)/1.9,.005)); if(N.y<0.)rough=mix(1.,rough,.42); }
+      else if(fx==3){ vec2 q=g/.72; float ck=mod(floor(q.x)+floor(q.y),2.); c*=mix(.93,1.05,ck); rough=1.-.20*max(line(q.x,.016),line(q.y,.016)); }
+      else if(fx==4){ c*=.93+.12*vn(g*2.3); rough=1.-.20*max(line(g.x/2.4,.006),line(g.y/2.4,.006)); }
+      else if(fx==5){ c*=.93+.12*hash(floor(g*22.)); vec2 q=abs(fract(g*2.2)-.5); c*=1.+.10*step(abs(q.x+q.y-.36),.045)*clamp(1.5-fwidth(g.x)*30.,0.,1.); }
+      else if(fx==6){ float n=vn(g*.55)+.5*vn(g*1.7+7.); c=mix(c,c*vec3(1.16,1.12,.80),smoothstep(.62,.66,n)); c=mix(c,c*vec3(.78,.86,.80),smoothstep(.98,1.02,n)); c*=.96+.08*vn(g*9.); }
+      else if(fx==7){ vec3 o=vO; c*=.95+.09*vn(vec2((o.x+o.z)*1.8,o.y*1.8)*vec2(1.,7.)); }
+      else if(fx==8){ float ph=hash(floor(vO.xy*31.)+floor(vO.zy*17.)), on=step(.38,fract(uTime*(.35+ph*1.4)+ph*7.)); c*=.25+on; glow*=on; }
+      else if(fx==9){ c*=.84+.30*step(.5,vn(vec2(vW.x+vW.z,vW.y*2.2)*1.2)); }
+      else if(fx==10){ vec2 q=g/vec2(1.15,.8); q.x+=.5*mod(floor(q.y),2.); c*=.90+.18*hash(floor(q)); rough=1.-.26*max(line(q.x,.03),line(q.y,.03)); }
+      else if(fx==13){ vec2 q=abs(N.z)>abs(N.x)?vec2(vW.x,vO.y):vec2(vW.z,vO.y); q/=vec2(.36,.155); float row=floor(q.y); q.x+=.5*mod(row,2.); vec2 f=fract(q); float t=hash(vec2(floor(q.x),row)), k=clamp(1.5-fwidth(q.y)*2.4,0.,1.); sp+=vec3(t*5.1,t*3.7,t*2.3);   // scalloped tiles
+        float lip=.22*(1.-sqrt(max(0.,1.-pow(abs(f.x*2.-1.),2.2)))); c*=mix(1.,.86+.26*t,.35+.65*k); rough=1.-k*(.42*(1.-smoothstep(lip+.02,lip+.10+fwidth(q.y),f.y))+.16*smoothstep(.55,1.,f.y)+.26*(1.-smoothstep(.02,.05+fwidth(q.x),min(f.x,1.-f.x)))*step(lip,f.y)); }
+      else if(fx==14){ vec2 q=vec2(abs(N.x)>.5?vW.z:vW.x,vO.y)/vec2(.30,.115); q.x+=.5*mod(floor(q.y),2.); float t=hash(floor(q)); c*=.84+.30*t; sp+=vec3(t*5.1,t*3.7,t*2.3); rough=1.-.30*max(line(q.x,.03),line(q.y,.05)); }
+      else if(fx==12){ float a=uAch[int(vMeta.z+.5)]; c=mix(vec3(.36,.34,.40),c,a); glow=max(glow,a*.22); }
+      else if(fx==16){ float wet=smoothstep(-.60,-.70,vW.y+(vn(g*.8)-.5)*.10), far=clamp(1.3-fwidth(g.x)*7.,0.,1.), wind=vn(g*.35)*3.;   // sand: wind ripples, warm patches, specks, dark where the sea has been
+        float rip=sin((g.y*.8+g.x*.35)*7.5+wind*2.6+vn(g*1.3)*1.6); c*=1.+.045*far*(1.-wet)*smoothstep(.2,.9,rip)-.055*far*(1.-wet)*smoothstep(.3,.95,-rip); c=mix(c,c*vec3(1.05,1.01,.93),smoothstep(.55,.60,vn(g*.42+3.)));
+        float sp=hash(floor(g*26.)); c*=1.-.16*far*step(.972,sp)+.12*far*step(sp,.018); c=mix(c,c*vec3(.70,.66,.66),wet*.85); c=mix(c,vec3(.95,.93,.86),.35*wet*smoothstep(.80,.88,vn(g*vec2(1.1,1.4)+uTime*.05))); }
+      else if(fx==17){ float h=vW.y+.10*vn(vec2(vO.x*7.+vMeta.z*3.,vO.y*5.-uTime*3.6)); c=mix(mix(vec3(1.,.90,.52),vec3(1.,.72,.26),smoothstep(.15,.18,h)),c,smoothstep(.33,.37,h)); c=mix(c,vec3(.90,.27,.12),smoothstep(.72,.78,h)*step(vMeta.z,29.)*.8); }   // yellow at the foot, orange, red tips; no discard in here, it would slow down every wall and floor
+      else if(fx==18){ float far=clamp(1.3-fwidth(g.x)*6.,0.,1.), sp=hash(floor(g*30.)); c*=.95+.07*vn(g*.7)+.05*vn(g*vec2(3.1,2.7)); c*=1.+far*(.16*step(.95,sp)-.12*step(sp,.06)); }   // asphalt: old patches and bright chippings
+      if(fx==16||fx==6) cover=texture2D(uCast,(vW.xz-uCastRect.xy)/uCastRect.zw).r;
+      c*=rough*(.955+.09*big);
+      vec3 L=lightAt(N,vW,vLamp), V=normalize(cameraPosition-vW), spec=vec3(0.);
+      float away=length(cameraPosition-vW), metal=M_METAL[mt], coat=M_COAT[mt];
+      if(mt!=${MAT.PLAIN}&&(away<(uFine>.5?34.:18.)||metal+coat>.5)){   // what it is made of: relief, tone, and light thrown back as that material does
+        Surf q=surf(mt,sp,No,pdx,pdy,uFine>.5&&away<8.); vec3 Np=normalize(R*q.n); if(dot(Np,V)<0.) Np=normalize(Np-V*dot(Np,V)*1.02); float room=under(vW+N*.12);
+        if(fx==12) metal*=uAch[int(vMeta.z+.5)];
+        c*=q.tone; L*=1.+1.15*(dot(Np,uKey)-dot(N,uKey))*(.35+.65*sunlit)+.45*(Np.y-N.y);
+        float rg=clamp(sqrt(q.rough*q.rough+min(dot(dn,dn)*.35,.30)),.05,1.);   // relief too fine to see turns into roughness instead of glitter
+        rg=mix(rg,min(1.,rg+.25),1.-rough);
+        if(rg<.74||metal+coat>.04){ vec3 f0=mix(vec3(.04),c,metal); bool lacquer=coat>.5;   // under lacquer only the sun finds the paint itself; the world is mirrored in the lacquer
+          vec3 env=envAt(reflect(-V,lacquer?normalize(mix(N,Np,.12)):Np),lacquer?.05:rg,room,uKeyCol,uShadeCol,mix(uRoomCol,min(uRoomCol+vLamp,vec3(1.1)),.6),uHaze)*mix(.62,1.,sunlit);
+          spec=shine(Np,V,uKey,f0,rg,sunlit,uKeyCol,vLamp,lacquer?uShadeCol*.35:env*mix(1.,clamp(q.tone,0.,1.15),.6)); if(lacquer) spec+=shine(N,V,uKey,vec3(.045),.07,sunlit,uKeyCol,vLamp,env);
+          c*=1.-.62*metal; }
+      }
+      if(N.y>.5&&vW.y<.09&&vW.y>(fx==16?-1.2:-.3)){ vec2 a=(vW.xz-uAORect.xy)/uAORect.zw; L*=1.-texture2D(uAO,a).r*.62; }
+      else if(abs(N.y)<.5&&vW.y<.6&&vW.y>-.1) L*=mix(.84,1.,smoothstep(0.,.55,vW.y));
+      else if(uRoof>0.&&abs(N.y)<.5&&vW.y>2.2) L*=1.-.16*under(vW+N*.12)*smoothstep(2.35,${CEIL.toFixed(2)},vW.y);
+      if(fx==1){ float up=dot(N,normalize(vec3(-.3,.9,.35)))+(vn(vO.xz*7.+vO.y*5.)-.5)*.75; c=mix(c*vec3(.72,.80,.84),c,smoothstep(-.25,-.18,up)); c=mix(c,c*vec3(1.24,1.18,.86),smoothstep(.52,.58,up)); }
+      c=mix(c*L+spec,c*uGlow,glow);
+      c=mix(c,uHaze,smoothstep(-1.4,-8.,vW.y)*.92);
+    #endif
+    c*=1.+(hash(floor(gl_FragCoord.xy/uPx)+.5)-.5)*.045;
+    gl_FragColor=vec4(c,1.); }`
+);
+var DEPTH_VERT = (
+  /* glsl */
+  `attribute vec4 aMeta; ${RIG} void main(){ mat4 B; vec3 w=rig(position,aMeta,B); gl_Position=abs(aMeta.y-17.)<.5?vec4(2.,2.,2.,1.):projectionMatrix*viewMatrix*vec4(w,1.); }`
+);
+var DEPTH_FRAG = "void main(){ gl_FragColor=vec4(1.); }";
+var HULL_VERT = (
+  /* glsl */
+  `attribute vec4 aMeta; ${RIG} ${VEIL_IN} uniform float uUnitPx; uniform float uInkPx;
+  void main(){ ${VEIL_SET} mat4 B; vec3 w=rig(position,aMeta,B), n=normalize(mat3(B)*normal); float d=distance(cameraPosition,w); w+=n*clamp(uUnitPx*d*uInkPx,.004,.036); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); ${veilEnd(".35")} }`
+);
+var EDGE_VERT = (
+  /* glsl */
+  `
+  attribute vec3 aA,aB; attribute vec4 aMeta; ${RIG} ${VEIL_IN} uniform vec2 uRes; uniform float uInkPx; varying float vY;
+  void main(){ ${VEIL_SET} mat4 M; vec4 meta=vec4(aMeta.xy,floor(aMeta.z*.5),aMeta.w); vec3 a=rig(aA,meta,M), b=rig(aB,meta,M), w=mix(a,b,position.x); vY=w.y;
+    a+=normalize(cameraPosition-a)*.018; b+=normalize(cameraPosition-b)*.018;
+    vec4 va=viewMatrix*vec4(a,1.), vb=viewMatrix*vec4(b,1.); const float n0=-.09;   // clipped here: a line that runs behind the camera would smear across the screen
+    if(va.z>n0&&vb.z>n0){ gl_Position=vec4(2.,2.,2.,1.); return; } if(va.z>n0) va=mix(vb,va,(vb.z-n0)/(vb.z-va.z)); else if(vb.z>n0) vb=mix(va,vb,(va.z-n0)/(va.z-vb.z));
+    vec4 ca=projectionMatrix*va, cb=projectionMatrix*vb; vec4 c=mix(ca,cb,position.x);
+    vec2 d=(cb.xy/max(cb.w,.01)-ca.xy/max(ca.w,.01))*uRes; float l=length(d); d=l>1e-4?d/l:vec2(1.,0.); vec2 n=vec2(-d.y,d.x);
+    float px=uInkPx*(mod(aMeta.z,2.)>.5?.62:1.)*clamp(26./c.w,.55,1.5); c.xy+=(n*position.y+d*(position.x*2.-1.)*.5)*px*2./uRes*c.w; gl_Position=c; ${veilEnd(".35")} }`
+);
+var INK_FRAG = (
+  /* glsl */
+  `uniform vec3 uInk; ${VEIL_OUT} void main(){ INK_VEIL; gl_FragColor=vec4(uInk,1.); }`
+);
+var EDGE_FRAG = (
+  /* glsl */
+  `uniform vec3 uInk,uHaze; varying float vY; ${VEIL_OUT} void main(){ INK_VEIL; gl_FragColor=vec4(mix(uInk,uHaze,smoothstep(-1.4,-8.,vY)),1.); }`
+);
+var GLASS_VERT = (
+  /* glsl */
+  `attribute vec4 aMeta; uniform mat4 uBones[${BONE.COUNT}]; varying vec3 vW,vN; void main(){ vW=(uBones[int(aMeta.x+.5)]*vec4(position,1.)).xyz; vN=normal; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`
+);
+var HALO_VERT = (
+  /* glsl */
+  `attribute vec3 aAt; attribute vec4 aHalo; uniform vec4 uLamp[${LIGHT_SLOTS}]; uniform float uHalo,uRoof; varying vec2 vP; varying float vK; varying vec3 vC;
+  void main(){ vP=position.xy; vK=aHalo.z*uHalo; vC=uLamp[int(aHalo.y+.5)].rgb; vec4 v=viewMatrix*vec4(aAt,1.); v.xyz+=normalize(-v.xyz)*.35; v.xy+=position.xy*aHalo.x*(1.-.45*uRoof); gl_Position=projectionMatrix*v; }`
+);
+var GRASS_FRAG = (
+  /* glsl */
+  `varying vec3 vC,vW; varying float vH; ${SHADOW_GLSL} ${HOUSE_LIGHT} void main(){ gl_FragColor=vec4(vC*lightAt(vec3(0.,1.,0.),vec3(vW.x,.02,vW.z),vec3(0.)),1.); }`
+);
+var SKY_FRAG = (
+  /* glsl */
+  `
+  varying vec2 vUv; uniform sampler2D uClouds; uniform float uTime,uNight,uAspect,uPx; uniform vec2 uShift; ${NOISE}
+  vec3 grad(float y,vec3 a,vec3 b,vec3 c,vec3 d){ return y<.35?mix(a,b,y/.35):y<.7?mix(b,c,(y-.35)/.35):mix(c,d,(y-.7)/.3); }
+  void main(){ vec2 p=vec2((vUv.x-.5)*uAspect,vUv.y-.5)+uShift; float y=clamp(vUv.y+uShift.y*.6+(texture2D(uClouds,p*.25).r-.5)*.06,0.,1.);
+    vec3 day=grad(y,vec3(.94,.56,.27),vec3(.98,.74,.40),vec3(.93,.84,.62),vec3(.52,.74,.76)), nite=grad(y,vec3(.16,.13,.36),vec3(.11,.11,.32),vec3(.07,.08,.24),vec3(.04,.05,.17));
+    vec2 orb=vec2(.42*min(uAspect,1.9)*.92,.34); float r=length(p-uShift*.6-orb);
+    day=mix(day,vec3(1.,.93,.62),exp(-r*r*14.)*.75); day=mix(day,vec3(1.,.95,.70),1.-smoothstep(.062,.066,r));
+    float cr=length(p-uShift*.6-orb-vec2(-.030,.018)); nite+=vec3(.26,.28,.42)*exp(-r*r*22.); nite=mix(nite,vec3(.98,.95,.82),(1.-smoothstep(.054,.057,r))*smoothstep(.050,.053,cr));
+    vec4 s0=texture2D(uClouds,p*.62), s1=texture2D(uClouds,p*.37+.31); float tw=.55+.45*sin(uTime*1.7+p.x*37.+p.y*51.); nite+=vec3(.95,.93,1.)*(s0.b*tw+s1.b*.8);
+    vec2 q=p+vec2(uTime*.0035,0.); vec4 a=texture2D(uClouds,q*vec2(.62,1.25)), b=texture2D(uClouds,q*vec2(.40,.95)+vec2(uTime*.0012,.4));
+    float low=smoothstep(.75,-.05,vUv.y), da=a.r+low*.12, db=b.r+low*.10, ca=smoothstep(.575,.592,da), cb=smoothstep(.565,.585,db);
+    vec3 cd=mix(vec3(.97,.74,.53),vec3(1.,.88,.68),smoothstep(.40,.54,b.g)), cn=mix(vec3(.13,.13,.34),vec3(.23,.22,.47),smoothstep(.44,.50,b.g));
+    day=mix(day,cd,cb*.75); nite=mix(nite,cn,cb*.80);
+    cd=mix(vec3(.98,.79,.60),vec3(1.,.96,.84),smoothstep(.42,.53,a.g)); cn=mix(vec3(.16,.15,.38),vec3(.31,.29,.58),smoothstep(.46,.52,a.g));
+    day=mix(day,cd,ca*.92); nite=mix(nite,cn,ca*.90);
+    vec3 c=mix(day,nite,uNight); c*=1.+(hash(floor(gl_FragCoord.xy/uPx)+.5)-.5)*.035; gl_FragColor=vec4(c,1.); }`
+);
+var DOME_FRAG = (
+  /* glsl */
+  `
+  varying vec2 vUv; uniform sampler2D uClouds; uniform float uTime,uNight,uPx; uniform mat3 uRay; uniform vec3 uKey; ${NOISE}
+  vec3 grad(float y,vec3 a,vec3 b,vec3 c,vec3 d){ return y<.35?mix(a,b,y/.35):y<.7?mix(b,c,(y-.35)/.35):mix(c,d,(y-.7)/.3); }
+  void main(){ vec3 d=normalize(uRay*vec3(vUv*2.-1.,1.)); float az=atan(d.x,d.z)/6.2831853, el=asin(clamp(d.y,-1.,1.));
+    #define CL(p) textureLod(uClouds,p,0.)
+    float y=clamp(.10+el*1.55+(CL(vec2(az*2.,el*.4)).r-.5)*.07,0.,1.);
+    vec3 day=grad(y,vec3(.99,.83,.56),vec3(.86,.90,.77),vec3(.55,.79,.83),vec3(.33,.62,.76)), nite=grad(y,vec3(.20,.17,.42),vec3(.13,.13,.36),vec3(.07,.08,.24),vec3(.04,.05,.17));
+    float r=acos(clamp(dot(d,uKey),-1.,1.)); day=mix(day,vec3(1.,.95,.72),exp(-r*r*6.)*.75); day=mix(day,vec3(1.,.97,.80),1.-smoothstep(.066,.071,r));
+    vec3 k2=normalize(uKey+vec3(.030,.022,.012)); float cr=acos(clamp(dot(d,k2),-1.,1.)); nite+=vec3(.26,.28,.42)*exp(-r*r*10.); nite=mix(nite,vec3(.98,.95,.82),(1.-smoothstep(.056,.060,r))*smoothstep(.050,.054,cr));
+    vec4 s0=CL(vec2(az*5.,el*.9)), s1=CL(vec2(az*3.+.31,el*.55)); float tw=.55+.45*sin(uTime*1.7+az*470.+el*51.); nite+=vec3(.95,.93,1.)*(s0.b*tw+s1.b*.8)*smoothstep(-.02,.2,el);
+    // tall cumulus standing on the horizon, thinning out to a few small clouds overhead
+    vec4 a=CL(vec2(az*2.+uTime*.0011,el*.74+.12)), b=CL(vec2(az*3.+uTime*.0004+.37,el*1.15+.55)); float bank=smoothstep(.62,.02,el), high=smoothstep(.25,.9,el);
+    float da=a.r+(bank-.62)*.17-high*.05, db=b.r+(bank-.78)*.20-high*.09, ca=smoothstep(.585,.600,da), cb=smoothstep(.565,.585,db);
+    vec3 cd=mix(vec3(.93,.87,.80),vec3(1.,.97,.89),smoothstep(.40,.54,b.g)), cn=mix(vec3(.13,.13,.34),vec3(.23,.22,.47),smoothstep(.44,.50,b.g)); day=mix(day,cd,cb*.72); nite=mix(nite,cn,cb*.80);
+    float tone=smoothstep(.40,.55,a.g)*.65+.35*smoothstep(.60,.74,da); cd=mix(vec3(.94,.84,.77),vec3(1.,.99,.95),tone); cn=mix(vec3(.16,.15,.38),vec3(.33,.31,.60),tone); day=mix(day,cd,ca*.96); nite=mix(nite,cn,ca*.90);
+    if(el<.03){ float h=max(.012,-d.y+.012); vec2 q=d.xz/h*.055+vec2(uTime*.0012,0.); float lod=clamp(log2(.030/h)+1.,0.,6.); vec4 s=textureLod(uClouds,q,lod), t=textureLod(uClouds,q*2.7+.3,lod+1.);   // the cloud sea
+      float m=s.r+(t.r-.5)*.35, f=smoothstep(.03,-.05,el); vec3 sd=mix(vec3(.86,.83,.81),vec3(1.,.975,.92),smoothstep(.44,.60,m)), sn=mix(vec3(.12,.12,.33),vec3(.27,.26,.54),smoothstep(.44,.60,m)); float haze=exp(-h*9.); sd=mix(sd,vec3(.99,.86,.62),haze); sn=mix(sn,vec3(.22,.20,.46),haze); day=mix(day,sd,f); nite=mix(nite,sn,f); }
+    vec3 c=mix(day,nite,uNight); c*=1.+(hash(floor(gl_FragCoord.xy/uPx)+.5)-.5)*.035; gl_FragColor=vec4(c,1.); }`
+);
+var WATER_FRAG = (
+  /* glsl */
+  `
+  varying vec3 vW; uniform float uTime,uNight,uPx; uniform vec3 uKey,uKeyCol,uHaze; uniform vec4 uIsland,uFar; uniform float uEdge; ${NOISE}
+  float ring(vec2 q,float a){ return pow(pow(abs(q.x),${ISLAND.pow.toFixed(2)})+pow(abs(q.y),${ISLAND.pow.toFixed(2)}),${(1 / ISLAND.pow).toFixed(4)})/(1.+.022*sin(a*5.+1.)+.014*sin(a*11.)); }
+  void main(){ vec2 q=(vW.xz-uIsland.xy)/uIsland.zw; float a=atan(q.x,q.y), e=ring(q,a); q=(vW.xz-uFar.xy)/uFar.zw; { float a2=atan(q.x,q.y), e2=1.+(ring(q,a2)-1.)*uFar.z*.033; if(e2<e){ e=e2; a=a2; } }   // two islands: the nearer shore counts
+    if(e<.93)discard;
+    vec2 g=vW.xz; float d=distance(cameraPosition,vW), shore=1.-smoothstep(1.,1.35,e);
+    vec3 sd=mix(vec3(.24,.55,.68),vec3(.44,.78,.76),shore), sn=mix(vec3(.07,.10,.27),vec3(.15,.22,.44),shore), c=mix(sd,sn,uNight);
+    float n1=vn(g*vec2(.55,1.6)+vec2(uTime*.18,uTime*.05)), n2=vn(g*vec2(1.3,.42)-vec2(uTime*.07,uTime*.21)+9.), rip=smoothstep(.70,.74,n1*.55+n2*.55);
+    c=mix(c,c*vec3(1.16,1.12,1.04)+.04,rip*(1.-smoothstep(25.,70.,d)));
+    float w=e-1.-.011+.010*sin(uTime*.75+a*3.)+(vn(g*1.4+uTime*.3)-.5)*.014, lap=.5+.5*sin(w*90.-uTime*1.8), foam=(1.-smoothstep(.005,.012,w+.006*vn(g*4.)))+smoothstep(.80,.92,lap)*(1.-smoothstep(.03,.09,w));
+    if(w<0.)discard; foam=clamp(foam,0.,1.); c=mix(c,mix(vec3(1.,.97,.90),vec3(.55,.58,.80),uNight),foam*.92);   // each wave runs up, stops and draws back over the wet sand
+    vec3 v=normalize(cameraPosition-vW), n=normalize(vec3((n1-.5)*.16,1.,(n2-.5)*.16)), r=reflect(-v,n); float sp=smoothstep(.975,.99,dot(r,uKey))*(1.-smoothstep(40.,110.,d));
+    c*=mix(vec3(1.),uKeyCol,.35); c+=mix(vec3(1.,.93,.70),vec3(.80,.85,1.),uNight)*sp*.55;
+    c=mix(c,uHaze,smoothstep(20.,120.,d-max(0.,cameraPosition.y-14.)*1.4)*.75);
+    c*=1.+(hash(floor(gl_FragCoord.xy/uPx)+.5)-.5)*.035;
+    gl_FragColor=vec4(c,mix(max(foam*.92,mix(.34,.80,smoothstep(1.,1.10,e))),1.,smoothstep(1.08,1.24,e))*(1.-smoothstep(uEdge*.68,uEdge,d))); }`
+);
+var WAKE_FRAG = (
+  /* glsl */
+  `varying vec2 vP; varying vec3 vK; uniform float uTime,uNight; ${NOISE}
+  void main(){ vec2 p=vP/vK.z; float back=.12-p.y, n=vn(p*vec2(5.,2.6)+vec2(0.,uTime*2.6)), w=.045+back*.26, v=back>0.?1.-smoothstep(.030+.02*back,.055+.045*back,abs(abs(p.x)-w)+(n-.5)*.09):0.; v*=1.-smoothstep(.6,3.1,back+n*.7);
+    float churn=back>0.?(1.-smoothstep(.02,.10,abs(p.x)+(n-.5)*.08))*(1.-smoothstep(.2,1.3,back)):0.; float R=length(p-vec2(0.,.5)), g=vK.y*1.9, ring=(1.-smoothstep(.05,.13,abs(R-g)+(n-.5)*.14))*(1.-smoothstep(.45,1.2,vK.y))+(1.-smoothstep(g*.5,g,R+n*.3))*(1.-smoothstep(.2,.8,vK.y))*.8;
+    float a=clamp(max(v,churn)*vK.x+ring,0.,1.)*.88; if(a<.01)discard; gl_FragColor=vec4(mix(vec3(1.,.98,.93),vec3(.58,.62,.84),uNight),a); }`
+);
+var CARGLASS_VERT = (
+  /* glsl */
+  `attribute vec4 aMeta; uniform mat4 uBones[${BONE.COUNT}]; varying vec3 vW,vN; void main(){ mat4 B=uBones[int(aMeta.x+.5)]; vW=(B*vec4(position,1.)).xyz; vN=mat3(B)*normal; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`
+);
+var CARGLASS_FRAG = (
+  /* glsl */
+  `varying vec3 vW,vN; uniform vec3 uKeyCol; void main(){ vec3 r=reflect(normalize(vW-cameraPosition),normalize(vN)); float h=r.y+.12*sin(r.x*3.+r.z*2.), s=smoothstep(.34,.37,h)*(1.-smoothstep(.62,.65,h))+.55*smoothstep(.72,.74,h)*(1.-smoothstep(.79,.81,h)); gl_FragColor=vec4(mix(vec3(.07,.09,.14),vec3(.80,.92,.95)*mix(uKeyCol,vec3(1.),.3),s),.40+.30*s); }`
+);
+var GHOST_VERT = (
+  /* glsl */
+  `attribute vec4 aMeta; uniform mat4 uBones[${BONE.COUNT}]; varying vec3 vW,vN; void main(){ mat4 B=uBones[int(aMeta.x+.5)]; vW=(B*vec4(position,1.)).xyz; vN=mat3(B)*normal; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`
+);
+
 // src/systems/SuperbikeEngine.ts
 var TYRES = { road: { f: 210, q: 0.5, rush: 0.07, grit: 0, open: 1 }, grass: { f: 1500, q: 0.5, rush: 0.075, grit: 0.05, open: 0.92 }, sand: { f: 620, q: 0.4, rush: 0.2, grit: 0.34, open: 0.58 }, water: { f: 1150, q: 0.35, rush: 0.34, grit: 0.08, open: 0.5 } };
 var clamp2 = (x) => Math.max(0, Math.min(1, x));
-function howl(c, rev, V) {
+function* howl(c, rev, V) {
   const sr = 32e3, T = 120 / rev, n = Math.max(4, Math.round(0.65 / T)), len = Math.round(sr * n * T), sum = new Float32Array(len), two = V.fire.some((f) => f[1]), apart = V.apart ?? 0.07;
   const loud = V.fire.map((_, i) => 1 - V.rough * 0.38 * ((i * 7 + 3) % 5) / 4), width = Math.max(35e-5, Math.min(34e-4, 60 / rev * 0.085));
   for (const side of two ? [0, 1] : [0]) {
@@ -2831,12 +3122,16 @@ function howl(c, rev, V) {
         x[(at + j) % len] += v * p * (1 + hiss * 0.55);
       }
     });
+    yield;
     const d = sr / (2 * V.pipe * (side ? 1 + 0.15 * apart : 1)), d0 = Math.floor(d), f = d - d0;
     let lp = 0;
-    for (let r = 0; r < 3; r++) for (let i = 0; i < len; i++) {
-      const a = y[(i - d0 + len * 9) % len], b = y[(i - d0 - 1 + len * 9) % len];
-      lp += (a + (b - a) * f - lp) * 0.55;
-      y[i] = x[i] - V.ring * lp;
+    for (let r = 0; r < 3; r++) {
+      for (let i = 0; i < len; i++) {
+        const a = y[(i - d0 + len * 9) % len], b = y[(i - d0 - 1 + len * 9) % len];
+        lp += (a + (b - a) * f - lp) * 0.55;
+        y[i] = x[i] - V.ring * lp;
+      }
+      yield;
     }
     const g = side ? 1 - apart : 1, lag = side ? Math.round(sr * 35e-4 * apart) : 0;
     for (let i = 0; i < len; i++) sum[(i + lag) % len] += y[i] * g;
@@ -2858,6 +3153,7 @@ function howl(c, rev, V) {
   for (const [hz, db] of V.tone) {
     const q = 2 * Math.PI * hz / sr, al = Math.sin(q) / 2.2, A = 10 ** (db / 40), k2 = -2 * Math.cos(q);
     eq(1 + al * A, k2, 1 - al * A, 1 + al / A, k2, 1 - al / A);
+    yield;
   }
   {
     const q = 2 * Math.PI * V.open / sr, al = Math.sin(q) / 1.3, k2 = Math.cos(q);
@@ -2867,6 +3163,7 @@ function howl(c, rev, V) {
     const q = 2 * Math.PI * 38 / sr, al = Math.sin(q) / 1.4, k2 = Math.cos(q);
     eq((1 + k2) / 2, -1 - k2, (1 + k2) / 2, 1 + al, -2 * k2, 1 - al);
   }
+  yield;
   const level = () => {
     let e = 0, lp = 0;
     for (let i = 0; i < len * 2; i++) {
@@ -2884,24 +3181,39 @@ function howl(c, rev, V) {
   return { b: buf, rev: n * 120 * sr / len };
 }
 var LOOPS = 6;
+function* build(c, V) {
+  const n = c.createBuffer(1, c.sampleRate, c.sampleRate), d = n.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  yield;
+  const g = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), e = g.getChannelData(0);
+  for (let k = 0; k < 520; k++) {
+    const i0 = Math.floor(Math.random() * e.length), len = 60 + Math.random() * 420, v = Math.random() ** 2;
+    for (let i = 0; i < len; i++) e[(i0 + i) % e.length] += (Math.random() * 2 - 1) * v * (1 - i / len) ** 2;
+  }
+  yield;
+  const span = V.red / V.idle, b = [];
+  for (let i = 0; i < LOOPS; i++) {
+    b.push(yield* howl(c, V.idle * span ** (i / (LOOPS - 1)), V));
+    yield;
+  }
+  return { b, n, g };
+}
 var SuperbikeEngine = class _SuperbikeEngine {
   constructor(c, out, V = VOICES.superbike) {
     this.c = c;
     this.out = out;
     this.V = V;
     const K = _SuperbikeEngine;
-    if (K.cache?.c !== c || K.cache.v !== V) {
-      const n2 = c.createBuffer(1, c.sampleRate, c.sampleRate), d = n2.getChannelData(0);
-      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-      const g = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), e = g.getChannelData(0);
-      for (let k = 0; k < 520; k++) {
-        const i0 = Math.floor(Math.random() * e.length), len = 60 + Math.random() * 420, v = Math.random() ** 2;
-        for (let i = 0; i < len; i++) e[(i0 + i) % e.length] += (Math.random() * 2 - 1) * v * (1 - i / len) ** 2;
-      }
-      const span = V.red / V.idle;
-      K.cache = { c, v: V, n: n2, g, b: Array.from({ length: LOOPS }, (_, i) => howl(c, V.idle * span ** (i / (LOOPS - 1)), V)) };
+    K.fresh(c);
+    let kit = K.kits.get(V);
+    if (!kit) {
+      const g = build(c, V);
+      let r = g.next();
+      while (!r.done) r = g.next();
+      kit = r.value;
     }
-    const t = this.t0 = this.then = c.currentTime, { b, n, g: grains } = K.cache, gain = (v = 0) => {
+    K.keep(V, kit);
+    const t = this.t0 = this.then = c.currentTime, { b, n, g: grains } = kit, gain = (v = 0) => {
       const g = c.createGain();
       g.gain.value = v;
       return g;
@@ -2989,7 +3301,43 @@ var SuperbikeEngine = class _SuperbikeEngine {
   spool = 0;
   quiet = 0;
   near = 1;
-  static cache = null;
+  /** The engines heard last, ready to start again. */
+  static kits = /* @__PURE__ */ new Map();
+  static from = null;
+  static job = null;
+  static keep(V, k) {
+    const { kits } = this;
+    kits.delete(V);
+    kits.set(V, k);
+    if (kits.size > 6) kits.delete(kits.keys().next().value);
+    return k;
+  }
+  static fresh(c) {
+    if (this.from !== c) {
+      this.from = c;
+      this.kits.clear();
+      this.job = null;
+    }
+  }
+  /** Works out the sound of an engine a few milliseconds at a time, so that the picture never stops for it. True once it can be started. */
+  static prepare(c, V = VOICES.superbike) {
+    this.fresh(c);
+    if (this.kits.has(V)) return true;
+    if (this.job?.v === V) return false;
+    const job = this.job = { v: V, g: build(c, V) };
+    const go = () => {
+      if (this.job !== job) return;
+      const t = performance.now();
+      let r = job.g.next();
+      while (!r.done && performance.now() - t < 2.5) r = job.g.next();
+      if (r.done) {
+        this.keep(V, r.value);
+        this.job = null;
+      } else setTimeout(go, 6);
+    };
+    setTimeout(go, 0);
+    return false;
+  }
   skid;
   skidTone;
   skidVol;
@@ -3101,20 +3449,30 @@ var SuperbikeEngine = class _SuperbikeEngine {
 };
 
 // src/reference/paintbox.ts
-import * as THREE5 from "three";
+import * as THREE6 from "three";
+var baked = /* @__PURE__ */ new WeakMap();
+function surfaces(r) {
+  let b = baked.get(r);
+  if (!b) {
+    baked.set(r, b = new MaterialBake(r, 512, 4));
+    b.paint();
+  }
+  return b.target.texture;
+}
 var Paintbox = class {
-  bones = Array.from({ length: BONE.COUNT }, () => new THREE5.Matrix4());
+  bones = Array.from({ length: BONE.COUNT }, () => new THREE6.Matrix4());
   uniforms;
   mats;
-  size = new THREE5.Vector2();
+  size = new THREE6.Vector2();
   constructor(ink = 1.35, shadows = false) {
-    const v = (x, y, z) => ({ value: new THREE5.Vector3(x, y, z) }), none = new THREE5.DataTexture(new Uint8Array(4), 1, 1);
+    const v = (x, y, z) => ({ value: new THREE6.Vector3(x, y, z) }), none = new THREE6.DataTexture(new Uint8Array(4), 1, 1);
     none.needsUpdate = true;
     this.none = none;
-    const U = this.uniforms = { uBones: { value: this.bones }, uTime: { value: 0 }, uKey: { value: new THREE5.Vector3(...KEY_LIGHT).normalize() }, uKeyCol: v(1.08, 1.02, 0.9), uShadeCol: v(0.7, 0.63, 0.72), uRoomCol: v(0.93, 0.84, 0.76), uRoof: { value: 0 }, uLamp: { value: new Float32Array(LIGHT_SLOTS * 4) }, uShadow: { value: null }, uShMat: { value: new THREE5.Matrix4() }, uShCfg: v(1 / 2048, 11e-4, 0), uAO: { value: none }, uAORect: { value: new THREE5.Vector4(0, 0, 1, 1) }, uCast: { value: none }, uCastRect: { value: new THREE5.Vector4(0, 0, 1, 1) }, uHaze: v(0.97, 0.78, 0.52), uGlow: { value: 1 }, uAch: { value: new Float32Array(achievements.length + 1) }, uAtlas: { value: none }, uPx: { value: 1 }, uUnitPx: { value: 1e-3 }, uInkPx: { value: ink }, uRes: { value: new THREE5.Vector2(1, 1) }, uInk: v(0.165, 0.1, 0.08), uNight: { value: 0 } };
-    const mat = (vertexShader, fragmentShader, side, defines = {}) => new THREE5.ShaderMaterial({ uniforms: U, vertexShader, fragmentShader, side, defines: shadows ? defines : { ...defines, NO_SHADOW: "" } });
+    const U = this.uniforms = { uPbr: { value: null }, uFine: { value: 1 }, uBones: { value: this.bones }, uTime: { value: 0 }, uKey: { value: new THREE6.Vector3(...KEY_LIGHT).normalize() }, uKeyCol: v(1.08, 1.02, 0.9), uShadeCol: v(0.7, 0.63, 0.72), uRoomCol: v(0.93, 0.84, 0.76), uRoof: { value: 0 }, uLamp: { value: new Float32Array(LIGHT_SLOTS * 4) }, uShadow: { value: null }, uShMat: { value: new THREE6.Matrix4() }, uShCfg: v(1 / 2048, 11e-4, 0), uAO: { value: none }, uAORect: { value: new THREE6.Vector4(0, 0, 1, 1) }, uCast: { value: none }, uCastRect: { value: new THREE6.Vector4(0, 0, 1, 1) }, uHaze: v(0.97, 0.78, 0.52), uGlow: { value: 1 }, uAch: { value: new Float32Array(achievements.length + 1) }, uAtlas: { value: none }, uPx: { value: 1 }, uUnitPx: { value: 1e-3 }, uInkPx: { value: ink }, uRes: { value: new THREE6.Vector2(1, 1) }, uInk: v(0.165, 0.1, 0.08), uNight: { value: 0 } };
+    const mat = (vertexShader, fragmentShader, side, defines = {}) => new THREE6.ShaderMaterial({ uniforms: U, vertexShader, fragmentShader, side, defines: shadows ? defines : { ...defines, NO_SHADOW: "" } });
     this.ink = ink;
-    this.mats = { fill: mat(HOUSE_VERT, HOUSE_FRAG, THREE5.DoubleSide), hull: mat(HULL_VERT, INK_FRAG, THREE5.BackSide), edge: mat(EDGE_VERT, EDGE_FRAG, THREE5.DoubleSide), decal: mat(HOUSE_VERT, HOUSE_FRAG, THREE5.DoubleSide, { DECAL: "" }), depth: mat(DEPTH_VERT, DEPTH_FRAG, THREE5.DoubleSide) };
+    this.mats = { fill: mat(HOUSE_VERT, HOUSE_FRAG, THREE6.DoubleSide), hull: mat(HULL_VERT, INK_FRAG, THREE6.BackSide), edge: mat(EDGE_VERT, EDGE_FRAG, THREE6.DoubleSide), decal: mat(HOUSE_VERT, HOUSE_FRAG, THREE6.DoubleSide, { DECAL: "" }), depth: mat(DEPTH_VERT, DEPTH_FRAG, THREE6.DoubleSide), first: mat(DEPTH_VERT, DEPTH_FRAG, THREE6.DoubleSide) };
+    Object.assign(this.mats.first, { colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
   }
   none;
   ink;
@@ -3124,6 +3482,7 @@ var Paintbox = class {
     U.uRes.value.copy(s);
     U.uPx.value = Math.max(1, d);
     U.uInkPx.value = this.ink * d;
+    U.uPbr.value = surfaces(r);
     U.uUnitPx.value = 2 / (cam.projectionMatrix.elements[5] * s.y);
   }
   dispose() {
@@ -3220,7 +3579,7 @@ var Horn = class {
 // src/reference/carsModel.ts
 var CAR_LIST = CARS.map(({ id, name, line }) => ({ id, name, line }));
 var CarModel = class {
-  group = new THREE6.Group();
+  group = new THREE7.Group();
   plan;
   paint;
   /** radians, + is left */
@@ -3238,9 +3597,9 @@ var CarModel = class {
   seats;
   spin = 0;
   own = [];
-  m = new THREE6.Matrix4();
-  n = new THREE6.Matrix4();
-  e = new THREE6.Euler();
+  m = new THREE7.Matrix4();
+  n = new THREE7.Matrix4();
+  e = new THREE7.Euler();
   constructor(id = "chiron", o = {}) {
     const plan = this.plan = CARS.find((c) => c.id === id) ?? CARS[0], b = new MeshBatch(() => [1, 0, 0, 0]), k = new CarBody(b, plan.shape, plan.paint, void 0, plan.open ? null : liningOf(plan.id)), box = this.paint = new Paintbox(o.ink), M = box.mats;
     this.seats = chairsOf(plan);
@@ -3255,10 +3614,10 @@ var CarModel = class {
     this.pit.dials.forEach((d, j) => {
       if (d) b.withBone(5 + j, () => needle(b));
     });
-    const glass = new THREE6.ShaderMaterial({ uniforms: box.uniforms, vertexShader: CARGLASS_VERT, fragmentShader: CARGLASS_FRAG, transparent: true, depthWrite: false });
+    const glass = new THREE7.ShaderMaterial({ uniforms: box.uniforms, vertexShader: CARGLASS_VERT, fragmentShader: CARGLASS_FRAG, transparent: true, depthWrite: false });
     this.own.push(glass);
     const add = (g, m, order) => {
-      const x = new THREE6.Mesh(g, m);
+      const x = new THREE7.Mesh(g, m);
       x.frustumCulled = false;
       x.renderOrder = order;
       x.onBeforeRender = (r, _s, c) => box.fit(r, c);
@@ -3299,10 +3658,10 @@ var embed = params.has("embed");
 var calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 if (embed) document.body.classList.add("embed");
 try {
-  const box = $("stage"), renderer = new THREE7.WebGLRenderer({ antialias: true, alpha: true }), scene = new THREE7.Scene(), cam = new THREE7.PerspectiveCamera(30, 1, 0.05, 300);
+  const box = $("stage"), renderer = new THREE8.WebGLRenderer({ antialias: true, alpha: true }), scene = new THREE8.Scene(), cam = new THREE8.PerspectiveCamera(30, 1, 0.05, 300);
   box.append(renderer.domElement);
   renderer.setClearColor(0, 0);
-  const floor = new THREE7.Mesh(new THREE7.PlaneGeometry(9, 9).rotateX(-Math.PI / 2), new THREE7.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uHalf: { value: new THREE7.Vector2(1, 2) }, uDisc: { value: 1 } }, vertexShader: "varying vec2 p; void main(){ p=position.xz; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }", fragmentShader: "varying vec2 p; uniform vec2 uHalf; uniform float uDisc; void main(){ vec2 q=abs(p)-(uHalf-.62); float d=length(max(q,0.))+min(max(q.x,q.y),0.), s=(1.-smoothstep(-.28,.56,d))*.5, r=length(p), k=(1.-smoothstep(3.55,3.58,r))*uDisc, l=smoothstep(3.36,3.38,r)*(1.-smoothstep(3.46,3.48,r)); vec3 c=mix(vec3(.72,.66,.62),vec3(.98,.95,.88),l); float a=max(k,s); gl_FragColor=vec4(mix(vec3(.1,.06,.12),c*(1.-s),k),a); }" }));
+  const floor = new THREE8.Mesh(new THREE8.PlaneGeometry(9, 9).rotateX(-Math.PI / 2), new THREE8.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uHalf: { value: new THREE8.Vector2(1, 2) }, uDisc: { value: 1 } }, vertexShader: "varying vec2 p; void main(){ p=position.xz; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }", fragmentShader: "varying vec2 p; uniform vec2 uHalf; uniform float uDisc; void main(){ vec2 q=abs(p)-(uHalf-.62); float d=length(max(q,0.))+min(max(q.x,q.y),0.), s=(1.-smoothstep(-.28,.56,d))*.5, r=length(p), k=(1.-smoothstep(3.55,3.58,r))*uDisc, l=smoothstep(3.36,3.38,r)*(1.-smoothstep(3.46,3.48,r)); vec3 c=mix(vec3(.72,.66,.62),vec3(.98,.95,.88),l); float a=max(k,s); gl_FragColor=vec4(mix(vec3(.1,.06,.12),c*(1.-s),k),a); }" }));
   floor.renderOrder = -1;
   floor.position.y = -4e-3;
   scene.add(floor);
@@ -3422,7 +3781,7 @@ try {
     car.rpm = rpm;
     car.update(dt);
     sound?.e.update(rpm, 0.8, 0);
-    const w = box.clientWidth, h = box.clientHeight, dpr = Math.min(2, devicePixelRatio), s = renderer.getSize(new THREE7.Vector2());
+    const w = box.clientWidth, h = box.clientHeight, dpr = Math.min(2, devicePixelRatio), s = renderer.getSize(new THREE8.Vector2());
     if (s.x !== w || s.y !== h || renderer.getPixelRatio() !== dpr) {
       renderer.setPixelRatio(dpr);
       renderer.setSize(w, h, false);

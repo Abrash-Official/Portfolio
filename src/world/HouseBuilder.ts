@@ -13,6 +13,8 @@ import type { WallWindow } from './windows';
 import type { Look } from './MeshBatch';
 import type { Build, Interactable, SeatDef } from './furniture';
 import { DEPTH_FRAG, DEPTH_VERT, EDGE_FRAG, EDGE_VERT, GLASS_FRAG, GLASS_VERT, HALO_FRAG, HALO_VERT, HOUSE_FRAG, HOUSE_VERT, HULL_VERT, INK_FRAG } from './shaders';
+import { MaterialBake } from './materials';
+import { lush } from './procedural';
 import { BONE, BOWLS, CAMERA_AZIMUTH, CAMERA_PITCH, CEIL, DOOR_H, DOOR_W, DOORS, FLAP, GATE, groundAt, KEY_LIGHT, LOWERED, onSand, roomAt, ROOMS, trophyAt, WALL_COL, WALL_H, WALL_LOW, WALL_T, WALLS } from './layout';
 import type { DoorDef, RoomId } from './layout';
 import { buildRoof, PORTALS } from './roof';
@@ -44,7 +46,7 @@ const SPOTS = [.35, .80, 1.20, 1.58].flatMap(up => [-.17, 0, .17].map(side => [u
 /** The dollhouse: five rooms, their furniture and doors, merged into a handful of draw calls and animated through rigid bones. */
 export class HouseBuilder {
   readonly group = new THREE.Group(); readonly collisions = new CollisionSystem(); readonly interactables: Interactable[] = []; readonly seats: Record<string, SeatDef> = {};
-  /** What is left in the cat's bowls, 0 to 1, and the cat flaps: angle, speed, and how far the cat is pushing. */ readonly bowls = { food: .85, water: .9 }; readonly flaps = DOORS.map(() => ({ a: 0, v: 0, push: 0 })); /** where the cat is, so that no door is shut on it */ readonly pet = { x: 0, z: 0 };
+  /** What is left in the cat's bowls, 0 to 1, and the cat flaps: angle, speed, and how far the cat is pushing. */ readonly bowls = { food: .85, water: .9 }; readonly flaps = DOORS.map(() => ({ a: 0, v: 0, push: 0 })); /** where the cats are, so that no door is shut on one */ readonly pets: { x: number; z: number }[] = [];
   readonly doors: Door[]; readonly gate = { open: false, k: 0, opened: false }; readonly tv: TvScreen; readonly uniforms: Uniforms;
   /** Every light in the house and garden. */ readonly lights = new LightBoard(); night = 0; private nightT = 0;
   private readonly atlas: Atlas; private readonly own: { dispose(): void }[] = []; private readonly bones = Array.from({ length: BONE.COUNT }, () => new THREE.Matrix4());
@@ -54,7 +56,9 @@ export class HouseBuilder {
   /** The house cut into zones for the third-person view, where most of it is out of sight. */ private raw: { batch: MeshBatch; index: number[] } | null = null; private readonly whole: THREE.Mesh[] = []; private readonly zones: { name: string; mesh: THREE.Mesh }[] = []; /** stretches of one buffer that lie end to end, in order: neighbours in sight are drawn in one go */ private readonly runs: { name: string; mesh: THREE.Mesh; from: number; to: number }[][] = []; private zoned = false; private readonly corner = new THREE.Vector4(); /** each room in sight, and the part of the screen it can show up in */ private readonly seen = new Map<string, number[]>(); private readonly todo: string[] = []; private gates: Gate[] = [];
   private readonly m = new THREE.Matrix4(); private readonly hingeBox = DOOR_W - .05;
 
-  readonly mats: Record<'fill' | 'hull' | 'edge' | 'decal' | 'glass' | 'depth' | 'halo', THREE.ShaderMaterial>;
+  /** the surfaces of everything, drawn once the programs for it are ready */ readonly bake: MaterialBake;
+  readonly mats: Record<'fill' | 'hull' | 'edge' | 'decal' | 'glass' | 'depth' | 'first' | 'halo', THREE.ShaderMaterial>;
+  /** Everything solid is drawn twice: first only how far away it is, which costs next to nothing, and then its paint, but only where it will be seen. One mesh for the house, one for the roof, and which stretch of their buffers each zone is. */ private readonly first: { mesh: THREE.Mesh; parts: { name: string; x: THREE.Mesh; from: number; to: number }[] }[] = [];
 
   constructor(readonly renderer: THREE.WebGLRenderer, private readonly high: boolean) {
     const aniso = Math.min(high ? 8 : 2, renderer.capabilities.getMaxAnisotropy()); this.atlas = new Atlas(high ? 1 : .5, aniso);
@@ -63,12 +67,13 @@ export class HouseBuilder {
     const U: Uniforms = this.uniforms = {
       uBones: { value: this.bones }, uTime: { value: 0 }, uKey: { value: key }, uKeyCol: { value: new THREE.Vector3() }, uShadeCol: { value: new THREE.Vector3() }, uRoomCol: { value: new THREE.Vector3() }, uRoof: { value: 0 }, uLamp: { value: this.lights.values },
       uShadow: { value: null }, uShMat: { value: new THREE.Matrix4() }, uShCfg: { value: new THREE.Vector3(1 / 2048, .0011, 0) }, uAO: { value: null }, uAORect: { value: new THREE.Vector4() }, uCast: { value: null }, uCastRect: { value: new THREE.Vector4() }, uHaze: { value: new THREE.Vector3() }, uGlow: { value: 1 }, uAch: { value: new Float32Array(achievements.length + 1) }, uHop: { value: new THREE.Vector4(-1, 0, 0, 0) }, uHopY: { value: 0 }, uAtlas: { value: this.atlas.texture },
-      uPx: { value: 1 }, uUnitPx: { value: .001 }, uInkPx: { value: 1.3 }, uRes: { value: new THREE.Vector2(1, 1) }, uInk: { value: v3('#2a1a14') }, uHalo: { value: 0 }, uNight: { value: 0 },
+      uPx: { value: 1 }, uUnitPx: { value: .001 }, uInkPx: { value: 1.3 }, uRes: { value: new THREE.Vector2(1, 1) }, uInk: { value: v3('#2a1a14') }, uHalo: { value: 0 }, uNight: { value: 0 }, uPbr: { value: null }, uFine: { value: high ? 1 : 0 },
     };
+    lush.k = high ? 1 : .55; this.bake = new MaterialBake(renderer, high ? 512 : 256, high ? 2 : 1); this.own.push(this.bake); U.uPbr.value = this.bake.target.texture;
     const mat = (p: THREE.ShaderMaterialParameters) => { const m = new THREE.ShaderMaterial({ uniforms: U, ...p }); this.own.push(m); return m; };
     this.mats = {
       fill: mat({ vertexShader: HOUSE_VERT, fragmentShader: HOUSE_FRAG, side: THREE.DoubleSide }), hull: mat({ vertexShader: HULL_VERT, fragmentShader: INK_FRAG, side: THREE.BackSide }), edge: mat({ vertexShader: EDGE_VERT, fragmentShader: EDGE_FRAG, side: THREE.DoubleSide }), decal: mat({ vertexShader: HOUSE_VERT, fragmentShader: HOUSE_FRAG, defines: { DECAL: '' }, side: THREE.DoubleSide }),
-      glass: mat({ vertexShader: GLASS_VERT, fragmentShader: GLASS_FRAG, transparent: true, depthWrite: false }), depth: mat({ uniforms: { uBones: U.uBones, uTime: U.uTime, uHop: U.uHop, uHopY: U.uHopY }, vertexShader: DEPTH_VERT, fragmentShader: DEPTH_FRAG, side: THREE.DoubleSide }), halo: mat({ vertexShader: HALO_VERT, fragmentShader: HALO_FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
+      glass: mat({ vertexShader: GLASS_VERT, fragmentShader: GLASS_FRAG, transparent: true, depthWrite: false }), depth: mat({ uniforms: { uBones: U.uBones, uTime: U.uTime, uHop: U.uHop, uHopY: U.uHopY }, vertexShader: DEPTH_VERT, fragmentShader: DEPTH_FRAG, side: THREE.DoubleSide }), first: mat({ uniforms: { uBones: U.uBones, uTime: U.uTime, uHop: U.uHop, uHopY: U.uHopY }, vertexShader: DEPTH_VERT, fragmentShader: DEPTH_FRAG, side: THREE.DoubleSide, colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }), halo: mat({ vertexShader: HALO_VERT, fragmentShader: HALO_FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
     };
     { const g = new THREE.PlaneGeometry(.01, .01), s = new THREE.Scene(); for (const m of Object.values(this.mats)) s.add(new THREE.Mesh(g, m)); renderer.compile(s, new THREE.Camera()); g.dispose(); }   // starts compiling now, while the rooms are being built
   }
@@ -88,6 +93,9 @@ export class HouseBuilder {
     if (on !== V.on) { V.on = on; for (const m of V.meshes) m.x.material = on ? m.soft : m.plain; }
   }
 
+  /** For the warm-up: the garden as it is drawn while something in it dissolves, whether anything does or not. */
+  dissolve(on: boolean): void { for (const m of this.veil.meshes) m.x.material = on || this.veil.on ? m.soft : m.plain; }
+
   /** The slow part: every room, wall and cushion. */
   build(): void {
     const U = this.uniforms, key = U.uKey.value as THREE.Vector3, M = this.mats;
@@ -99,7 +107,7 @@ export class HouseBuilder {
     const add = (g: THREE.BufferGeometry, m: THREE.Material, order: number, scene: THREE.Object3D = this.group) => { const x = new THREE.Mesh(g, m); x.frustumCulled = false; x.renderOrder = order; x.matrixAutoUpdate = false; scene.add(x); return x; };
     const fill = this.fillGeo = geo(MeshBatch.geometry(b.fill)), hull = geo(MeshBatch.geometry(b.hull));
     this.whole.push(add(fill, M.fill, 0), add(hull, M.hull, 0), add(geo(b.edgeGeometry()), M.edge, 0), add(geo(MeshBatch.geometry(b.decals)), M.decal, 0));
-    add(geo(MeshBatch.geometry(b.glass)), M.glass, 19);
+    this.whole.push(add(fill, M.first, -5)); add(geo(MeshBatch.geometry(b.glass)), M.glass, 19);
     add(fill, M.depth, 0, this.shadowScene);
     { const g = geo(new THREE.InstancedBufferGeometry()); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0]), 3)); g.setIndex([0, 1, 2, 1, 3, 2]); g.setAttribute('aAt', new THREE.InstancedBufferAttribute(new Float32Array(HALOS.flatMap(l => l.at)), 3)); g.setAttribute('aHalo', new THREE.InstancedBufferAttribute(new Float32Array(HALOS.flatMap(l => l.look)), 4)); g.instanceCount = HALOS.length; add(g, M.halo, 20); }
     this.tv.mesh.position.set(-.05, 1.29, -2.60); this.group.add(this.tv.mesh);
@@ -121,14 +129,20 @@ export class HouseBuilder {
   }
   /** One small mesh per zone and material. They share the big buffers and only differ in the stretch they draw. */
   private split(b: MeshBatch, fill: THREE.BufferGeometry, hull: THREE.BufferGeometry, decal: THREE.BufferGeometry | null, each?: (m: THREE.Mesh) => void): void {
+    const ahead = new THREE.BufferGeometry(); for (const k of ['position', 'aMeta']) ahead.setAttribute(k, fill.attributes[k]); ahead.setIndex(fill.index); const first: HouseBuilder['first'][number] = { mesh: new THREE.Mesh(ahead, this.mats.first), parts: [] }; { const q = first.mesh; q.frustumCulled = false; q.matrixAutoUpdate = false; q.visible = false; q.renderOrder = -5; this.own.push(ahead); this.group.add(q); this.first.push(first); }
     const runs = new Map<THREE.Material, { name: string; mesh: THREE.Mesh; from: number; to: number }[]>(), Z = b.zones, M = this.mats, put = (name: string, g: THREE.BufferGeometry, m: THREE.Material) => { const x = new THREE.Mesh(g, m); x.frustumCulled = false; x.matrixAutoUpdate = false; x.visible = false; this.own.push(g); this.group.add(x); this.zones.push({ name, mesh: x }); each?.(x); return x; };
     Z.forEach((z, i) => {
-      const n = Z[i + 1], part = (g: THREE.BufferGeometry, from: number, to: number, m: THREE.Material) => { if (to <= from) return; const q = new THREE.BufferGeometry(); for (const k in g.attributes) q.setAttribute(k, g.attributes[k]); q.setIndex(g.index); q.setDrawRange(from, to - from); const x = put(z.name, q, m); if (z.name in ROOMS) { const l = runs.get(m); if (l) l.push({ name: z.name, mesh: x, from, to }); else runs.set(m, [{ name: z.name, mesh: x, from, to }]); } };
+      const n = Z[i + 1], part = (g: THREE.BufferGeometry, from: number, to: number, m: THREE.Material) => { if (to <= from) return; const q = new THREE.BufferGeometry(); for (const k in g.attributes) q.setAttribute(k, g.attributes[k]); q.setIndex(g.index); q.setDrawRange(from, to - from); const x = put(z.name, q, m); if (m === M.fill) first.parts.push({ name: z.name, x, from, to }); if (z.name in ROOMS) { const l = runs.get(m); if (l) l.push({ name: z.name, mesh: x, from, to }); else runs.set(m, [{ name: z.name, mesh: x, from, to }]); } };
       part(fill, z.fill, n?.fill ?? fill.index!.count, M.fill); part(hull, z.hull, n?.hull ?? hull.index!.count, M.hull); if (decal) part(decal, z.decal, n?.decal ?? decal.index!.count, M.decal); const e0 = z.edge, e1 = n?.edge ?? b.edgeMeta.length / 4; if (e1 > e0) put(z.name, b.edgeGeometry(e0, e1), M.edge);
     }); this.runs.push(...runs.values());
   }
   /** Draw the house as zones (third-person view) or in one piece (dollhouse). */
-  setZones(on: boolean): void { this.zoned = on; for (const m of this.whole) m.visible = !on; this.tv.mesh.visible = true; for (const z of this.zones) z.mesh.visible = on || (this.roofOn && (z.name === 'lid' || z.name === 'roof')); }
+  setZones(on: boolean): void { this.zoned = on; for (const m of this.whole) m.visible = !on; this.tv.mesh.visible = true; for (const z of this.zones) z.mesh.visible = on || (this.roofOn && (z.name === 'lid' || z.name === 'roof')); this.layFirst(); }
+  /** Which stretch of the house is worth drawing ahead: from the first zone in sight to the last. What is dissolving has holes, so it has to wait, and so has the little that comes after it. */
+  private layFirst(inside = false): void { for (const { mesh, parts } of this.first) { let a = Infinity, b = -1; if (this.zoned && !(inside && parts[0]?.name !== 'outside' /* under the roof it hides nothing */)) { const stop = this.veil.on ? parts.find(p => p.name === 'garden')?.from ?? Infinity : Infinity; for (const p of parts) if (p.x.visible && p.from < stop) { a = Math.min(a, p.from); b = Math.max(b, p.to); } } mesh.visible = b > a; if (b > a) mesh.geometry.setDrawRange(a, b - a); } }
+  /** Pictures and letters are only a few triangles in each room: all of them in one go, from the first room in sight to the last. What is behind a wall stays behind it. */
+  private joinSigns(): void { const l = this.signs ??= this.zones.filter(z => z.name !== 'garden' && z.mesh.material === this.mats.decal).map(z => { const r = z.mesh.geometry.drawRange; return { mesh: z.mesh, from: r.start, to: r.start + r.count }; }).sort((p, q) => p.from - q.from); let head: typeof l[number] | null = null; for (const r of l) { if (!r.mesh.visible) continue; if (!head) { head = r; r.mesh.geometry.setDrawRange(r.from, r.to - r.from); } else { r.mesh.visible = false; head.mesh.geometry.setDrawRange(head.from, r.to - head.from); } } }
+  private signs: { mesh: THREE.Mesh; from: number; to: number }[] | null = null;
   /** Leaves out every room that cannot be seen from here: only what shows through a door, a pane or a window in view is drawn, and through one opening only as much as fits in it. Returns whether the garden is in sight. */
   cull(camera: THREE.PerspectiveCamera): boolean {
     if (!this.zoned) return true; const c = camera.position, here: string = c.y < CEIL ? roomAt(c.x, c.z) : 'outside', { seen, todo } = this, vp = this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); seen.clear(); seen.set(here, [-1, -1, 1, 1]); todo.length = 0; todo.push(here); let steps = 0;
@@ -138,9 +152,9 @@ export class HouseBuilder {
       const old = seen.get(to); if (old && old[0] <= q[0] && old[1] <= q[1] && old[2] >= q[2] && old[3] >= q[3]) continue; seen.set(to, old ? [Math.min(old[0], q[0]), Math.min(old[1], q[1]), Math.max(old[2], q[2]), Math.max(old[3], q[3])] : q); todo.push(to); } }
     for (const z of this.zones) { const on = z.name === 'shell' || z.name === 'lid' || seen.has(z.name === 'roof' || z.name === 'garden' ? 'outside' : z.name); z.mesh.visible = on; z.mesh.renderOrder = z.name === here ? 0 : z.name === 'shell' ? .1 : z.name === 'lid' ? .15 : z.name === 'outside' ? .4 : z.name === 'garden' ? .35 : z.name === 'roof' ? .25 : .3; } for (const l of this.runs) { let head: typeof l[number] | null = null, end = -1; for (const r of l) { r.mesh.geometry.setDrawRange(r.from, r.to - r.from); if (!r.mesh.visible || r.name === here) { head = null; continue; } if (head && end === r.from) { r.mesh.visible = false; head.mesh.geometry.setDrawRange(head.from, r.to - head.from); } else head = r; end = r.to; } }
     this.tv.mesh.visible = seen.has('living') && c.x < 40;
-    if (c.x > 34) for (const z of this.zones) if (z.name in ROOMS && z.mesh.material !== this.mats.fill) z.mesh.visible = false;   // ink inside the rooms is too fine to see through a window from the bridge
-    if (c.x > 54) { const near = this.pyramid.setFromProjectionMatrix(vp).intersectsSphere(this.whereItIs); for (const z of this.zones) if (z.mesh.material !== this.mats.fill || !near || z.name in ROOMS || z.name === 'lid') z.mesh.visible = false; }   // from the race track it is a small house on the horizon: shapes are enough
-    return seen.has('outside');
+    const north = c.z < -46; if (c.x > 34 || north) for (const z of this.zones) if (z.name in ROOMS && z.mesh.material !== this.mats.fill) z.mesh.visible = false;   // ink inside the rooms is too fine to see through a window from the bridge
+    if (c.x > 54 || north) { const near = this.pyramid.setFromProjectionMatrix(vp).intersectsSphere(this.whereItIs); for (const z of this.zones) if (z.mesh.material !== this.mats.fill || !near || z.name in ROOMS || z.name === 'lid') z.mesh.visible = false; }   // from the race track it is a small house on the horizon: shapes are enough
+    this.joinSigns(); this.layFirst(here !== 'outside'); return seen.has('outside');
   }
   private readonly pyramid = new THREE.Frustum(); private readonly whereItIs = new THREE.Sphere(new THREE.Vector3(2, 1, 1), 34);
   /** Can this spot be seen from the camera? Only says no for rooms that were left out. */
@@ -258,7 +272,7 @@ export class HouseBuilder {
   toggleDoor(id: string, x: number, z: number, open?: boolean): Door | null {
     const d = this.doors.find(q => q.def.id === id); if (!d) return null; const want = open ?? !d.open; if (want === d.open) return d;
     if (!want && Math.abs(x - this.doorX(d)) < .72 && Math.abs(z - this.doorZ(d)) < .72) return d;                                         // never shut it on him
-    if (!want && Math.abs(this.pet.x - this.doorX(d)) < .55 && Math.abs(this.pet.z - this.doorZ(d)) < .55) return d;                              // nor on the cat
+    if (!want && this.pets.some(p => Math.abs(p.x - this.doorX(d)) < .55 && Math.abs(p.z - this.doorZ(d)) < .55)) return d;                              // nor on the cat
     d.open = want; if (want) { d.side = (d.def.axis === 'x' ? z - d.def.at : d.def.at - x) >= 0 ? 1 : -1; d.opened = true; } d.target = want ? d.side * Math.PI / 2 : 0; this.collisions.setEnabled('door-' + id, !want); this.syncBlocks(); return d;
   }
   doorX(d: Door): number { return d.def.axis === 'x' ? d.def.c : d.def.at; }

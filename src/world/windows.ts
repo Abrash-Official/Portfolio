@@ -2,6 +2,7 @@ import type { Look, MeshBatch } from './MeshBatch';
 import { FX } from './MeshBatch';
 import { WALL_T } from './layout';
 import type { RoomId } from './layout';
+import { flowerRow } from './procedural';
 
 /** An opening in one of the two tall outer walls. c: middle along the wall, y: sill, w and h: size. */
 export interface WallWindow { axis: 'x' | 'z'; at: number; c: number; w: number; y: number; h: number; room: RoomId; paint: string }
@@ -22,8 +23,7 @@ export function windowFrame(b: MeshBatch, w: number, y: number, h: number): void
 /** What hangs on the outside of it: shutters, and a box of flowers under the bigger ones. */
 export function windowDress(b: MeshBatch, w: number, y: number, h: number, paint: string): void {
   const z = WALL_T / 2 + .03; for (const s of [-1, 1]) { b.box(.36, h + .10, .05, s * (w / 2 + .29), y - .05, z, { c: paint, fx: FX.GRAIN, bottom: true }); for (let i = 0; i < 4; i++) b.box(.27, .035, .02, s * (w / 2 + .29), y + (i + .7) * h / 4.6, z + .03, { c: '#2f656b', ink: 'none' }); }
-  if (h < .7) return; const W = w * .92, fy = y - .07, fz = z + .01; b.box(W + .10, .17, .20, 0, fy - .17, fz + .10, { c: BEAM, fx: FX.GRAIN, bottom: true }); const n = Math.round(W / .17);
-  for (let i = 0; i < n; i++) { const x = (i + .5) / n * W - W / 2; b.ball(.085, .075, .085, x, fy + .035, fz + .10, { c: '#6f9a45', top: '#8fb552', fx: FX.LEAF, ink: 'hull' }, .1, 5); if (i % 2 === 0) b.ball(.042, .038, .042, x + .03, fy + .115, fz + .13, { c: ['#ef7f6a', '#fff3d6', '#f7b2bd'][(i / 2) % 3], ink: 'none' }, 0, 5); }
+  if (h < .7) return; const W = w * .92, fy = y - .07, fz = z + .01; b.box(W + .10, .17, .20, 0, fy - .17, fz + .10, { c: BEAM, fx: FX.GRAIN, bottom: true }); b.at(0, fy, fz + .10, 0, () => flowerRow(b, W, 50 + w * 10 + y * 7, ['#ef7f6a', '#fff3d6', '#f7b2bd']));
 }
 /** Which way to turn so that +z points outdoors through the tall north and west walls. */
 export const outward = (v: WallWindow): number => v.axis === 'x' ? Math.PI : -Math.PI / 2;

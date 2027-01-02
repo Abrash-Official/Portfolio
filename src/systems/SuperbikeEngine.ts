@@ -12,37 +12,52 @@ export type Ground = 'road' | 'grass' | 'sand' | 'water';
 const TYRES: Record<Ground, { f: number; q: number; rush: number; grit: number; open: number }> = { road: { f: 210, q: .5, rush: .07, grit: 0, open: 1 }, grass: { f: 1500, q: .5, rush: .075, grit: .05, open: .92 }, sand: { f: 620, q: .4, rush: .20, grit: .34, open: .58 }, water: { f: 1150, q: .35, rush: .34, grit: .08, open: .50 } };
 const clamp = (x: number): number => Math.max(0, Math.min(1, x));
 /** The exhaust note at `rev` turns a minute, on the gas, as a seamless loop of whole cycles. Every cylinder blows a pulse into its pipe, the pipe answers, and what comes out goes through the silencer. */
-function howl(c: BaseAudioContext, rev: number, V: Voice): { b: AudioBuffer; rev: number } {
+function* howl(c: BaseAudioContext, rev: number, V: Voice): Generator<void, { b: AudioBuffer; rev: number }> {
   const sr = 32000, T = 120 / rev, n = Math.max(4, Math.round(.65 / T)), len = Math.round(sr * n * T), sum = new Float32Array(len), two = V.fire.some(f => f[1]), apart = V.apart ?? .07;
   const loud = V.fire.map((_, i) => 1 - V.rough * .38 * ((i * 7 + 3) % 5) / 4), width = Math.max(.00035, Math.min(.0034, 60 / rev * .085));
   for (const side of two ? [0, 1] : [0]) {
     const x = new Float32Array(len), y = new Float32Array(len), span = Math.min(len, Math.ceil(width * 9 * sr));
-    for (let k = 0; k < n; k++) V.fire.forEach(([deg, bank], i) => { if (bank !== side) return; const at = Math.round((k + deg / 720 + (Math.random() - .5) * .006 * V.rough) / n * len) + len, v = loud[i] * (1 + (Math.random() - .5) * .34 * V.rough); let hiss = 0; for (let j = 0; j < span; j++) { const t = j / sr / width, p = t * Math.exp(1 - t) - .16 * Math.min(1, t / 3) * Math.exp(-t / 3); hiss += ((Math.random() * 2 - 1) - hiss) * .5; x[(at + j) % len] += v * p * (1 + hiss * .55); } });
+    for (let k = 0; k < n; k++) V.fire.forEach(([deg, bank], i) => { if (bank !== side) return; const at = Math.round((k + deg / 720 + (Math.random() - .5) * .006 * V.rough) / n * len) + len, v = loud[i] * (1 + (Math.random() - .5) * .34 * V.rough); let hiss = 0; for (let j = 0; j < span; j++) { const t = j / sr / width, p = t * Math.exp(1 - t) - .16 * Math.min(1, t / 3) * Math.exp(-t / 3); hiss += ((Math.random() * 2 - 1) - hiss) * .5; x[(at + j) % len] += v * p * (1 + hiss * .55); } }); yield;
     // the pipe: open at one end, so each pulse comes back upside down, a little duller every time. Three rounds, and the loop closes on itself.
-    const d = sr / (2 * V.pipe * (side ? 1 + .15 * apart : 1)), d0 = Math.floor(d), f = d - d0; let lp = 0; for (let r = 0; r < 3; r++) for (let i = 0; i < len; i++) { const a = y[(i - d0 + len * 9) % len], b = y[(i - d0 - 1 + len * 9) % len]; lp += (a + (b - a) * f - lp) * .55; y[i] = x[i] - V.ring * lp; }
+    const d = sr / (2 * V.pipe * (side ? 1 + .15 * apart : 1)), d0 = Math.floor(d), f = d - d0; let lp = 0; for (let r = 0; r < 3; r++) { for (let i = 0; i < len; i++) { const a = y[(i - d0 + len * 9) % len], b = y[(i - d0 - 1 + len * 9) % len]; lp += (a + (b - a) * f - lp) * .55; y[i] = x[i] - V.ring * lp; } yield; }
     const g = side ? 1 - apart : 1, lag = side ? Math.round(sr * .0035 * apart) : 0; for (let i = 0; i < len; i++) sum[(i + lag) % len] += y[i] * g;
   }
   // out of the tailpipe: sharp fronts carry further; then the silencer and the notes it is known for
   const w = new Float32Array(len); for (let i = 0; i < len; i++) w[i] = .22 * sum[i] + 2.8 * (sum[i] - sum[(i - 1 + len) % len]);
   const eq = (b0: number, b1: number, b2: number, a0: number, a1: number, a2: number) => { let x1 = 0, x2 = 0, y1 = 0, y2 = 0; for (let r = 0; r < 2; r++) for (let i = 0; i < len; i++) { const x = w[i], y = (b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2) / a0; x2 = x1; x1 = x; y2 = y1; y1 = y; if (r) out[i] = y; } w.set(out); }, out = new Float32Array(len);
-  for (const [hz, db] of V.tone) { const q = 2 * Math.PI * hz / sr, al = Math.sin(q) / 2.2, A = 10 ** (db / 40), k = -2 * Math.cos(q); eq(1 + al * A, k, 1 - al * A, 1 + al / A, k, 1 - al / A); }
-  { const q = 2 * Math.PI * V.open / sr, al = Math.sin(q) / 1.3, k = Math.cos(q); eq((1 - k) / 2, 1 - k, (1 - k) / 2, 1 + al, -2 * k, 1 - al); } { const q = 2 * Math.PI * 38 / sr, al = Math.sin(q) / 1.4, k = Math.cos(q); eq((1 + k) / 2, -1 - k, (1 + k) / 2, 1 + al, -2 * k, 1 - al); }
+  for (const [hz, db] of V.tone) { const q = 2 * Math.PI * hz / sr, al = Math.sin(q) / 2.2, A = 10 ** (db / 40), k = -2 * Math.cos(q); eq(1 + al * A, k, 1 - al * A, 1 + al / A, k, 1 - al / A); yield; }
+  { const q = 2 * Math.PI * V.open / sr, al = Math.sin(q) / 1.3, k = Math.cos(q); eq((1 - k) / 2, 1 - k, (1 - k) / 2, 1 + al, -2 * k, 1 - al); } { const q = 2 * Math.PI * 38 / sr, al = Math.sin(q) / 1.4, k = Math.cos(q); eq((1 + k) / 2, -1 - k, (1 + k) / 2, 1 + al, -2 * k, 1 - al); } yield;
   // equally loud to the ear, whatever its pitch: small speakers and ears both care little for the lowest notes
   const level = (): number => { let e = 0, lp = 0; for (let i = 0; i < len * 2; i++) { const v = w[i % len]; lp += (v - lp) * .045; if (i >= len) e += (v - lp) ** 2 * .8 + v * v * .2; } return Math.sqrt(e / len) || 1; };
   let k = V.bite * .55 / level(); for (let i = 0; i < len; i++) w[i] = Math.tanh(w[i] * k + .12) - .1194; k = .25 / level(); const buf = c.createBuffer(1, len, sr), o = buf.getChannelData(0); for (let i = 0; i < len; i++) o[i] = Math.max(-1, Math.min(1, w[i] * k)); return { b: buf, rev: n * 120 * sr / len };
 }
 const LOOPS = 6;
+/** Everything one kind of engine needs, worked out bit by bit. */
+interface Kit { b: { rev: number; b: AudioBuffer }[]; n: AudioBuffer; g: AudioBuffer }
+function* build(c: BaseAudioContext, V: Voice): Generator<void, Kit> {
+  const n = c.createBuffer(1, c.sampleRate, c.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; yield; const g = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), e = g.getChannelData(0); for (let k = 0; k < 520; k++) { const i0 = Math.floor(Math.random() * e.length), len = 60 + Math.random() * 420, v = Math.random() ** 2; for (let i = 0; i < len; i++) e[(i0 + i) % e.length] += (Math.random() * 2 - 1) * v * (1 - i / len) ** 2; } yield;
+  const span = V.red / V.idle, b: Kit['b'] = []; for (let i = 0; i < LOOPS; i++) { b.push(yield* howl(c, V.idle * span ** (i / (LOOPS - 1)), V)); yield; } return { b, n, g };
+}
 
 export class SuperbikeEngine {
   private readonly loops: { s: AudioBufferSourceNode; v: GainNode; rev: number }[]; private readonly low: BiquadFilterNode; private readonly vol: GainNode; private readonly noise: AudioBuffer;
   private readonly whine: OscillatorNode[]; private readonly whineVol: GainNode; private readonly rush: AudioBufferSourceNode; private readonly rushTone: BiquadFilterNode; private readonly rushVol: GainNode; private readonly wind: AudioBufferSourceNode; private readonly windTone: BiquadFilterNode; private readonly windVol: GainNode;
   private readonly tyre: AudioBufferSourceNode; private readonly tyreTone: BiquadFilterNode; private readonly tyreVol: GainNode; private readonly grit: AudioBufferSourceNode; private readonly gritTone: BiquadFilterNode; private readonly gritVol: GainNode;
-  private readonly t0: number; private held = 0; private then = 0; private spool = 0; private quiet = 0; private near = 1; private static cache: { c: BaseAudioContext; v: Voice; b: { rev: number; b: AudioBuffer }[]; n: AudioBuffer; g: AudioBuffer } | null = null;
+  private readonly t0: number; private held = 0; private then = 0; private spool = 0; private quiet = 0; private near = 1;
+  /** The engines heard last, ready to start again. */
+  private static readonly kits = new Map<Voice, Kit>(); private static from: BaseAudioContext | null = null; private static job: { v: Voice; g: Generator<void, Kit> } | null = null;
+  private static keep(V: Voice, k: Kit): Kit { const { kits } = this; kits.delete(V); kits.set(V, k); if (kits.size > 6) kits.delete(kits.keys().next().value!); return k; }
+  private static fresh(c: BaseAudioContext): void { if (this.from !== c) { this.from = c; this.kits.clear(); this.job = null; } }
+  /** Works out the sound of an engine a few milliseconds at a time, so that the picture never stops for it. True once it can be started. */
+  static prepare(c: BaseAudioContext, V: Voice = VOICES.superbike): boolean {
+    this.fresh(c); if (this.kits.has(V)) return true; if (this.job?.v === V) return false; const job = this.job = { v: V, g: build(c, V) };
+    const go = (): void => { if (this.job !== job) return; const t = performance.now(); let r = job.g.next(); while (!r.done && performance.now() - t < 2.5) r = job.g.next(); if (r.done) { this.keep(V, r.value); this.job = null; } else setTimeout(go, 6); }; setTimeout(go, 0); return false;
+  }
 
   private readonly skid: AudioBufferSourceNode; private readonly skidTone: BiquadFilterNode; private readonly skidVol: GainNode;
   constructor(private readonly c: BaseAudioContext, private readonly out: AudioNode, private readonly V: Voice = VOICES.superbike) {
-    const K = SuperbikeEngine; if (K.cache?.c !== c || K.cache.v !== V) { const n = c.createBuffer(1, c.sampleRate, c.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; const g = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), e = g.getChannelData(0); for (let k = 0; k < 520; k++) { const i0 = Math.floor(Math.random() * e.length), len = 60 + Math.random() * 420, v = Math.random() ** 2; for (let i = 0; i < len; i++) e[(i0 + i) % e.length] += (Math.random() * 2 - 1) * v * (1 - i / len) ** 2; } const span = V.red / V.idle; K.cache = { c, v: V, n, g, b: Array.from({ length: LOOPS }, (_, i) => howl(c, V.idle * span ** (i / (LOOPS - 1)), V)) }; }
-    const t = this.t0 = this.then = c.currentTime, { b, n, g: grains } = K.cache, gain = (v = 0) => { const g = c.createGain(); g.gain.value = v; return g; }, filter = (type: BiquadFilterType, f: number, q: number) => { const x = c.createBiquadFilter(); x.type = type; x.frequency.value = f; x.Q.value = q; return x; }, hiss = (b = n) => { const s = c.createBufferSource(); s.buffer = b; s.loop = true; s.start(t, Math.random() * .9); return s; }; this.noise = n;
+    const K = SuperbikeEngine; K.fresh(c); let kit = K.kits.get(V); if (!kit) { const g = build(c, V); let r = g.next(); while (!r.done) r = g.next(); kit = r.value; } K.keep(V, kit);
+    const t = this.t0 = this.then = c.currentTime, { b, n, g: grains } = kit, gain = (v = 0) => { const g = c.createGain(); g.gain.value = v; return g; }, filter = (type: BiquadFilterType, f: number, q: number) => { const x = c.createBiquadFilter(); x.type = type; x.frequency.value = f; x.Q.value = q; return x; }, hiss = (b = n) => { const s = c.createBufferSource(); s.buffer = b; s.loop = true; s.start(t, Math.random() * .9); return s; }; this.noise = n;
     this.low = filter('lowpass', 700, .5); this.vol = gain(); this.low.connect(this.vol).connect(out); this.loops = b.map(q => { const s = c.createBufferSource(), v = gain(); s.buffer = q.b; s.loop = true; s.connect(v).connect(this.low); s.start(t); return { s, v, rev: q.rev };   /* all from the same stroke, so that they stay in step and blend */ });
     // the supercharger sings far above the engine: a tone, a fainter one beside it, and the air it swallows
     this.whineVol = gain(); this.whineVol.connect(out); this.whine = [['sine', 1], ['triangle', .28], ['sine', .16]].map(([type, v]) => { const o = c.createOscillator(), g = gain(v as number); o.type = type as OscillatorType; o.frequency.value = 900; o.connect(g).connect(this.whineVol); o.start(t); return o; });

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { FX } from './shaders';
+import { FX } from './fx';
+import { madeOf, MAT } from './materials';
 
 export type RGB = [number, number, number];
 const cache = new Map<string, RGB>();
@@ -12,6 +13,7 @@ export interface Look {
   top?: string;         // colour of the upward face
   px?: string; nx?: string; pz?: string; nz?: string;   // colours per side
   fx?: number; glow?: number; ach?: number;
+  mat?: number;         // what it is made of (see materials.ts); guessed from the effect and the colour if left out
   lamp?: number;        // goes dark with this light (see lights.ts)
   ink?: 'edge' | 'thin' | 'hull' | 'none';
   seg?: number;         // largest quad edge, so baked lamplight has vertices to live on
@@ -52,20 +54,23 @@ export class MeshBatch {
     this.stack.push(this.m.clone()); this.m.multiply(this.t.makeTranslation(x, y, z)); if (ry || rx || rz) this.m.multiply(this.t.makeRotationFromEuler(this.e.set(rx, ry, rz, 'YXZ'))); fn(); this.m.copy(this.stack.pop()!);
   }
   /** Everything built inside `fn` can dissolve together, as one thing. */
-  veiled(fn: () => void): void {
-    this.veil = this.veils.length + 1; const { idx, marks, pos } = this.fill, from = marks.length, start = idx.length; fn(); this.veil = 0; const cuts = [...new Set([start, ...marks.slice(from), idx.length])], parts: number[][] = [];
-    for (let i = 0; i < cuts.length - 1; i++) { const q = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]; for (let j = cuts[i]; j < cuts[i + 1]; j++) for (let a = 0; a < 3; a++) { const v = pos[idx[j] * 3 + a]; if (v < q[a]) q[a] = v; if (v > q[a + 3]) q[a + 3] = v; } parts.push(q); } this.veils.push(parts); const tri = new Float32Array((idx.length - start) * 3); for (let j = start, k = 0; j < idx.length; j++) for (let a = 0; a < 3; a++) tri[k++] = pos[idx[j] * 3 + a]; this.solids.push(tri);
+  veiled(fn: () => void, /** dissolves with it, but is too light to hide anything */ leaves?: () => void): void {
+    this.veil = this.veils.length + 1; const { idx, marks, pos } = this.fill, from = marks.length, start = idx.length; fn(); const veil = this.veil, end = idx.length, cuts = [...new Set([start, ...marks.slice(from), end])]; this.veil = 0; const parts: number[][] = [];
+    for (let i = 0; i < cuts.length - 1; i++) { const q = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]; for (let j = cuts[i]; j < cuts[i + 1]; j++) for (let a = 0; a < 3; a++) { const v = pos[idx[j] * 3 + a]; if (v < q[a]) q[a] = v; if (v > q[a + 3]) q[a + 3] = v; } parts.push(q); } this.veils.push(parts); const tri = new Float32Array((end - start) * 3); for (let j = start, k = 0; j < end; j++) for (let a = 0; a < 3; a++) tri[k++] = pos[idx[j] * 3 + a]; this.solids.push(tri); if (leaves) { this.veil = veil; leaves(); this.veil = 0; }
   }
   /** Everything drawn in here, its ink too, belongs to trophy number `n`. */
   asTrophy(n: number, fn: () => void): void { this.trophy = n; fn(); this.trophy = 0; }
   private trophy = 0;
+  /** Everything built in here is made of this, unless it says otherwise itself. */
+  of(mat: number, fn: () => void): void { const was = this.made; this.made = mat; fn(); this.made = was; }
+  private made: number | undefined = undefined; private soft = false;
   withBone(bone: number, fn: () => void): void { const b = this.bone; this.bone = bone; fn(); this.bone = b; }
   world(x: number, y: number, z: number): THREE.Vector3 { return new THREE.Vector3(x, y, z).applyMatrix4(this.m); }
 
   private vert(b: Buffers, x: number, y: number, z: number, nx: number, ny: number, nz: number, c: RGB, k: Look, u = 0, w = 0): number {
     const p = this.v.set(x, y, z).applyMatrix4(this.m), n = this.n.set(nx, ny, nz).transformDirection(this.m), i = b.count;
     b.pos.push(p.x, p.y, p.z); b.nor.push(n.x, n.y, n.z); b.col.push(c[0], c[1], c[2], k.glow ?? 0); b.meta.push(this.bone, k.fx ?? 0, k.ach ?? 0, this.veil);
-    const l = this.lampAt(p.x, p.y, p.z, n.x, n.y, n.z); b.lamp.push(l[0], l[1], l[2], l[3]); b.lamp2.push(l[4] ?? 0, l[5] ?? 0, l[6] ?? 0, l[7] ?? 0); b.sw.push(l[8] ?? 0, k.lamp ?? 0, 0, 0); if (b === this.decals) b.uv.push(u, w); return i;
+    const l = this.lampAt(p.x, p.y, p.z, n.x, n.y, n.z); b.lamp.push(l[0], l[1], l[2], l[3]); b.lamp2.push(l[4] ?? 0, l[5] ?? 0, l[6] ?? 0, l[7] ?? 0); b.sw.push(l[8] ?? 0, k.lamp ?? 0, k.mat ?? this.made ?? madeOf(k.fx ?? 0, c[0], c[1], c[2], k.glow ?? 0, this.soft), 0); if (b === this.decals) b.uv.push(u, w); return i;
   }
   private hullVert(x: number, y: number, z: number, nx: number, ny: number, nz: number): number {
     const b = this.hull, p = this.v.set(x, y, z).applyMatrix4(this.m), n = this.n.set(nx, ny, nz).transformDirection(this.m), i = b.count;
@@ -108,7 +113,7 @@ export class MeshBatch {
 
   /** A soft box with rounded edges of radius r. */
   rbox(w: number, h: number, d: number, x: number, y: number, z: number, r: number, k: Look, puff = 0): void {
-    this.fill.marks.push(this.fill.idx.length);
+    this.fill.marks.push(this.fill.idx.length); this.soft = puff > 0;
     r = Math.min(r, w / 2 - .001, h / 2 - .001, d / 2 - .001); const s = 2, cy = y + h / 2, C = hex(k.c), T = k.top ? hex(k.top) : C;
     const ax = (half: number) => { const p: number[] = []; for (let i = 0; i <= s; i++) p.push(-half + r * (1 - Math.cos(i / s * Math.PI / 2)) * 1); const q = p.slice().reverse().map(a => -a); return p.concat(q); };
     const face = (a: number, b: number, c: number, sg: number) => {   // a,b: in-plane axes, c: the axis it faces
@@ -121,7 +126,7 @@ export class MeshBatch {
       const put = (I: number[], base: number) => { for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) { const A = base + j * n + i, B = A + 1, D = A + n, E = D + 1; if (flip) I.push(A, D, B, B, D, E); else I.push(A, B, D, B, E, D); } };
       put(this.fill.idx, fb); if (k.ink !== 'none') put(this.hull.idx, hb);
     };
-    face(0, 1, 2, 1); face(0, 1, 2, -1); face(2, 0, 1, 1); if (k.bottom) face(2, 0, 1, -1); face(1, 2, 0, 1); face(1, 2, 0, -1);
+    face(0, 1, 2, 1); face(0, 1, 2, -1); face(2, 0, 1, 1); if (k.bottom) face(2, 0, 1, -1); face(1, 2, 0, 1); face(1, 2, 0, -1); this.soft = false;
   }
 
   /** A surface of revolution about y: profile is [radius, height] from bottom to top. */
@@ -202,6 +207,10 @@ export class MeshBatch {
   patch(P: number[][], N: number[][], tri: number[][], k: Look): void {
     this.fill.marks.push(this.fill.idx.length); const C = hex(k.c), at = P.map((p, i) => this.vert(this.fill, p[0], p[1], p[2], N[i][0], N[i][1], N[i][2], C, k)); for (const [a, b, c] of tri) { const u = [0, 1, 2].map(i => P[b][i] - P[a][i]), v = [0, 1, 2].map(i => P[c][i] - P[a][i]), n = N[a]; if ((u[1] * v[2] - u[2] * v[1]) * n[0] + (u[2] * v[0] - u[0] * v[2]) * n[1] + (u[0] * v[1] - u[1] * v[0]) * n[2] > 0) this.fill.idx.push(at[a], at[b], at[c]); else this.fill.idx.push(at[a], at[c], at[b]); }
   }
+  /** A grown shape: corners with a normal and a colour each, and its triangles. */
+  mesh(P: number[][], N: number[][], C: RGB[], I: number[], k: Look): void { this.fill.marks.push(this.fill.idx.length); const at = P.map((p, i) => this.vert(this.fill, p[0], p[1], p[2], N[i][0], N[i][1], N[i][2], C[i], k)); for (const i of I) this.fill.idx.push(at[i]); }
+  /** The ink line round a grown shape. */
+  shell(P: number[][], N: number[][], I: number[]): void { const b = this.hull.count; P.forEach((p, i) => this.hullVert(p[0], p[1], p[2], N[i][0], N[i][1], N[i][2])); for (const i of I) this.hull.idx.push(b + i); }
   /** Cuts holes into what was drawn since `from`. `see` lays a corner flat ([u, v]), `hit` says whether a triangle round this point with this normal belongs to the skin that is being cut, `T` are the triangles of the hole. */
   cut(from: number, T: number[][][], see: (x: number, y: number, z: number) => [number, number], hit: (p: number[], n: number[]) => boolean): void {
     const b = this.fill, I = b.idx, to = I.length, all = T.flat(), u0 = Math.min(...all.map(p => p[0])), u1 = Math.max(...all.map(p => p[0])), v0 = Math.min(...all.map(p => p[1])), v1 = Math.max(...all.map(p => p[1])), turn = T.map(t => (t[1][0] - t[0][0]) * (t[2][1] - t[0][1]) - (t[1][1] - t[0][1]) * (t[2][0] - t[0][0]) < 0 ? [t[0], t[2], t[1]] : t);
@@ -252,4 +261,4 @@ export class MeshBatch {
     g.setAttribute('aA', new THREE.InstancedBufferAttribute(new Float32Array(this.edgeA.slice(from * 3, to * 3)), 3)); g.setAttribute('aB', new THREE.InstancedBufferAttribute(new Float32Array(this.edgeB.slice(from * 3, to * 3)), 3)); g.setAttribute('aMeta', new THREE.InstancedBufferAttribute(new Uint8Array(this.edgeMeta.slice(from * 4, to * 4)), 4)); g.instanceCount = to - from; return g;
   }
 }
-export { FX };
+export { FX, MAT };

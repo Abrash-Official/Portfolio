@@ -12,6 +12,14 @@ export const onDeck = (x: number, z: number): boolean => x > BRIDGE.start && x <
 
 /** The paved yard in front of the showroom, and the showroom's two wings with the road between them. */
 export const YARD = { x0: 57, z0: -26.2, x1: 71.4, z1: 30.2 };
+/** The speed strip: a straight road on piles in the sea north of both islands. It is driven towards -x: `from` the lights to the line at `to` is a quarter mile at the scale of this model (1 : 2). */
+export const STRIP = { z: -64, half: 5.2, from: 56, to: 56 - 201.2, lane: 2.5, yaw: -Math.PI / 2 };
+/** What it is made of: the run, the place to turn round at its end, the pad before the lights, and the road that leads there from the yard of the showroom. */
+export const STRIP_PARTS = { run: { x0: -226, x1: 57, z0: -69.2, z1: -58.8 }, end: { x0: -250, x1: -226, z0: -75, z1: -53 }, pad: { x0: 57, x1: 86, z0: -72.5, z1: -55.5 }, link: { x0: 66.9, x1: 72.1, z0: -55.5, z1: -26.1 } };
+const PARTS_ = Object.values(STRIP_PARTS);
+export const onStrip = (x: number, z: number, more = 0): boolean => z < -26 && z > -76 - more && PARTS_.some(p => x >= p.x0 - more && x <= p.x1 + more && z >= p.z0 - more && z <= p.z1 + more);
+/** On the strip itself, where the clock runs, and not just on the way there. */
+export const atStrip = (x: number, z: number): boolean => z < -50 && onStrip(x, z);
 const even_ = (a: number, b: number, n: number): number[] => Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n);
 /** `posts` stand between the bays. The two bays beside the road are for motorbikes, three in each. */
 export const HALL = { x0: 58.4, x1: 66.4, high: 4.3, wings: [{ z0: -25.3, z1: -.2, posts: [...even_(-25.3, -7.8, 5), -4, -.2] }, { z0: 6.8, z1: 29.6, posts: even_(6.8, 29.6, 6) }] };
@@ -56,4 +64,4 @@ export function placeAt(at: number, side = 0): { x: number; z: number; yaw: numb
 export const gridSpot = (n: number): { x: number; z: number; yaw: number } => placeAt(-(4.2 + Math.floor(n / 2) * 7 + (n % 2) * 3.2) / TRACK.length, n % 2 ? -2.1 : 2.1);
 const T = { at: 0, side: 0, i: 0 };
 /** Asphalt or paving underneath? */
-export const paved = (x: number, z: number): boolean => onDeck(x, z) || x > YARD.x0 && x < YARD.x1 && z > YARD.z0 && z < YARD.z1 || x > 60 && Math.abs(trackAt(x, z, T).side) < HALF + .7;
+export const paved = (x: number, z: number): boolean => onDeck(x, z) || onStrip(x, z) || x > YARD.x0 && x < YARD.x1 && z > YARD.z0 && z < YARD.z1 || x > 60 && Math.abs(trackAt(x, z, T).side) < HALF + .7;
