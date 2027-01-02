@@ -95,7 +95,7 @@ export class App {
     const time = (): number => { let best = 1e9; for (let i = 0; i < 5; i++) { const t = performance.now(); this.render(); this.finish(); if (i) best = Math.min(best, performance.now() - t); } return best; }, least = this.S.mobile ? .62 : .72, settle = (): number => { this.res = 1; this.resize(); let t = time(); while (t > 20 && this.res > least && this.dpr > .8) { this.res = Math.max(least - .02, this.res * .86); this.resize(); t = time(); } return t; };
     if (settle() > 29 && this.high && store.get('high', null) === null) { this.high = false; this.applyQuality(); settle(); }
   }
-  start(): void { if (!this.third) this.rig.playIntro(this.avatar.position, 'living'); this.setPaused('hidden', document.hidden); this.run(); }
+  start(): void { if (!this.third) this.rig.playIntro(this.avatar.position, 'living'); this.setPaused('hidden', document.hidden); this.run(); if (this.meter) this.S.hud.setFps(0); }
 
   private wire(): void {
     const S = this.S, el = this.renderer.domElement, listen = (t: EventTarget, type: string, fn: (e: Event) => void) => { t.addEventListener(type, fn); this.off.push(() => t.removeEventListener(type, fn)); };
@@ -152,7 +152,11 @@ export class App {
   setPaused(why: Pause, on: boolean): void { if (on) this.paused.add(why); else this.paused.delete(why); clearTimeout(this.stopTimer); if (this.input) { this.input.enabled = !this.paused.size; if (on) { this.input.release(); this.input.letGo(); this.S.sound.motorOff(); } } if (!this.paused.size) this.run(); else if (why === 'modal' && on) this.stopTimer = window.setTimeout(() => this.stop(), 750); else if (!this.paused.has('modal') || why !== 'modal') this.stop(); }
   get running(): boolean { return this.raf !== 0; }
   get stats(): { calls: number; triangles: number; textures: number; geometries: number; programs: number } { const i = this.renderer.info; return { calls: i.render.calls, triangles: i.render.triangles, textures: i.memory.textures, geometries: i.memory.geometries, programs: i.programs?.length ?? 0 }; }
-  private run(): void { if (this.raf) return; this.last = performance.now(); this.grace = Math.max(this.grace, 1.5); const tick = (now: number) => { this.raf = requestAnimationFrame(tick); const raw = (now - this.last) / 1000; this.last = now; this.watch(raw); this.frame(Math.min(.05, Math.max(0, raw))); }; this.raf = requestAnimationFrame(tick); }
+  /** Counts the frames that really reach the screen, and shows a new number twice a second. */
+  private meter = store.get('fps', false); private metered = { t: 0, n: 0 };
+  private count(raw: number): void { const m = this.metered; m.t += raw; m.n++; if (m.t < .5) return; this.S.hud.setFps(Math.round(m.n / m.t)); m.t = m.n = 0; }
+  toggleFps(): void { this.meter = !this.meter; store.set('fps', this.meter); this.metered = { t: 0, n: 0 }; this.S.hud.setFps(this.meter ? 0 : null); }
+  private run(): void { if (this.raf) return; this.metered = { t: 0, n: 0 }; this.last = performance.now(); this.grace = Math.max(this.grace, 1.5); const tick = (now: number) => { this.raf = requestAnimationFrame(tick); const raw = (now - this.last) / 1000; this.last = now; if (this.meter) this.count(raw); this.watch(raw); this.frame(Math.min(.05, Math.max(0, raw))); }; this.raf = requestAnimationFrame(tick); }
   private stop(): void { cancelAnimationFrame(this.raf); this.raf = 0; }
   private loaded = false; private jolt = false;
   /** Redraw once if the loop is asleep behind a window. */
@@ -218,12 +222,12 @@ export class App {
   }
   /** What is fast enough to smear: a ride, or a run a little. Null while nothing is. */
   private motion(): Motion | null {
-    if (!this.third || this.swap || !this.high || !this.smear || this.boarding) return null; const c = this.cars.mine, b = this.bike, M = this.moving, up = (a: number, e: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (e - a))); return t * t * (3 - 2 * t); }; M.other = null;
+    if (!this.third || this.swap || !this.high || !this.smear || this.boarding) return null; const c = this.cars.mine, b = this.bike, M = this.moving, up = (a: number, e: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (e - a))); return t * t * (3 - 2 * t); }; M.other = null; if (this.day.ghost) { const g = this.day.ghost; M.other = this.rival; M.other.at.makeRotationY(g.yaw).setPosition(g.x, 0, g.z); }
     if (c) { const s = c.model.shape; M.speed = c.v; M.k = up(4, 20, Math.abs(c.v)); M.body.at.copy(this.cars.body); M.body.mid = [0, .96, (s.z0 + s.z1) / 2]; M.body.half = [c.half + .16, .93, (s.z1 - s.z0) / 2 + .14]; M.wheels = [[s.front, 1], [s.front, -1], [s.rear, 1], [s.rear, -1]].map(([w, q]) => { const o = w as typeof s.front; return { x: o.x * (q as number), y: o.r, z: o.z, r: o.r }; }); M.wide = s.rear.w * .5 + .05; M.steer = c.steer; return M; }
     if (b.ridden) { const f = b.frame; M.speed = b.v; M.k = up(3, 14, Math.abs(b.v)); M.body.at.copy(b.body); M.body.mid = [0, 1.0, 0]; M.body.half = [.58, .97, 1.22]; M.wheels = [{ x: 0, y: f.front.r, z: f.front.z, r: f.front.r }, { x: 0, y: -9, z: 0, r: .01 }, { x: 0, y: f.rear.r, z: f.rear.z, r: f.rear.r }]; M.wide = .11; M.steer = b.steered; return M; }
     const a = this.avatar, v = a.state.v * a.scale; if (v < 3) return null; M.speed = v; M.k = .55 * up(3, 5.5, v); M.body.at.makeTranslation(a.position.x, a.position.y, a.position.z); M.body.mid = [0, 1.0, 0]; M.body.half = [.75, 1.0, .75]; M.wheels = []; const q = this.cats.all.find(c => c.following && !c.held); if (q) { M.other = this.beside; M.other.at.makeTranslation(q.x, q.y, q.z); } return M;
   }
-  private readonly moving: Motion = { speed: 0, k: 0, body: { at: new THREE.Matrix4(), mid: [0, 0, 0], half: [1, 1, 1] }, other: null, wheels: [], wide: .2, steer: 0 }; private readonly beside = { at: new THREE.Matrix4(), mid: [0, .32, 0] as [number, number, number], half: [.5, .31, .5] as [number, number, number] }; private blur: MotionBlur | null = null; private smear = store.get('blur', !matchMedia('(prefers-reduced-motion: reduce)').matches);
+  private readonly moving: Motion = { speed: 0, k: 0, body: { at: new THREE.Matrix4(), mid: [0, 0, 0], half: [1, 1, 1] }, other: null, wheels: [], wide: .2, steer: 0 }; private readonly beside = { at: new THREE.Matrix4(), mid: [0, .32, 0] as [number, number, number], half: [.5, .31, .5] as [number, number, number] }; private readonly rival = { at: new THREE.Matrix4(), mid: [0, 1.0, 0] as [number, number, number], half: [1.25, .97, 2.7] as [number, number, number] }; private blur: MotionBlur | null = null; private smear = store.get('blur', !matchMedia('(prefers-reduced-motion: reduce)').matches);
   toggleBlur(): void { this.smear = !this.smear; store.set('blur', this.smear); if (!this.smear) this.blur?.free(); this.S.hud.setBlur(this.smear); this.S.hud.toast(this.smear ? this.high ? 'Motion blur on' : 'Motion blur on (High quality only)' : 'Motion blur off', icon.wind); }
   private render(dt = 0): void { const r = this.renderer; this.house.renderShadow(r); this.avatar.renderShadow(r, this.scene); r.setRenderTarget(null); const M = this.motion(); if (M || this.blur) { this.blur ??= new MotionBlur(r); if (this.blur.draw(this.scene, this.rig.camera, dt, M)) return; } r.clear(); r.render(this.scene, this.rig.camera); }
   private endRing(): void { this.ringOn = false; }

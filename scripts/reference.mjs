@@ -235,7 +235,7 @@ const cars = `/* ===============================================================
 const track = `/* =====================================================================
    GHIBLI RACE TRACK: an island with a circuit, start lights, a stand
    with people, a showroom with eleven bays, a stone bridge and a speed
-   strip: a quarter mile dead straight. No model or image downloads. The only outside file is three.js.
+   strip: a kilometre dead straight. No model or image downloads. The only outside file is three.js.
 
    Made by scripts/reference.mjs from the portfolio's own source, so
    change it there (src/world/Speedway.ts, Dragstrip.ts, circuit.ts) and run: npm run reference

@@ -2538,8 +2538,8 @@ var GROUND_FRAG = (
 
 // src/world/circuit.ts
 var SPEEDWAY = { cx: 108, cz: 5, rx: 61, rz: 47 };
-var STRIP = { z: -64, half: 5.2, from: 56, to: 56 - 201.2, lane: 2.5, yaw: -Math.PI / 2 };
-var STRIP_PARTS = { run: { x0: -226, x1: 57, z0: -69.2, z1: -58.8 }, end: { x0: -250, x1: -226, z0: -75, z1: -53 }, pad: { x0: 57, x1: 86, z0: -72.5, z1: -55.5 }, link: { x0: 66.9, x1: 72.1, z0: -55.5, z1: -26.1 } };
+var STRIP = { z: -64, half: 5.2, from: 56, to: 56 - 500, lane: 2.5, yaw: -Math.PI / 2 };
+var STRIP_PARTS = { run: { x0: -525, x1: 57, z0: -69.2, z1: -58.8 }, end: { x0: -549, x1: -525, z0: -75, z1: -53 }, pad: { x0: 57, x1: 86, z0: -72.5, z1: -55.5 }, link: { x0: 66.9, x1: 72.1, z0: -55.5, z1: -26.1 } };
 var PARTS_ = Object.values(STRIP_PARTS);
 var even_ = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n);
 var HALL = { x0: 58.4, x1: 66.4, high: 4.3, wings: [{ z0: -25.3, z1: -0.2, posts: [...even_(-25.3, -7.8, 5), -4, -0.2] }, { z0: 6.8, z1: 29.6, posts: even_(6.8, 29.6, 6) }] };

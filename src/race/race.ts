@@ -1,4 +1,4 @@
-import { Playback, pack, PACKED } from './vehicle';
+import { between, Playback, pack, PACKED } from './vehicle';
 import type { VehicleState } from './vehicle';
 
 /** The rules: laps, checkpoints, times and the start. Knows nothing of cars or pictures; it is told where on the track everybody is. */
@@ -46,9 +46,13 @@ export class Race {
 
 /** Writes down a lap, to race against it later. */
 export class Recorder {
-  private readonly data: number[] = []; private due = 0;
-  reset(): void { this.data.length = 0; this.due = 0; }
-  add(t: number, s: VehicleState): void { while (t >= this.due) { this.data.push(...pack(s)); this.due += 1 / RATE; if (this.data.length > PACKED * RATE * 240) return; } }
+  private readonly data: number[] = []; private due = 0; private was: VehicleState | null = null; private at = 0;
+  reset(): void { this.data.length = 0; this.due = 0; this.was = null; }
+  /** Keeps where it was at each exact tenth of a second, which mostly falls between two frames. Taking the nearest frame instead makes a fast ghost stutter. */
+  add(t: number, s: VehicleState): void {
+    const a = this.was ?? { ...s, x: s.x - Math.sin(s.yaw) * s.v * t, z: s.z - Math.cos(s.yaw) * s.v * t }, from = this.was ? this.at : 0;
+    while (t >= this.due && this.data.length <= PACKED * RATE * 240) { this.data.push(...pack(between(a, s, t > from ? (this.due - from) / (t - from) : 1, { ...s }))); this.due += 1 / RATE; } this.was = Object.assign(a, s); this.at = t;
+  }
   get length(): number { return this.data.length / PACKED; }
   /** The lap as it can be stored, and played back. */
   take(): number[] { return this.data.slice(); }

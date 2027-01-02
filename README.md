@@ -110,9 +110,9 @@ Your best lap in each vehicle is kept in the browser, and after that its ghost d
 
 ### The speed strip
 
-A quarter mile dead straight, on piles in the sea north of the house. The *Strip* button takes you there, with the car or motorbike you sit in; on foot you find a Koenigsegg waiting at the start. You can also drive there: the road begins beside the showroom.
+A kilometre dead straight, long enough for every car and motorbike to reach its top speed, on piles in the sea north of the house. The *Strip* button takes you there, with the car or motorbike you sit in; on foot you find a Koenigsegg waiting at the start. You can also drive there: the road begins beside the showroom.
 
-Press F (or *Race*) and wait for the lights. The clock runs from green to the chequered line, then there is room to brake and turn round. Your best time and top speed in each vehicle are kept in the browser, and its ghost drives along next time. Everything counts at the scale of the model, so the strip is half as long as it says.
+Press F (or *Race*) and wait for the lights. The clock runs from green to the chequered line, then there is room to brake and turn round. Your best time and top speed in each vehicle are kept in the browser, and its ghost drives along in the other lane next time. Everything counts at the scale of the model, so the strip is half as long as it says.
 
 ### The cats
 
@@ -132,7 +132,7 @@ While they follow you they come along through doors and room buttons and sit nex
 
 Plaster, planks, bark, tiles, stone, cloth, leather, brushed metal, car paint and the rest are physically based textures (relief, roughness, metal and lacquer) under the painted light. There are no image files for them: the graphics card draws all 22 once while the page loads. Trees, bushes, ferns, flowers, ivy, toadstools and rocks are grown in code, each one different.
 
-Motion blur shows when something is fast: driving, riding and, a little, running. The road streaks past and the wheels blur round their axles, while the car or bike stays sharp. The *Motion blur* button at the top (in the menu on small screens) turns it off. It is off in Low quality, and off to begin with for visitors whose system asks for less motion.
+Motion blur shows when something is fast: driving, riding and, a little, running. The road streaks past and the wheels blur round their axles, while the car or bike stays sharp. The *FPS* button at the top shows live how many frames a second really reach the screen. The *Motion blur* button (in the menu on small screens) turns it off. It is off in Low quality, and off to begin with for visitors whose system asks for less motion.
 
 ### Phones and tablets
 

@@ -61,7 +61,7 @@ export class Environment {
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); g.setIndex(I); g.setAttribute('aAt', new THREE.InstancedBufferAttribute(new Float32Array(at), 4)); g.setAttribute('aTint', new THREE.InstancedBufferAttribute(new Float32Array(tint), 4)); this.full = g.instanceCount = at.length / 4;
     this.grass = new THREE.Mesh(g, this.keep(new THREE.ShaderMaterial({ uniforms: U, vertexShader: GRASS_VERT, fragmentShader: GRASS_FRAG, side: THREE.DoubleSide }))); this.add(this.grass, 1);
 
-    const sea = this.keep(new THREE.CircleGeometry(360, 96)); sea.rotateX(-Math.PI / 2);
+    const sea = this.keep(new THREE.CircleGeometry(640, 96)); sea.rotateX(-Math.PI / 2);
     this.water = new THREE.Mesh(sea, this.keep(new THREE.ShaderMaterial({ uniforms: { uTime: U.uTime, uNight: U.uNight, uPx: U.uPx, uKey: U.uKey, uKeyCol: U.uKeyCol, uHaze: U.uHaze, uIsland: { value: new THREE.Vector4(COAST.cx, COAST.cz, COAST.rx, COAST.rz) }, uFar: { value: new THREE.Vector4(SPEEDWAY.cx, SPEEDWAY.cz, SPEEDWAY.rx, SPEEDWAY.rz) }, uEdge: this.edge }, vertexShader: WATER_VERT, fragmentShader: WATER_FRAG, transparent: true, depthWrite: false })));
     this.water.position.set(COAST.cx, WATER_Y, COAST.cz); this.add(this.water, -1); this.sharks = new Sharks(U, WATER_Y); this.life = new ShoreLife({ uKey: U.uKey, uKeyCol: U.uKeyCol, uShadeCol: U.uShadeCol, uHaze: U.uHaze, uNight: U.uNight, uInk: U.uInk, uUnitPx: U.uUnitPx, uInkPx: U.uInkPx, uSea: { value: WATER_Y } }, col); this.group.add(this.sharks.group, this.life.group);   // first of the see-through things, so glass and halos still draw over it
 

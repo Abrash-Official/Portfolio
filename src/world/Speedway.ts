@@ -34,8 +34,8 @@ export class Signs {
     this.add('showroom', 640, 80, (x, y, w, h) => { box(x, y, w, h, '#7a4a2b'); text('SHOWROOM', x + w / 2, y + h / 2 + 4, 60, '#ffe2a0', w - 60); });
     for (const [id, a, b] of [['ad1', RED, 'BUILD'], ['ad2', TEAL, 'TRAIN'], ['ad3', '#3d4a86', 'DEPLOY'], ['ad4', GOLD, 'RACE']]) this.add(id, 230, 62, (x, y, w, h) => { box(x, y, w, h, a); text(b, x + w / 2, y + h / 2 + 3, 46, id === 'ad4' ? '#3a2114' : '#fff3d6', w - 20); });
     cars.forEach((k, i) => this.add('car' + i, 320, 92, (x, y, w, h) => { box(x, y, w, h, '#fff6e2'); box(x, y + h - 9, w, 9, RED); text(k.name, x + w / 2, y + 31, 38, '#2a1c12', w - 18); text(k.line, x + w / 2, y + 64, 21, '#7a4a2b', w - 18, 'center', 800); }));
-    this.add('quarter', 600, 84, (x, y, w, h) => { box(x, y, w, h, '#25222b'); check(x, y, 84, h, 4); check(x + w - 84, y, 84, h, 4); text('QUARTER MILE', x + w / 2, y + h / 2 + 4, 52, '#ffd66b', w - 190); });
-    for (const n of [100, 200, 300]) this.add('m' + n, 90, 84, (x, y, w, h) => { box(x, y, w, h, '#fff6e2'); box(x, y + h - 9, w, 9, RED); text(String(n), x + w / 2, y + 38, 42, '#2a1c12', w - 10); });
+    this.add('finish', 600, 84, (x, y, w, h) => { box(x, y, w, h, '#25222b'); check(x, y, 84, h, 4); check(x + w - 84, y, 84, h, 4); text('1000 METRES', x + w / 2, y + h / 2 + 4, 52, '#ffd66b', w - 190); });
+    for (const n of [250, 500, 750]) this.add('m' + n, 90, 84, (x, y, w, h) => { box(x, y, w, h, '#fff6e2'); box(x, y + h - 9, w, 9, RED); text(String(n), x + w / 2, y + 38, 42, '#2a1c12', w - 10); });
     this.add('arrow', 70, 92, (x, y, w, h) => { box(x, y, w, h, '#fff6e2'); const c = this.c; c.strokeStyle = RED; c.lineWidth = 15; c.lineJoin = 'miter'; c.beginPath(); c.moveTo(x + 18, y + 14); c.lineTo(x + 50, y + h / 2); c.lineTo(x + 18, y + h - 14); c.stroke(); });
     this.jobs.forEach(f => f()); this.texture = new THREE.CanvasTexture(canvas); this.texture.colorSpace = THREE.NoColorSpace; this.texture.generateMipmaps = true; this.texture.minFilter = THREE.LinearMipmapLinearFilter; this.texture.anisotropy = 4; void document.fonts?.ready.then(() => { this.jobs.forEach(f => f()); this.texture.needsUpdate = true; });
   }

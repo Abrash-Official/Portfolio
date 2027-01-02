@@ -9,6 +9,9 @@ const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 export const pack = (s: VehicleState): number[] => [Math.round(s.x * 100), Math.round(s.z * 100), Math.round(wrap(s.yaw) * 1000), Math.round(s.v * 50), Math.round(s.steer * 500), Math.round(s.roll * 500)];
 export function unpack(a: ArrayLike<number>, o: number, out: VehicleState): VehicleState { out.x = a[o] / 100; out.z = a[o + 1] / 100; out.yaw = a[o + 2] / 1000; out.v = a[o + 3] / 50; out.steer = a[o + 4] / 500; out.roll = a[o + 5] / 500; return out; }
 
+/** The state `f` of the way from one to the next. */
+export function between(a: VehicleState, b: VehicleState, f: number, out: VehicleState): VehicleState { for (const k of ['x', 'z', 'v', 'steer', 'roll'] as const) out[k] = a[k] + (b[k] - a[k]) * f; out.yaw = a.yaw + wrap(b.yaw - a.yaw) * f; return out; }
+
 /** States that arrive a few times a second, played back smoothly in between. */
 export class Playback {
   private readonly a: VehicleState; private readonly b: VehicleState;
@@ -17,6 +20,6 @@ export class Playback {
   /** The state `t` seconds in, or null once it is over. */
   at(t: number, out: VehicleState): VehicleState | null {
     const u = t * this.rate, i = Math.floor(u), n = this.data.length / PACKED; if (u < 0 || i >= n - 1) return null; const f = u - i, a = unpack(this.data, i * PACKED, this.a), b = unpack(this.data, (i + 1) * PACKED, this.b); out.kind = this.kind;
-    for (const k of ['x', 'z', 'v', 'steer', 'roll'] as const) out[k] = a[k] + (b[k] - a[k]) * f; out.yaw = a.yaw + wrap(b.yaw - a.yaw) * f; return out;
+    return between(a, b, f, out);
   }
 }

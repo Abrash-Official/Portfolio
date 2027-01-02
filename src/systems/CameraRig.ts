@@ -13,11 +13,11 @@ const SHOTS: Record<string, { eye: [number, number, number]; look: [number, numb
 
 /** The dollhouse camera: follows on soft springs, leans gently with the pointer, zooms, and moves in for close-ups. */
 export class CameraRig {
-  readonly camera = new THREE.PerspectiveCamera(30, 1, .5, 420);
+  readonly camera = new THREE.PerspectiveCamera(30, 1, .5, 640);
   azimuth = CAMERA_AZIMUTH; elevation = CAMERA_PITCH;
   /** The third-person camera, and whether it is in charge. */ readonly follow = new FollowCamera(); third = false;
   /** 0 to 1: the dollhouse camera draws back, to see where the motorbike is heading. */ wide = 0; private wideK = 0; private readonly ahead = { x: 0, z: 0, tx: 0, tz: 0 };
-  private readonly eye = new THREE.Vector3(); private readonly look = new THREE.Vector3(); private readonly eyeV = new THREE.Vector3(); private readonly lookV = new THREE.Vector3(); private readonly eyeT = new THREE.Vector3(); private readonly lookT = new THREE.Vector3();
+  private readonly eye = new THREE.Vector3(); private readonly look = new THREE.Vector3(); private readonly eyeV = new THREE.Vector3(); private readonly lookV = new THREE.Vector3(); private readonly eyeT = new THREE.Vector3(); private readonly lookT = new THREE.Vector3(); /** both targets a frame ago */ private readonly eyeP = new THREE.Vector3(); private readonly lookP = new THREE.Vector3();
   private zoom = 1; private zoomT = 1; private base = 16.5; private px = 0; private py = 0; private pxT = 0; private pyT = 0; private orbit = 0; private orbitT = 0; private shot: string | null = null; private intro = 0; private introLen = 0; private readonly from = new THREE.Vector3(); private readonly fromLook = new THREE.Vector3();
   private readonly calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -38,10 +38,11 @@ export class CameraRig {
     const whole = Math.max(0, Math.min(1, (this.zoom - 1.9) / 1.0)), wider = Math.max(0, Math.min(1, (this.zoom - 2.7) / 1.2)), d = this.base * this.zoom * (1 + .30 * this.wideK), az = CAMERA_AZIMUTH + this.orbit + this.px * .055, el = CAMERA_PITCH + this.py * .030 + (this.zoom < 1 ? (this.zoom - 1) * .32 : 0);   // zoomed right out: the whole garden, then the whole island
     this.lookT.set(x + (.3 + 2.5 * wider - x) * whole, .95, z + (-1.0 + 6.0 * wider - z) * whole); this.eyeT.set(this.lookT.x + Math.sin(az) * Math.cos(el) * d, this.lookT.y + Math.sin(el) * d, this.lookT.z + Math.cos(az) * Math.cos(el) * d);
   }
-  private static spring(x: THREE.Vector3, v: THREE.Vector3, t: THREE.Vector3, w: number, dt: number): void { const e = Math.exp(-w * dt); for (const k of ['x', 'y', 'z'] as const) { const d = x[k] - t[k], q = (v[k] + w * d) * dt; x[k] = t[k] + (d + q) * e; v[k] = (v[k] - w * q) * e; } }
+  /** A soft spring to a target that moved from `p` to `t` during this frame. It counts that as a steady movement, so that uneven frames do not make a fast car jump to and fro. */
+  private static spring(x: THREE.Vector3, v: THREE.Vector3, p: THREE.Vector3, t: THREE.Vector3, w: number, dt: number): void { if (dt <= 0) return; const e = Math.exp(-w * dt); for (const k of ['x', 'y', 'z'] as const) { const u = (t[k] - p[k]) / dt, lag = 2 * u / w, d = x[k] - p[k] + lag, s = v[k] - u, q = (s + w * d) * dt; x[k] = t[k] - lag + (d + q) * e; v[k] = u + (s - w * q) * e; } p.copy(t); }
 
   /** Jump straight to the follow position (after a teleport). */
-  snap(at: THREE.Vector3, room: RoomId): void { this.shot = null; this.zoom = this.zoomT; this.aim(at, room); this.eye.copy(this.eyeT); this.look.copy(this.lookT); this.eyeV.set(0, 0, 0); this.lookV.set(0, 0, 0); this.apply(); }
+  snap(at: THREE.Vector3, room: RoomId): void { this.shot = null; this.zoom = this.zoomT; this.aim(at, room); this.eye.copy(this.eyeT); this.look.copy(this.lookT); this.eyeV.set(0, 0, 0); this.lookV.set(0, 0, 0); this.eyeP.copy(this.eyeT); this.lookP.copy(this.lookT); this.apply(); }
   /** The opening move: from a view of the whole island down to the visitor. */
   playIntro(at: THREE.Vector3, room: RoomId): void { this.snap(at, room); if (this.calm) return; this.intro = this.introLen = 3.1; const far = 56 * Math.min(1.9, Math.max(1, 1.5 / this.camera.aspect)); this.fromLook.set(.3, .4, -1.4); this.from.set(.3 + Math.sin(.95) * .72 * far, Math.sin(.66) * far, -1.4 + Math.cos(.95) * .72 * far); this.eye.copy(this.from); this.look.copy(this.fromLook); this.apply(); }
   get introPlaying(): boolean { return this.intro > 0; }
@@ -49,8 +50,8 @@ export class CameraRig {
 
   update(dt: number, at: THREE.Vector3, room: RoomId): void {
     const e = (k: number) => 1 - Math.exp(-k * dt); this.zoom += (this.zoomT - this.zoom) * e(6); this.wideK += (this.wide - this.wideK) * e(1.8); this.ahead.x += (this.ahead.tx - this.ahead.x) * e(3.2); this.ahead.z += (this.ahead.tz - this.ahead.z) * e(3.2); this.orbit += (this.orbitT - this.orbit) * e(7); this.px += (this.pxT - this.px) * e(2.6); this.py += (this.pyT - this.py) * e(2.6); this.aim(at, room);
-    if (this.intro > 0) { this.intro = Math.max(0, this.intro - dt); const u = 1 - this.intro / this.introLen, k = u < .5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2; this.eye.lerpVectors(this.from, this.eyeT, k); this.look.lerpVectors(this.fromLook, this.lookT, k); this.eyeV.set(0, 0, 0); this.lookV.set(0, 0, 0); }
-    else { const w = this.shot ? 3.4 : 5.2; CameraRig.spring(this.eye, this.eyeV, this.eyeT, w, dt); CameraRig.spring(this.look, this.lookV, this.lookT, w, dt); }
+    if (this.intro > 0) { this.intro = Math.max(0, this.intro - dt); const u = 1 - this.intro / this.introLen, k = u < .5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2; this.eye.lerpVectors(this.from, this.eyeT, k); this.look.lerpVectors(this.fromLook, this.lookT, k); this.eyeV.set(0, 0, 0); this.lookV.set(0, 0, 0); this.eyeP.copy(this.eyeT); this.lookP.copy(this.lookT); }
+    else { const w = this.shot ? 3.4 : 5.2; CameraRig.spring(this.eye, this.eyeV, this.eyeP, this.eyeT, w, dt); CameraRig.spring(this.look, this.lookV, this.lookP, this.lookT, w, dt); }
     this.apply();
   }
   /** One step of the third-person camera. */

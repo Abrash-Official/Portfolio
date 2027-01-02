@@ -12,10 +12,10 @@ export const onDeck = (x: number, z: number): boolean => x > BRIDGE.start && x <
 
 /** The paved yard in front of the showroom, and the showroom's two wings with the road between them. */
 export const YARD = { x0: 57, z0: -26.2, x1: 71.4, z1: 30.2 };
-/** The speed strip: a straight road on piles in the sea north of both islands. It is driven towards -x: `from` the lights to the line at `to` is a quarter mile at the scale of this model (1 : 2). */
-export const STRIP = { z: -64, half: 5.2, from: 56, to: 56 - 201.2, lane: 2.5, yaw: -Math.PI / 2 };
+/** The speed strip: a straight road on piles in the sea north of both islands. It is driven towards -x: `from` the lights to the line at `to` is a kilometre at the scale of this model (1 : 2), long enough for every car and motorbike to reach its top speed and hold it. */
+export const STRIP = { z: -64, half: 5.2, from: 56, to: 56 - 500, lane: 2.5, yaw: -Math.PI / 2 };
 /** What it is made of: the run, the place to turn round at its end, the pad before the lights, and the road that leads there from the yard of the showroom. */
-export const STRIP_PARTS = { run: { x0: -226, x1: 57, z0: -69.2, z1: -58.8 }, end: { x0: -250, x1: -226, z0: -75, z1: -53 }, pad: { x0: 57, x1: 86, z0: -72.5, z1: -55.5 }, link: { x0: 66.9, x1: 72.1, z0: -55.5, z1: -26.1 } };
+export const STRIP_PARTS = { run: { x0: -525, x1: 57, z0: -69.2, z1: -58.8 }, end: { x0: -549, x1: -525, z0: -75, z1: -53 }, pad: { x0: 57, x1: 86, z0: -72.5, z1: -55.5 }, link: { x0: 66.9, x1: 72.1, z0: -55.5, z1: -26.1 } };
 const PARTS_ = Object.values(STRIP_PARTS);
 export const onStrip = (x: number, z: number, more = 0): boolean => z < -26 && z > -76 - more && PARTS_.some(p => x >= p.x0 - more && x <= p.x1 + more && z >= p.z0 - more && z <= p.z1 + more);
 /** On the strip itself, where the clock runs, and not just on the way there. */

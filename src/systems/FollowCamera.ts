@@ -27,6 +27,7 @@ export class FollowCamera {
   /** True when a wall has pushed the camera so close that he would fill the screen. */
   tooClose = false;
   private dist = 3.05; private far = 3.05; private side = SHOULDER; private eyeY = EYE; private turnTo: number | null = null; private rest = 9; private fast = 0; private portrait = false; private seen = false; private back = 0;
+  /** where he was a frame ago */ private readonly was = new THREE.Vector3();
   private readonly at = new THREE.Vector3(); private readonly dir = new THREE.Vector3(); private readonly right = new THREE.Vector3(); private readonly pivot = new THREE.Vector3();
   private readonly calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -36,17 +37,19 @@ export class FollowCamera {
   zoomBy(f: number): void { this.far = Math.max(1.5, Math.min(6, this.far * f)); }
   /** Swing round until the camera is behind someone facing `facing`. */
   behind(facing: number, now = false, off = 0): void { const y = wrap(facing + Math.PI + off); this.glance = 0; if (now) { this.yaw = y; this.pitch = !this.first ? .15 : this.ride > .5 && !this.car ? .36 : .05; this.turnTo = null; } else this.turnTo = y; this.rest = 9; }
-  snap(p: THREE.Vector3): void { this.seen = false; this.back = this.ride; this.at.copy(p); }
+  snap(p: THREE.Vector3): void { this.seen = false; this.back = this.ride; this.at.copy(p); this.was.copy(p); }
+  /** Trails something that moves, by the same distance at the same speed however long a frame takes. Chasing only the place it is at now, the gap would change with every uneven frame, and a fast car would jump to and fro. */
+  private trail(k: 'x' | 'z', p: THREE.Vector3, rate: number, dt: number): void { const r = (Math.exp(rate / 60) - 1) * 60, q = r * dt, e = Math.exp(-q), step = p[k] - this.was[k]; this.at[k] = p[k] - (this.was[k] - this.at[k]) * e - step * (q > 1e-6 ? (1 - e) / q : 1); this.was[k] = p[k]; }
 
   fov(aspect: number): number { this.portrait = aspect < .8; if (this.first) return (this.portrait ? 80 : aspect < 1.2 ? 74 : 68) + (this.calm ? 0 : this.fast * 4 + this.rush * this.ride * 10); return (this.portrait ? 70 : aspect < 1.2 ? 64 : 58) + (this.calm ? 0 : this.fast * 5 + this.rush * this.ride * 13); }
 
   update(dt: number, p: THREE.Vector3, facing: number, speed: number, running: boolean, seated: number, locked: boolean, camera: THREE.PerspectiveCamera): void {
     if (this.first) { this.through(dt, p, facing, speed, running, camera); return; }
-    const e = (k: number) => 1 - Math.exp(-k * dt); this.rest += dt; if (!this.seen) { this.seen = true; this.at.copy(p); this.eyeY = seated > .5 ? EYE_SEATED : EYE; this.dist = this.far; }
+    const e = (k: number) => 1 - Math.exp(-k * dt); this.rest += dt; if (!this.seen) { this.seen = true; this.at.copy(p); this.was.copy(p); this.eyeY = seated > .5 ? EYE_SEATED : EYE; this.dist = this.far; }
     if (this.turnTo !== null) { const q = wrap(this.turnTo - this.yaw); this.yaw = wrap(this.yaw + q * e(4.2)); this.pitch += (.15 - this.pitch) * e(3); if (Math.abs(q) < .01) this.turnTo = null; }
     else if (this.ride > .5) { if (speed > .35 && this.rest > .75) { this.yaw = wrap(this.yaw + wrap(facing + Math.PI - this.yaw) * e(1.2 + (3 + 2.2 * this.car) * Math.min(1, speed / 3))); if (this.rest > 1.6) this.pitch += (.21 - this.pitch) * e(1.4); } }
     else if (!locked && speed > .4 && this.rest > .9) { const q = wrap(facing + Math.PI - this.yaw); this.yaw = wrap(this.yaw + q * e(1.7 * Math.abs(Math.sin(q)) * Math.min(1, speed))); if (this.rest > 2.5) this.pitch += (.15 - this.pitch) * e(.8); }   // no swing when he walks straight at the camera
-    this.fast += ((running && speed > 2 ? 1 : 0) - this.fast) * e(3.5); const lag = this.calm ? 40 : 16 + 8 * this.rush * this.ride + 10 * this.car; this.carK += (this.car - this.carK) * e(4); this.at.x += (p.x - this.at.x) * e(lag); this.at.z += (p.z - this.at.z) * e(lag); this.at.y += (p.y - this.at.y) * e(this.calm ? 40 : 9); this.back += (this.ride - this.back) * e(4); this.open += (this.wide - this.open) * e(3); this.eyeY += ((EYE + (EYE_SEATED - EYE) * seated) - this.eyeY) * e(8);
+    this.fast += ((running && speed > 2 ? 1 : 0) - this.fast) * e(3.5); const lag = this.calm ? 40 : 16 + 8 * this.rush * this.ride + 10 * this.car; this.carK += (this.car - this.carK) * e(4); this.trail('x', p, lag, dt); this.trail('z', p, lag, dt); this.at.y += (p.y - this.at.y) * e(this.calm ? 40 : 9); this.back += (this.ride - this.back) * e(4); this.open += (this.wide - this.open) * e(3); this.eyeY += ((EYE + (EYE_SEATED - EYE) * seated) - this.eyeY) * e(8);
     const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw), sp = Math.sin(this.pitch), cp = Math.cos(this.pitch); this.dir.set(sy * cp, sp, cy * cp); this.right.set(cy, 0, -sy); this.pivot.set(this.at.x, this.eyeY + this.at.y * .8 + this.back * .06 + this.carK * .10, this.at.z);
     const wantSide = (this.portrait ? .16 : SHOULDER) * (seated > .5 ? .45 : 1) * (1 - .75 * this.back) * (1 - this.carK), room = Math.max(0, sight(this.blocks, this.pivot, this.right, wantSide + .1, SKIN) - .02); this.side += (Math.min(wantSide, room) - this.side) * (room < this.side ? 1 : e(5)); this.pivot.addScaledVector(this.right, this.side);
     let free = sight(this.blocks, this.pivot, this.dir, this.far + (this.portrait ? .95 : 0) + this.back * 1.0 + this.carK * 1.9 + this.open * 2.0, SKIN); if (sp < 0) free = Math.min(free, (this.pivot.y - this.at.y - .24) / -sp); this.dist += (free - this.dist) * (free < this.dist ? e(26) : e(4.5)); if (this.dist > free) this.dist = Math.max(free, this.dist - 9 * dt);   // in quickly, out gently
@@ -54,7 +57,7 @@ export class FollowCamera {
   }
   /** First person. On foot the visitor turns his head; in the saddle or at the wheel he looks ahead, and a glance to the side comes back by itself. */
   private through(dt: number, p: THREE.Vector3, facing: number, speed: number, running: boolean, camera: THREE.PerspectiveCamera): void {
-    const e = (k: number) => 1 - Math.exp(-k * dt), riding = this.ride > .5; this.rest += dt; this.tooClose = false; this.fast += ((running && speed > 2 ? 1 : 0) - this.fast) * e(3.5); this.back = this.ride; this.carK = this.car; this.at.copy(p); this.open = 0;
+    const e = (k: number) => 1 - Math.exp(-k * dt), riding = this.ride > .5; this.rest += dt; this.tooClose = false; this.fast += ((running && speed > 2 ? 1 : 0) - this.fast) * e(3.5); this.back = this.ride; this.carK = this.car; this.at.copy(p); this.was.copy(p); this.open = 0;
     if (riding) { if (this.rest > 1.1) { this.glance *= Math.exp(-3 * dt); this.pitch += ((this.car ? .06 : .36) - this.pitch) * e(1.6); } this.yaw = wrap(facing + Math.PI + this.glance); this.turnTo = null; }
     else if (this.turnTo !== null) { const q = wrap(this.turnTo - this.yaw); this.yaw = wrap(this.yaw + q * e(5)); this.pitch += (.05 - this.pitch) * e(4); if (Math.abs(q) < .01) this.turnTo = null; }
     const o = this.eyeAt, k = !this.seen || riding || this.calm && dt === 0 ? 1 : e(this.calm ? 6 : 13); this.seen = true; this.right.copy(this.eye).sub(p); o.lerp(this.right, k); this.roll += ((this.calm ? 0 : this.tip.roll) - this.roll) * e(12);

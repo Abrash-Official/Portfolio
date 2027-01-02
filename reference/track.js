@@ -1,7 +1,7 @@
 /* =====================================================================
    GHIBLI RACE TRACK: an island with a circuit, start lights, a stand
    with people, a showroom with eleven bays, a stone bridge and a speed
-   strip: a quarter mile dead straight. No model or image downloads. The only outside file is three.js.
+   strip: a kilometre dead straight. No model or image downloads. The only outside file is three.js.
 
    Made by scripts/reference.mjs from the portfolio's own source, so
    change it there (src/world/Speedway.ts, Dragstrip.ts, circuit.ts) and run: npm run reference
@@ -36,8 +36,8 @@ var BRIDGE = { z: 3.3, half: 3.1, start: 19.1, end: 58, x0: 30, x1: 52, w0: 32.6
 var deckAt = (x) => x <= BRIDGE.x0 || x >= BRIDGE.x1 ? 0 : BRIDGE.rise * Math.sin(Math.PI * (x - BRIDGE.x0) / (BRIDGE.x1 - BRIDGE.x0)) ** 2;
 var onDeck = (x, z) => x > BRIDGE.start && x < BRIDGE.end && Math.abs(z - BRIDGE.z) < BRIDGE.half;
 var YARD = { x0: 57, z0: -26.2, x1: 71.4, z1: 30.2 };
-var STRIP = { z: -64, half: 5.2, from: 56, to: 56 - 201.2, lane: 2.5, yaw: -Math.PI / 2 };
-var STRIP_PARTS = { run: { x0: -226, x1: 57, z0: -69.2, z1: -58.8 }, end: { x0: -250, x1: -226, z0: -75, z1: -53 }, pad: { x0: 57, x1: 86, z0: -72.5, z1: -55.5 }, link: { x0: 66.9, x1: 72.1, z0: -55.5, z1: -26.1 } };
+var STRIP = { z: -64, half: 5.2, from: 56, to: 56 - 500, lane: 2.5, yaw: -Math.PI / 2 };
+var STRIP_PARTS = { run: { x0: -525, x1: 57, z0: -69.2, z1: -58.8 }, end: { x0: -549, x1: -525, z0: -75, z1: -53 }, pad: { x0: 57, x1: 86, z0: -72.5, z1: -55.5 }, link: { x0: 66.9, x1: 72.1, z0: -55.5, z1: -26.1 } };
 var PARTS_ = Object.values(STRIP_PARTS);
 var onStrip = (x, z, more = 0) => z < -26 && z > -76 - more && PARTS_.some((p) => x >= p.x0 - more && x <= p.x1 + more && z >= p.z0 - more && z <= p.z1 + more);
 var even_ = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n);
@@ -4926,10 +4926,10 @@ var Dragstrip = class {
   box = new THREE12.Box3(new THREE12.Vector3(STRIP_PARTS.end.x0 - 1, -3, STRIP_PARTS.end.z0 - 1), new THREE12.Vector3(STRIP_PARTS.pad.x1 + 1, 8, STRIP_PARTS.link.z1));
   pyramid = new THREE12.Frustum();
   m = new THREE12.Matrix4();
-  lamps = Array.from({ length: 11 }, (_, i) => [STRIP.from - 14 - i * 26, STRIP.z + (i % 2 ? 1 : -1) * (STRIP.half + 0.1)]);
+  lamps = Array.from({ length: 23 }, (_, i) => [STRIP.from - 14 - i * 26, STRIP.z + (i % 2 ? 1 : -1) * (STRIP.half + 0.1)]);
   road(b) {
     const { run, end, pad, link } = STRIP_PARTS, { z, from, to, half, lane } = STRIP, up = [0, 1, 0], R4 = { fx: FX.ROAD }, flat = (x0, x1, z0, z1, c, y = 0.012, cell = 6) => b.surface(Math.max(1, Math.round((x1 - x0) / cell)), Math.max(1, Math.round((z1 - z0) / cell)), (u, v3) => ({ p: [x0 + (x1 - x0) * u, y, z1 + (z0 - z1) * v3], n: up, c }), R4), line2 = (x0, x1, z0, z1, c = WHITE) => flat(x0, x1, z0, z1, c, 0.022);
-    const cross2 = [-half, -lane - 1.5, -lane, -lane + 1.5, 0, lane - 1.5, lane, lane + 1.5, half], n = 70;
+    const cross2 = [-half, -lane - 1.5, -lane, -lane + 1.5, 0, lane - 1.5, lane, lane + 1.5, half], n = 140;
     b.surface(n, cross2.length - 1, (u, v3) => {
       const s = cross2[Math.round(v3 * (cross2.length - 1))], x = run.x1 + (run.x0 - run.x1) * u;
       return { p: [x, 0.012, z + s], n: up, c: Math.abs(Math.abs(s) - lane) < 0.1 && x > to - 30 ? x > from - 60 ? RUBBER : "#615c67" : ASPHALT };
@@ -4956,7 +4956,7 @@ var Dragstrip = class {
     const wall = (x0, z0, x1, z1) => {
       const l = Math.hypot(x1 - x0, z1 - z0), ux = (x1 - x0) / l, uz = (z1 - z0) / l, yaw = Math.atan2(-uz, ux), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
       b.at(cx, 0, cz, yaw, () => {
-        b.box(l, RAIL, WALL, 0, 0, -WALL / 2, { c: STONE, top: CAP, seg: 6, fx: FX.PAVING });
+        b.box(l, RAIL, WALL, 0, 0, -WALL / 2, { c: STONE, top: CAP, seg: Math.max(6, Math.round(l / 45)), fx: FX.PAVING });
         b.box(l + 0.1, 0.62, WALL + 0.16, 0, -0.64, -WALL / 2, { c: "#a89b7e", seg: 6, bottom: true });
         for (let i = 0; i < l - 1; i += 4) b.box(0.5, 0.1, 0.05, -l / 2 + 0.6 + i, 0.26, 0.02, { c: i % 8 ? WHITE : RED, ink: "none" });
       });
@@ -4992,7 +4992,7 @@ var Dragstrip = class {
     }
     for (const q of [pad, end]) for (let x = q.x0 + 3; x < q.x1; x += 9) for (const z of [q.z0 + 1, q.z1 - 1]) pile(x, z);
     for (let z = link.z0 + 3; z < -46; z += 7) for (const x of [link.x0 + 0.6, link.x1 - 0.6]) pile(x, z);
-    b.surface(40, 1, (u, v3) => ({ p: [run.x0 + (pad.x1 - run.x0) * u, WATER_Y + 0.2, run.z0 + (run.z1 - run.z0) * v3], n: [0, -1, 0], c: "#8d8168" }), {});
+    b.surface(80, 1, (u, v3) => ({ p: [run.x0 + (pad.x1 - run.x0) * u, WATER_Y + 0.2, run.z0 + (run.z1 - run.z0) * v3], n: [0, -1, 0], c: "#8d8168" }), {});
   }
   furniture(b, house) {
     const col = house.collisions, uv = this.way.signs, { z, from, to, half, yaw } = STRIP, { pad, end, link } = STRIP_PARTS, both2 = (fn) => {
@@ -5009,7 +5009,7 @@ var Dragstrip = class {
       both2(() => b.decal(6.6, 0.92, 0, 5.72, 0.256, uv[sign], 0.25));
     });
     gantry(from - 12, "speedway", TEAL);
-    gantry(to, "quarter", BLACK3);
+    gantry(to, "finish", BLACK3);
     b.at(from - 5, 0, z, yaw + Math.PI, () => {
       b.box(0.5, 0.16, 0.5, 0, 0, 0, { c: STONE });
       b.box(0.12, 1, 0.12, 0, 0.1, 0, { c: BLACK3 });
@@ -5018,13 +5018,13 @@ var Dragstrip = class {
       b.box(0.5, 0.2, 0.06, 0, 1.1, 0.1, { c: "#5dff7a", glow: 1, lamp: GREEN2 + 1, ink: "none", bottom: true });
     });
     col.add(from - 5, z, 0.5, 0.5);
-    for (const n of [50, 100, 150]) for (const s of [-1, 1]) b.at(from - n, 0, z + s * (half + 0.17), yaw, () => {
+    for (const n of [125, 250, 375]) for (const s of [-1, 1]) b.at(from - n, 0, z + s * (half + 0.17), yaw, () => {
       b.bar([[0, 0.6, 0], [0, 1.5, 0]], 0.05, hull3(BLACK3), 6);
       b.box(1.14, 1.06, 0.07, 0, 1.4, 0, { c: DARK3, bottom: true });
       both2(() => b.decal(1.04, 0.97, 0, 1.93, 0.04, uv["m" + n * 2], 0.12));
     });
-    for (let i = 0; i < 12; i++) {
-      const x = from - 26 - i * 15, s = i % 2 ? 1 : -1;
+    for (let i = 0; i < 20; i++) {
+      const x = from - 26 - i * 23, s = i % 2 ? 1 : -1;
       b.at(x, 0.64, z + s * (half + 0.17), s > 0 ? Math.PI : 0, () => {
         b.box(3.3, 0.86, 0.08, 0, 0, 0, { c: DARK3 });
         both2(() => b.decal(3.16, 0.78, 0, 0.43, 0.045, uv[ads[(i >> 1) % 4]], 0.08));
@@ -5061,7 +5061,7 @@ var Dragstrip = class {
           b.box(0.4, 0.3, 0.4, k * w, 0, 0, { c: STONE });
         }
         b.box(2 * w + 0.5, 0.78, 0.2, 0, 3.3, 0, { c: DARK3, bottom: true });
-        both2(() => b.decal(4.7, 0.66, 0, 3.69, 0.106, uv.quarter, 0.2));
+        both2(() => b.decal(4.7, 0.66, 0, 3.69, 0.106, uv.finish, 0.2));
       });
       for (const k of [-1, 1]) col.add(m + k * w, q, 0.4, 0.4);
     }
@@ -5159,13 +5159,13 @@ var Signs = class {
       text(k.name, x + w / 2, y + 31, 38, "#2a1c12", w - 18);
       text(k.line, x + w / 2, y + 64, 21, "#7a4a2b", w - 18, "center", 800);
     }));
-    this.add("quarter", 600, 84, (x, y, w, h) => {
+    this.add("finish", 600, 84, (x, y, w, h) => {
       box(x, y, w, h, "#25222b");
       check(x, y, 84, h, 4);
       check(x + w - 84, y, 84, h, 4);
-      text("QUARTER MILE", x + w / 2, y + h / 2 + 4, 52, "#ffd66b", w - 190);
+      text("1000 METRES", x + w / 2, y + h / 2 + 4, 52, "#ffd66b", w - 190);
     });
-    for (const n of [100, 200, 300]) this.add("m" + n, 90, 84, (x, y, w, h) => {
+    for (const n of [250, 500, 750]) this.add("m" + n, 90, 84, (x, y, w, h) => {
       box(x, y, w, h, "#fff6e2");
       box(x, y + h - 9, w, 9, RED2);
       text(String(n), x + w / 2, y + 38, 42, "#2a1c12", w - 10);
