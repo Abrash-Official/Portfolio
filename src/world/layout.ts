@@ -53,8 +53,8 @@ export const DOORS: DoorDef[] = [
 /** The roll-up garage door, in the east wall. */
 export const GATE = { x: 13, z0: 1.6, z1: 5.0, h: 2.1, panels: 5 };
 
-/** Where a house achievement's trophy stands: three steps of eight, each higher, further back and half a step along. */
-export const STEPS = { per: 8, gap: .70, y: [.30, .68, 1.06], z: [-6.02, -6.52, -7.02] };
+/** Where a house achievement's trophy stands: four steps of eight, each higher, further back and half a step along. */
+export const STEPS = { per: 8, gap: .70, y: [.30, .68, 1.06, 1.44], z: [-6.02, -6.52, -7.02, -7.54] };
 export const trophyAt = (i: number): [number, number, number] => { const row = Math.floor(i / STEPS.per); return [6.35 + (i % STEPS.per - (STEPS.per - 1) / 2 + (row % 2 ? .25 : -.25)) * STEPS.gap, STEPS.y[row], STEPS.z[row]]; };
 
 /** The cat's corner of the living room: its bed and its bowls. */

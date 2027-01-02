@@ -27,7 +27,7 @@
    AS A PICTURE ON A PAGE: <iframe src="track.html?embed&place=start"> is transparent, with no buttons.
    ===================================================================== */
 // src/reference/trackModel.ts
-import * as THREE15 from "three";
+import * as THREE17 from "three";
 
 // src/world/circuit.ts
 var SPEEDWAY = { cx: 108, cz: 5, rx: 61, rz: 47 };
@@ -408,8 +408,8 @@ var LAYER = TABLE.map((_, i) => i === MAT.GOLD ? MAT.METAL : i === MAT.POST ? MA
 var LAYERS = 22;
 var BY_FX = { [FX.LEAF]: MAT.LEAF, [FX.PLANKS]: MAT.WOOD, [FX.TILES]: MAT.TILE, [FX.CONCRETE]: MAT.CONCRETE, [FX.CARPET]: MAT.CARPET, [FX.GRASS]: MAT.GRASS, [FX.GRAIN]: MAT.WOOD, [FX.LED]: MAT.PLASTIC, [FX.ROCK]: MAT.ROCK, [FX.PAVING]: MAT.CONCRETE, [FX.NEON]: MAT.PLAIN, [FX.GOLD]: MAT.GOLD, [FX.SHINGLE]: MAT.CLAY, [FX.BRICK]: MAT.BRICK, [FX.GLOSS]: MAT.PAINT, [FX.SAND]: MAT.SAND, [FX.FLAME]: MAT.PLAIN, [FX.ROAD]: MAT.ASPHALT };
 function madeOf(fx, r, g, b, glow, soft2) {
-  const known = BY_FX[fx];
-  if (known !== void 0) return known;
+  const known2 = BY_FX[fx];
+  if (known2 !== void 0) return known2;
   if (glow > 0.25) return MAT.PLAIN;
   const hi = Math.max(r, g, b), lo = Math.min(r, g, b), pale = hi - lo < 0.13 * hi + 0.012 && b >= r - 4e-3;
   if (pale && hi > 0.74 && hi < 0.96) return MAT.CHROME;
@@ -933,23 +933,23 @@ var MeshBatch = class {
     this.fill.marks.push(this.fill.idx.length);
     const n = rings[0].length, C5 = hex(k.c), T2 = k.top ? hex(k.top) : C5, mid = rings.map((r) => [0, 1, 2].map((a) => r.reduce((s, p) => s + p[a], 0) / n)), sum = rings.map((r) => r.map(() => [0, 0, 0]));
     const sub = (a, b2) => [a[0] - b2[0], a[1] - b2[1], a[2] - b2[2]], cross2 = (a, b2) => [a[1] * b2[2] - a[2] * b2[1], a[2] * b2[0] - a[0] * b2[2], a[0] * b2[1] - a[1] * b2[0]], dot2 = (a, b2) => a[0] * b2[0] + a[1] * b2[1] + a[2] * b2[2], hullTri = [], faces = [];
-    const face2 = (ids, out, tint) => {
-      let q = ids.map(([j, i]) => rings[j][i]), f = cross2(sub(q[2], q[0]), sub(q[3] ?? q[1], q[1] === q[3] ? q[0] : q[1]));
-      if (ids.length === 3) f = cross2(sub(q[1], q[0]), sub(q[2], q[0]));
+    const face2 = (ids2, out, tint) => {
+      let q = ids2.map(([j, i]) => rings[j][i]), f = cross2(sub(q[2], q[0]), sub(q[3] ?? q[1], q[1] === q[3] ? q[0] : q[1]));
+      if (ids2.length === 3) f = cross2(sub(q[1], q[0]), sub(q[2], q[0]));
       const l = Math.hypot(f[0], f[1], f[2]);
       if (l < 1e-9) return;
       f = f.map((e2) => e2 / l);
       const m = [0, 1, 2].map((a) => q.reduce((s, p) => s + p[a], 0) / q.length);
       if (out(m, f) < 0) {
         f = f.map((e2) => -e2);
-        ids = ids.slice().reverse();
+        ids2 = ids2.slice().reverse();
         q = q.slice().reverse();
       }
-      faces.push({ ids, f, c: tint ?? (f[1] > 0.62 ? T2 : C5) });
+      faces.push({ ids: ids2, f, c: tint ?? (f[1] > 0.62 ? T2 : C5) });
       for (let i = 1; i < q.length - 1; i++) {
-        hullTri.push([...ids[0], ...ids[i], ...ids[i + 1]]);
+        hullTri.push([...ids2[0], ...ids2[i], ...ids2[i + 1]]);
       }
-      for (const [j, i] of ids) for (let a = 0; a < 3; a++) sum[j][i][a] += f[a];
+      for (const [j, i] of ids2) for (let a = 0; a < 3; a++) sum[j][i][a] += f[a];
     };
     for (let j = 0; j < rings.length - 1; j++) for (let i = 0; i < n; i++) {
       const e2 = (i + 1) % n, c = [0, 1, 2].map((a) => (mid[j][a] + mid[j + 1][a]) / 2);
@@ -960,20 +960,20 @@ var MeshBatch = class {
       for (const t of tris) face2(t.map((i) => [j, i]), (_m, f) => dot2(w, f), j && cap ? hex(cap) : void 0);
     }
     const round = /* @__PURE__ */ new Map();
-    for (const { ids, f } of faces) for (const [j, i] of ids) {
+    for (const { ids: ids2, f } of faces) for (const [j, i] of ids2) {
       const a = round.get(j * n + i);
       if (a) a.push(f);
       else round.set(j * n + i, [f]);
     }
-    for (const { ids, f, c } of faces) {
+    for (const { ids: ids2, f, c } of faces) {
       const b2 = this.fill.count;
-      for (const [j, i] of ids) {
+      for (const [j, i] of ids2) {
         const s = [0, 0, 0], p = rings[j][i];
         for (const g of round.get(j * n + i)) if (dot2(g, f) > 0.76) for (let a = 0; a < 3; a++) s[a] += g[a];
         const l = Math.hypot(s[0], s[1], s[2]) || 1;
         this.vert(this.fill, p[0], p[1], p[2], s[0] / l, s[1] / l, s[2] / l, c, k);
       }
-      for (let i = 1; i < ids.length - 1; i++) this.fill.idx.push(b2, b2 + i, b2 + i + 1);
+      for (let i = 1; i < ids2.length - 1; i++) this.fill.idx.push(b2, b2 + i, b2 + i + 1);
     }
     if (k.ink === "none") return;
     const b = this.hull.count;
@@ -1113,14 +1113,14 @@ var MeshBatch = class {
       }
       if (!touched) continue;
       I[i + 1] = I[i + 2] = k[0];
-      const made = /* @__PURE__ */ new Map(), vertex = (c) => {
+      const made2 = /* @__PURE__ */ new Map(), vertex = (c) => {
         const one = c.w.findIndex((w) => w > 0.9999);
         if (one >= 0) return k[one];
         const key = c.w.map((w) => w.toFixed(4)).join();
-        let id = made.get(key);
+        let id = made2.get(key);
         if (id !== void 0) return id;
         id = b.count;
-        made.set(key, id);
+        made2.set(key, id);
         for (const [A, n] of [[b.pos, 3], [b.nor, 3], [b.col, 4], [b.lamp, 4], [b.lamp2, 4], [b.sw, 4], [b.meta, 4]]) for (let j = 0; j < n; j++) A.push(A === b.meta || A === b.sw ? A[k[0] * n + j] : A[k[0] * n + j] * c.w[0] + A[k[1] * n + j] * c.w[1] + A[k[2] * n + j] * c.w[2]);
         return id;
       };
@@ -3832,19 +3832,263 @@ var vespa = { id: "vespa", name: "Vespa Primavera", line: "Italian scooter  /  1
 // src/world/bikeModels.ts
 var BIKES = [panigale, softail, gs, ktm, thruxton, vespa];
 
+// src/world/Clusters.ts
+import * as THREE5 from "three";
+
+// src/world/order.ts
+var KEPT = 20;
+var ids = new Int32Array(0);
+function order(list2) {
+  const total = list2.length, corner = new Int32Array(total), name = [];
+  let high = 0;
+  for (let i = 0; i < total; i++) if (list2[i] > high) high = list2[i];
+  if (ids.length <= high) ids = new Int32Array(high * 2 + 1);
+  for (let i = 0; i < total; i++) {
+    const v4 = list2[i];
+    if (!ids[v4]) ids[v4] = name.push(v4);
+    corner[i] = ids[v4] - 1;
+  }
+  for (const v4 of name) ids[v4] = 0;
+  const n = name.length, left = new Int32Array(n), from = new Int32Array(n + 1), seen = new Int32Array(n), done = new Uint8Array(total / 3), out = new Uint32Array(total), stack = [];
+  let to = 0;
+  for (const v4 of corner) left[v4]++;
+  for (let v4 = 0; v4 < n; v4++) from[v4 + 1] = from[v4] + left[v4];
+  const fill = from.slice(), at = new Int32Array(total);
+  for (let i = 0; i < total; i++) at[fill[corner[i]]++] = i / 3 | 0;
+  let now = KEPT + 1, v3 = 0, next = 0;
+  while (v3 >= 0) {
+    const ring = [];
+    for (let j = from[v3]; j < from[v3 + 1]; j++) {
+      const t = at[j];
+      if (done[t]) continue;
+      done[t] = 1;
+      for (let k = 0; k < 3; k++) {
+        const c = corner[t * 3 + k];
+        out[to++] = name[c];
+        stack.push(c);
+        ring.push(c);
+        left[c]--;
+        if (now - seen[c] > KEPT) seen[c] = now++;
+      }
+    }
+    let best = -1, most = -1;
+    for (const c of ring) if (left[c] > 0) {
+      const age = now - seen[c], p = age + 2 * left[c] <= KEPT ? age : 0;
+      if (p > most) {
+        most = p;
+        best = c;
+      }
+    }
+    while (best < 0 && stack.length) {
+      const c = stack.pop();
+      if (left[c] > 0) best = c;
+    }
+    while (best < 0 && next < n) {
+      if (left[next] > 0) best = next;
+      next++;
+    }
+    v3 = best;
+  }
+  return out;
+}
+
+// src/world/Clusters.ts
+var MOST = 900;
+var MARGIN = 0.3;
+var FIRE = 17;
+var known = /* @__PURE__ */ new WeakMap();
+function group(g, cuts = [], round = false) {
+  const index = g.index, I = index.array, P2 = g.attributes.position.array, M = g.attributes.aMeta.array, total = I.length, count = total / 3, ends = [.../* @__PURE__ */ new Set([0, ...cuts, total])].filter((c) => c >= 0 && c <= total).sort((a, b) => a - b), starts = [], balls2 = [], bones = [], out = I.slice(), mid = [new Float32Array(count), new Float32Array(count), new Float32Array(count)];
+  for (let t = 0; t < count; t++) for (let k = 0; k < 3; k++) mid[k][t] = P2[I[t * 3] * 3 + k] + P2[I[t * 3 + 1] * 3 + k] + P2[I[t * 3 + 2] * 3 + k];
+  let to = 0;
+  const close = (l, bone) => {
+    let x0 = Infinity, y0 = x0, z0 = x0, x1 = -x0, y1 = x1, z1 = x1, fire = 0;
+    starts.push(to, l.length * 3);
+    l.sort();
+    const corners = new Uint32Array(l.length * 3);
+    for (let j = 0; j < l.length; j++) for (let k = 0; k < 3; k++) corners[j * 3 + k] = I[l[j] * 3 + k];
+    for (const v3 of round ? order(corners) : corners) {
+      const x = P2[v3 * 3], y = P2[v3 * 3 + 1], z = P2[v3 * 3 + 2];
+      out[to++] = v3;
+      if (M[v3 * 4 + 1] === FIRE) fire = 1.9;
+      x0 = Math.min(x0, x);
+      x1 = Math.max(x1, x);
+      y0 = Math.min(y0, y);
+      y1 = Math.max(y1, y);
+      z0 = Math.min(z0, z);
+      z1 = Math.max(z1, z);
+    }
+    balls2.push((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2 + MARGIN + fire);
+    bones.push(bone);
+  };
+  const halve = (l, bone) => {
+    if (l.length <= MOST) {
+      close(l, bone);
+      return;
+    }
+    let m = mid[0], most = -1;
+    for (const q of mid) {
+      let a2 = Infinity, b = -Infinity;
+      for (const t of l) {
+        const v3 = q[t];
+        if (v3 < a2) a2 = v3;
+        if (v3 > b) b = v3;
+      }
+      if (b - a2 > most) {
+        most = b - a2;
+        m = q;
+      }
+    }
+    const h = l.length >> 1;
+    let a = 0, z = l.length - 1;
+    while (a < z) {
+      const p = m[l[a + z >> 1]];
+      let i = a, j = z;
+      while (i <= j) {
+        while (m[l[i]] < p) i++;
+        while (m[l[j]] > p) j--;
+        if (i <= j) {
+          const t = l[i];
+          l[i++] = l[j];
+          l[j--] = t;
+        }
+      }
+      if (h <= j) z = j;
+      else if (h >= i) a = i;
+      else break;
+    }
+    halve(l.subarray(0, h), bone);
+    halve(l.subarray(h), bone);
+  };
+  for (let c = 0; c + 1 < ends.length; c++) {
+    const by = /* @__PURE__ */ new Map();
+    for (let i = ends[c]; i < ends[c + 1]; i += 3) {
+      const b = M[I[i] * 4], l = by.get(b);
+      if (l) l.push(i / 3);
+      else by.set(b, [i / 3]);
+    }
+    for (const [b, l] of by) halve(Int32Array.from(l), b);
+  }
+  I.set(out);
+  known.set(index, { at: new Uint32Array(starts), ball: new Float32Array(balls2), bone: new Uint8Array(bones), n: bones.length, size: I.BYTES_PER_ELEMENT });
+  return g;
+}
+var hands = /* @__PURE__ */ new WeakMap();
+function hand(r) {
+  let h = hands.get(r);
+  if (h) return h;
+  const gl = r.getContext(), ext = gl.getExtension("WEBGL_multi_draw"), made2 = h = { ext, on: false, n: 0, counts: new Int32Array(2048), offs: new Int32Array(2048), drawn: 0, left: 0 };
+  hands.set(r, h);
+  if (!ext) return h;
+  const plain = gl.drawElements.bind(gl);
+  gl.drawElements = (mode, count, type, offset) => {
+    if (!made2.on) {
+      plain(mode, count, type, offset);
+      return;
+    }
+    if (made2.n === 1) plain(mode, made2.counts[0], type, made2.offs[0]);
+    else if (made2.n) ext.multiDrawElementsWEBGL(mode, made2.counts, 0, type, made2.offs, 0, made2.n);
+  };
+  return h;
+}
+var nearest = /* @__PURE__ */ new WeakSet();
+var line2 = [];
+var rank = [];
+var planes = new THREE5.Frustum();
+var both2 = new THREE5.Matrix4();
+function before(r, _s, camera, geometry, material) {
+  const G4 = geometry.index && known.get(geometry.index), h = hand(r);
+  if (!G4 || !h.ext) return;
+  const from = geometry.drawRange.start, to = Math.min(geometry.index.count, from + geometry.drawRange.count), B3 = material.uniforms?.uBones?.value;
+  planes.setFromProjectionMatrix(both2.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), r.coordinateSystem);
+  if (h.counts.length < G4.n) {
+    h.counts = new Int32Array(G4.n);
+    h.offs = new Int32Array(G4.n);
+  }
+  let a = 0, z = G4.n;
+  while (a < z) {
+    const m = a + z >> 1;
+    if (G4.at[m * 2] < from) a = m + 1;
+    else z = m;
+  }
+  let n = 0, end = -1;
+  const near = nearest.has(this), e0 = camera.matrixWorld.elements;
+  line2.length = 0;
+  for (let i = a; i < G4.n; i++) {
+    const s = G4.at[i * 2], c = G4.at[i * 2 + 1];
+    if (s >= to) break;
+    let x = G4.ball[i * 4], y = G4.ball[i * 4 + 1], w = G4.ball[i * 4 + 2], q = G4.ball[i * 4 + 3];
+    if (B3 && G4.bone[i] && B3[G4.bone[i]] || B3 && !G4.bone[i]) {
+      const e2 = B3[G4.bone[i]].elements, X = x, Y2 = y, Z = w;
+      x = e2[0] * X + e2[4] * Y2 + e2[8] * Z + e2[12];
+      y = e2[1] * X + e2[5] * Y2 + e2[9] * Z + e2[13];
+      w = e2[2] * X + e2[6] * Y2 + e2[10] * Z + e2[14];
+      q *= Math.max(Math.hypot(e2[0], e2[1], e2[2]), Math.hypot(e2[4], e2[5], e2[6]), Math.hypot(e2[8], e2[9], e2[10]));
+    }
+    let see = true;
+    for (const p of planes.planes) if (p.normal.x * x + p.normal.y * y + p.normal.z * w + p.constant < -q) {
+      see = false;
+      break;
+    }
+    if (!see) {
+      h.left += c / 3;
+      continue;
+    }
+    h.drawn += c / 3;
+    if (near) {
+      line2.push(i);
+      rank[i] = Math.hypot(x - e0[12], y - e0[13], w - e0[14]) - q;
+      continue;
+    }
+    if (end === s) h.counts[n - 1] += c;
+    else {
+      h.counts[n] = c;
+      h.offs[n++] = s * G4.size;
+    }
+    end = s + c;
+  }
+  if (near) {
+    line2.sort((i, j) => rank[i] - rank[j]);
+    for (const i of line2) {
+      const s = G4.at[i * 2], c = G4.at[i * 2 + 1];
+      if (end === s) h.counts[n - 1] += c;
+      else {
+        h.counts[n] = c;
+        h.offs[n++] = s * G4.size;
+      }
+      end = s + c;
+    }
+  }
+  h.n = n;
+  h.on = true;
+}
+function after(r) {
+  const h = hands.get(r);
+  if (h) h.on = false;
+}
+function trim(x, sorted = false) {
+  if (sorted) nearest.add(x);
+  x.onBeforeRender = before;
+  x.onAfterRender = after;
+  return x;
+}
+
 // src/world/Speedway.ts
-import * as THREE13 from "three";
+import * as THREE15 from "three";
 
 // src/world/Environment.ts
-import * as THREE11 from "three";
+import * as THREE13 from "three";
+
+// src/world/shaders.ts
+import * as THREE7 from "three";
 
 // src/avatar/shaders.ts
-import * as THREE5 from "three";
+import * as THREE6 from "three";
 function shadowTarget(size) {
-  const n = size || 1, d = new THREE5.DepthTexture(n, n, THREE5.UnsignedShortType);
-  d.compareFunction = THREE5.LessEqualCompare;
-  d.minFilter = d.magFilter = THREE5.LinearFilter;
-  return new THREE5.WebGLRenderTarget(n, n, { depthTexture: d, minFilter: THREE5.NearestFilter, magFilter: THREE5.NearestFilter });
+  const n = size || 1, d = new THREE6.DepthTexture(n, n, THREE6.UnsignedShortType);
+  d.compareFunction = THREE6.LessEqualCompare;
+  d.minFilter = d.magFilter = THREE6.LinearFilter;
+  return new THREE6.WebGLRenderTarget(n, n, { depthTexture: d, minFilter: THREE6.NearestFilter, magFilter: THREE6.NearestFilter });
 }
 var SHADOW_GLSL = (
   /* glsl */
@@ -4205,7 +4449,15 @@ var achievements = [
   { id: "swim", title: "Into the Blue", hint: "Go for a swim in the sea" },
   { id: "bait", title: "Shark Bait", hint: "Swim out too far and meet the sharks" },
   { id: "coconut", title: "Island Time", hint: "Drink a coconut at the beach bar" },
-  { id: "hammock", title: "Do Not Disturb", hint: "Lie down in the hammock on the beach" }
+  { id: "hammock", title: "Do Not Disturb", hint: "Lie down in the hammock on the beach" },
+  { id: "tour", title: "Grand Tour", hint: "See all five rooms, the beach, the race track and the speed strip" },
+  { id: "jumps", title: "Spring Heels", hint: "Jump 25 times" },
+  { id: "armful", title: "Armful of Cat", hint: "Pick up each of the five cats once" },
+  { id: "parade", title: "Cat Parade", hint: "Call the cats and walk 40 metres with them" },
+  { id: "eyes", title: "Eyes on the Road", hint: "Drive or ride 300 metres in first person" },
+  { id: "drag", title: "Straight Shooter", hint: "Finish a timed run down the speed strip" },
+  { id: "fast", title: "The 300 Club", hint: "Reach 300 km/h on the speed strip" },
+  { id: "night", title: "Night Owl", hint: "Light the campfire on the beach at night" }
 ];
 var channels = [
   { id: "rag", ch: "01", title: projects[0].title, line: projects[0].role, text: projects[0].summary, image: projects[0].image, live: projects[0].live, github: projects[0].github },
@@ -4261,11 +4513,34 @@ var VEIL_OUT = (
   #endif
 `
 );
+var SIDE = 512;
+var lattice = () => {
+  const f = Math.fround, fr = (x) => f(x - Math.floor(x)), h = (x, y) => {
+    let a = fr(f(f(x) * f(0.1031))), b = fr(f(f(y) * f(0.1031))), c = a;
+    const d = f(f(f(a * f(b + f(33.33))) + f(b * f(c + f(33.33)))) + f(c * f(a + f(33.33))));
+    a = f(a + d);
+    b = f(b + d);
+    c = f(c + d);
+    return fr(f(f(a + b) * c));
+  };
+  const one = new Float32Array(SIDE * SIDE), at = (i) => i < SIDE / 2 ? i : i - SIDE, all = new Uint8Array(SIDE * SIDE * 4);
+  for (let y = 0; y < SIDE; y++) for (let x = 0; x < SIDE; x++) one[y * SIDE + x] = h(at(x), at(y));
+  for (let y = 0; y < SIDE; y++) for (let x = 0; x < SIDE; x++) {
+    const u = (x + 1) % SIDE, v3 = (y + 1) % SIDE * SIDE;
+    all.set([one[y * SIDE + x], one[y * SIDE + u], one[v3 + x], one[v3 + u]].map((q) => Math.round(q * 255)), (y * SIDE + x) * 4);
+  }
+  const t = new THREE7.DataTexture(all, SIDE, SIDE);
+  t.needsUpdate = true;
+  return t;
+};
+var made = null;
+var noiseTable = () => made ??= { value: lattice() };
 var NOISE = (
   /* glsl */
   `
+  uniform sampler2D uLattice;
   float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
-  float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}`
+  float vn(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);vec4 h=texelFetch(uLattice,ivec2(i)&511,0);return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y);}`
 );
 var HOUSE_VERT = (
   /* glsl */
@@ -4295,7 +4570,8 @@ var HOUSE_FRAG = (
     varying vec2 vUv; uniform sampler2D uAtlas;
   #endif
   ${SHADOW_GLSL} ${NOISE} ${HOUSE_LIGHT} ${VEIL_OUT} ${PBR_GLSL}
-  float line(float x,float w){ float d=abs(fract(x-.5)-.5), f=fwidth(x); return (1.-smoothstep(w,w+f*1.2,d))*clamp(1.4-f*5.,0.,1.); }
+  float line(float x,float w,float f){ float d=abs(fract(x-.5)-.5);   // f: how much x changes from pixel to pixel. Asked for inside an if, the card would run every branch for every pixel
+    return (1.-smoothstep(w,w+f*1.2,d))*clamp(1.4-f*5.,0.,1.); }
   void main(){ PAINT_VEIL;
     vec3 N=normalize(vN), c=vCol.rgb; int fx=int(vMeta.y+.5); float glow=vCol.a, big=vn(vW.xz*.9+vW.y*1.3);
     #ifdef DECAL
@@ -4303,26 +4579,26 @@ var HOUSE_FRAG = (
       c*=lightAt(N,vW,vLamp)*(1.-glow)+glow*uGlow;
     #else
       vec2 g=vW.xz; float rough=1.; int mt=int(vMeta.w+.5); vec3 sp=vO;
-      mat3 R=mat3(normalize(vRx),normalize(vRy),normalize(cross(vRx,vRy))); vec3 No=N*R, pdx=dFdx(vO), pdy=dFdy(vO), dn=fwidth(N);   // the normal as the thing itself sees it
-      if(fx==2){ float row=floor(g.y/.30), off=hash(vec2(row,3.))*7., k=floor((g.x+off)/1.9), t=hash(vec2(row,k)); sp+=vec3(t*7.3,0.,row*.37+t*3.1); c*=.90+.17*t; c*=.97+.06*vn(vec2(g.x*1.6,g.y*16.)); rough=1.-.34*max(line(g.y/.30,.022),line((g.x+off)/1.9,.005)); if(N.y<0.)rough=mix(1.,rough,.42); }
-      else if(fx==3){ vec2 q=g/.72; float ck=mod(floor(q.x)+floor(q.y),2.); c*=mix(.93,1.05,ck); rough=1.-.20*max(line(q.x,.016),line(q.y,.016)); }
-      else if(fx==4){ c*=.93+.12*vn(g*2.3); rough=1.-.20*max(line(g.x/2.4,.006),line(g.y/2.4,.006)); }
-      else if(fx==5){ c*=.93+.12*hash(floor(g*22.)); vec2 q=abs(fract(g*2.2)-.5); c*=1.+.10*step(abs(q.x+q.y-.36),.045)*clamp(1.5-fwidth(g.x)*30.,0.,1.); }
+      mat3 R=mat3(normalize(vRx),normalize(vRy),normalize(cross(vRx,vRy))); vec3 No=N*R, pdx=dFdx(vO), pdy=dFdy(vO), dn=fwidth(N); vec2 dg=fwidth(vW.xz); float dh=fwidth(vO.y);   // the normal as the thing itself sees it
+      if(fx==2){ float row=floor(g.y/.30), off=hash(vec2(row,3.))*7., k=floor((g.x+off)/1.9), t=hash(vec2(row,k)); sp+=vec3(t*7.3,0.,row*.37+t*3.1); c*=.90+.17*t; c*=.97+.06*vn(vec2(g.x*1.6,g.y*16.)); rough=1.-.34*max(line(g.y/.30,.022,dg.y/.30),line((g.x+off)/1.9,.005,dg.x/1.9)); if(N.y<0.)rough=mix(1.,rough,.42); }
+      else if(fx==3){ vec2 q=g/.72; float ck=mod(floor(q.x)+floor(q.y),2.); c*=mix(.93,1.05,ck); rough=1.-.20*max(line(q.x,.016,dg.x/.72),line(q.y,.016,dg.y/.72)); }
+      else if(fx==4){ c*=.93+.12*vn(g*2.3); rough=1.-.20*max(line(g.x/2.4,.006,dg.x/2.4),line(g.y/2.4,.006,dg.y/2.4)); }
+      else if(fx==5){ c*=.93+.12*hash(floor(g*22.)); vec2 q=abs(fract(g*2.2)-.5); c*=1.+.10*step(abs(q.x+q.y-.36),.045)*clamp(1.5-dg.x*30.,0.,1.); }
       else if(fx==6){ float n=vn(g*.55)+.5*vn(g*1.7+7.); c=mix(c,c*vec3(1.16,1.12,.80),smoothstep(.62,.66,n)); c=mix(c,c*vec3(.78,.86,.80),smoothstep(.98,1.02,n)); c*=.96+.08*vn(g*9.); }
       else if(fx==7){ vec3 o=vO; c*=.95+.09*vn(vec2((o.x+o.z)*1.8,o.y*1.8)*vec2(1.,7.)); }
       else if(fx==8){ float ph=hash(floor(vO.xy*31.)+floor(vO.zy*17.)), on=step(.38,fract(uTime*(.35+ph*1.4)+ph*7.)); c*=.25+on; glow*=on; }
       else if(fx==9){ c*=.84+.30*step(.5,vn(vec2(vW.x+vW.z,vW.y*2.2)*1.2)); }
-      else if(fx==10){ vec2 q=g/vec2(1.15,.8); q.x+=.5*mod(floor(q.y),2.); c*=.90+.18*hash(floor(q)); rough=1.-.26*max(line(q.x,.03),line(q.y,.03)); }
-      else if(fx==13){ vec2 q=abs(N.z)>abs(N.x)?vec2(vW.x,vO.y):vec2(vW.z,vO.y); q/=vec2(.36,.155); float row=floor(q.y); q.x+=.5*mod(row,2.); vec2 f=fract(q); float t=hash(vec2(floor(q.x),row)), k=clamp(1.5-fwidth(q.y)*2.4,0.,1.); sp+=vec3(t*5.1,t*3.7,t*2.3);   // scalloped tiles
-        float lip=.22*(1.-sqrt(max(0.,1.-pow(abs(f.x*2.-1.),2.2)))); c*=mix(1.,.86+.26*t,.35+.65*k); rough=1.-k*(.42*(1.-smoothstep(lip+.02,lip+.10+fwidth(q.y),f.y))+.16*smoothstep(.55,1.,f.y)+.26*(1.-smoothstep(.02,.05+fwidth(q.x),min(f.x,1.-f.x)))*step(lip,f.y)); }
-      else if(fx==14){ vec2 q=vec2(abs(N.x)>.5?vW.z:vW.x,vO.y)/vec2(.30,.115); q.x+=.5*mod(floor(q.y),2.); float t=hash(floor(q)); c*=.84+.30*t; sp+=vec3(t*5.1,t*3.7,t*2.3); rough=1.-.30*max(line(q.x,.03),line(q.y,.05)); }
+      else if(fx==10){ vec2 q=g/vec2(1.15,.8); q.x+=.5*mod(floor(q.y),2.); c*=.90+.18*hash(floor(q)); rough=1.-.26*max(line(q.x,.03,dg.x/1.15),line(q.y,.03,dg.y/.8)); }
+      else if(fx==13){ vec2 q=abs(N.z)>abs(N.x)?vec2(vW.x,vO.y):vec2(vW.z,vO.y); vec2 dq=vec2(abs(N.z)>abs(N.x)?dg.x:dg.y,dh)/vec2(.36,.155); q/=vec2(.36,.155); float row=floor(q.y); q.x+=.5*mod(row,2.); vec2 f=fract(q); float t=hash(vec2(floor(q.x),row)), k=clamp(1.5-dq.y*2.4,0.,1.); sp+=vec3(t*5.1,t*3.7,t*2.3);   // scalloped tiles
+        float lip=.22*(1.-sqrt(max(0.,1.-pow(abs(f.x*2.-1.),2.2)))); c*=mix(1.,.86+.26*t,.35+.65*k); rough=1.-k*(.42*(1.-smoothstep(lip+.02,lip+.10+dq.y,f.y))+.16*smoothstep(.55,1.,f.y)+.26*(1.-smoothstep(.02,.05+dq.x,min(f.x,1.-f.x)))*step(lip,f.y)); }
+      else if(fx==14){ vec2 q=vec2(abs(N.x)>.5?vW.z:vW.x,vO.y)/vec2(.30,.115); q.x+=.5*mod(floor(q.y),2.); float t=hash(floor(q)); c*=.84+.30*t; sp+=vec3(t*5.1,t*3.7,t*2.3); rough=1.-.30*max(line(q.x,.03,(abs(N.x)>.5?dg.y:dg.x)/.30),line(q.y,.05,dh/.115)); }
       else if(fx==12){ float a=uAch[int(vMeta.z+.5)]; c=mix(vec3(.36,.34,.40),c,a); glow=max(glow,a*.22); }
-      else if(fx==16){ float wet=smoothstep(-.60,-.70,vW.y+(vn(g*.8)-.5)*.10), far=clamp(1.3-fwidth(g.x)*7.,0.,1.), wind=vn(g*.35)*3.;   // sand: wind ripples, warm patches, specks, dark where the sea has been
+      else if(fx==16){ float wet=smoothstep(-.60,-.70,vW.y+(vn(g*.8)-.5)*.10), far=clamp(1.3-dg.x*7.,0.,1.), wind=vn(g*.35)*3.;   // sand: wind ripples, warm patches, specks, dark where the sea has been
         float rip=sin((g.y*.8+g.x*.35)*7.5+wind*2.6+vn(g*1.3)*1.6); c*=1.+.045*far*(1.-wet)*smoothstep(.2,.9,rip)-.055*far*(1.-wet)*smoothstep(.3,.95,-rip); c=mix(c,c*vec3(1.05,1.01,.93),smoothstep(.55,.60,vn(g*.42+3.)));
         float sp=hash(floor(g*26.)); c*=1.-.16*far*step(.972,sp)+.12*far*step(sp,.018); c=mix(c,c*vec3(.70,.66,.66),wet*.85); c=mix(c,vec3(.95,.93,.86),.35*wet*smoothstep(.80,.88,vn(g*vec2(1.1,1.4)+uTime*.05))); }
       else if(fx==17){ float h=vW.y+.10*vn(vec2(vO.x*7.+vMeta.z*3.,vO.y*5.-uTime*3.6)); c=mix(mix(vec3(1.,.90,.52),vec3(1.,.72,.26),smoothstep(.15,.18,h)),c,smoothstep(.33,.37,h)); c=mix(c,vec3(.90,.27,.12),smoothstep(.72,.78,h)*step(vMeta.z,29.)*.8); }   // yellow at the foot, orange, red tips; no discard in here, it would slow down every wall and floor
-      else if(fx==18){ float far=clamp(1.3-fwidth(g.x)*6.,0.,1.), sp=hash(floor(g*30.)); c*=.95+.07*vn(g*.7)+.05*vn(g*vec2(3.1,2.7)); c*=1.+far*(.16*step(.95,sp)-.12*step(sp,.06)); }   // asphalt: old patches and bright chippings
-      if(fx==16||fx==6) cover=texture2D(uCast,(vW.xz-uCastRect.xy)/uCastRect.zw).r;
+      else if(fx==18){ float far=clamp(1.3-dg.x*6.,0.,1.), sp=hash(floor(g*30.)); c*=.95+.07*vn(g*.7)+.05*vn(g*vec2(3.1,2.7)); c*=1.+far*(.16*step(.95,sp)-.12*step(sp,.06)); }   // asphalt: old patches and bright chippings
+      if(fx==16||fx==6) cover=textureLod(uCast,(vW.xz-uCastRect.xy)/uCastRect.zw,max(0.,log2(max(dg.x,dg.y)*float(textureSize(uCast,0).x)/uCastRect.z+1e-6))).r;
       c*=rough*(.955+.09*big);
       vec3 L=lightAt(N,vW,vLamp), V=normalize(cameraPosition-vW), spec=vec3(0.);
       float away=length(cameraPosition-vW), metal=M_METAL[mt], coat=M_COAT[mt];
@@ -4337,7 +4613,7 @@ var HOUSE_FRAG = (
           spec=shine(Np,V,uKey,f0,rg,sunlit,uKeyCol,vLamp,lacquer?uShadeCol*.35:env*mix(1.,clamp(q.tone,0.,1.15),.6)); if(lacquer) spec+=shine(N,V,uKey,vec3(.045),.07,sunlit,uKeyCol,vLamp,env);
           c*=1.-.62*metal; }
       }
-      if(N.y>.5&&vW.y<.09&&vW.y>(fx==16?-1.2:-.3)){ vec2 a=(vW.xz-uAORect.xy)/uAORect.zw; L*=1.-texture2D(uAO,a).r*.62; }
+      if(N.y>.5&&vW.y<.09&&vW.y>(fx==16?-1.2:-.3)){ vec2 a=(vW.xz-uAORect.xy)/uAORect.zw; L*=1.-textureLod(uAO,a,0.).r*.62; }
       else if(abs(N.y)<.5&&vW.y<.6&&vW.y>-.1) L*=mix(.84,1.,smoothstep(0.,.55,vW.y));
       else if(uRoof>0.&&abs(N.y)<.5&&vW.y>2.2) L*=1.-.16*under(vW+N*.12)*smoothstep(2.35,${CEIL.toFixed(2)},vW.y);
       if(fx==1){ float up=dot(N,normalize(vec3(-.3,.9,.35)))+(vn(vO.xz*7.+vO.y*5.)-.5)*.75; c=mix(c*vec3(.72,.80,.84),c,smoothstep(-.25,-.18,up)); c=mix(c,c*vec3(1.24,1.18,.86),smoothstep(.52,.58,up)); }
@@ -4472,10 +4748,10 @@ var GHOST_VERT = (
 );
 
 // src/world/Sharks.ts
-import * as THREE8 from "three";
+import * as THREE10 from "three";
 
 // src/world/sharkBody.ts
-import * as THREE6 from "three";
+import * as THREE8 from "three";
 var RIG2 = (
   /* glsl */
   `
@@ -4520,17 +4796,17 @@ var INK2 = (
 );
 
 // src/world/attack.ts
-import * as THREE7 from "three";
-var e = new THREE7.Euler();
-var v2 = new THREE7.Vector3();
-var JAWS = new THREE7.Vector3(0, -0.13, 1.16);
-var ACROSS = new THREE7.Quaternion().setFromRotationMatrix(new THREE7.Matrix4().makeBasis(new THREE7.Vector3(0, 0, 1), new THREE7.Vector3(1, 0, 0), new THREE7.Vector3(0, 1, 0)));
+import * as THREE9 from "three";
+var e = new THREE9.Euler();
+var v2 = new THREE9.Vector3();
+var JAWS = new THREE9.Vector3(0, -0.13, 1.16);
+var ACROSS = new THREE9.Quaternion().setFromRotationMatrix(new THREE9.Matrix4().makeBasis(new THREE9.Vector3(0, 0, 1), new THREE9.Vector3(1, 0, 0), new THREE9.Vector3(0, 1, 0)));
 
 // src/world/ShoreLife.ts
 import "three";
 
 // src/world/creatures.ts
-import * as THREE9 from "three";
+import * as THREE11 from "three";
 var PAINT = { PLAIN: 0, CLOWN: 1, TANG: 2, BUTTERFLY: 3, PARROT: 4, SHELL: 5, BELLY: 6, JELLY: 7, SPOTS: 8 };
 var TAU = Math.PI * 2;
 var RIG3 = (
@@ -4872,7 +5148,7 @@ function palm(b, h = 4.4, lean = 0.9, seed = 0) {
 }
 
 // src/world/Dragstrip.ts
-import * as THREE12 from "three";
+import * as THREE14 from "three";
 var WHITE = "#fbf3e4";
 var RED = "#d1503a";
 var BLACK3 = "#2a2730";
@@ -4905,30 +5181,30 @@ var Dragstrip = class {
     this.road(b);
     this.walls(b, house);
     this.furniture(b, house);
-    const add2 = (g, m, order, close) => {
-      const x = new THREE12.Mesh(keep(g), m);
+    const add2 = (g, m, order2, close) => {
+      const x = trim(new THREE14.Mesh(keep(g), m));
       x.frustumCulled = false;
       x.matrixAutoUpdate = false;
-      x.renderOrder = order;
+      x.renderOrder = order2;
       this.group.add(x);
       if (close) this.near.push(x);
     };
-    add2(MeshBatch.geometry(b.fill), way.mats.fill, 0.42, false);
-    add2(MeshBatch.geometry(b.hull), M.hull, 0.42, true);
+    add2(group(MeshBatch.geometry(b.fill)), way.mats.fill, 0.42, false);
+    add2(group(MeshBatch.geometry(b.hull), [], true), M.hull, 0.42, true);
     add2(b.edgeGeometry(), M.edge, 0.42, true);
     add2(MeshBatch.geometry(b.decals), way.mats.decal, 0.42, true);
     house.group.add(this.group);
   }
   way;
-  group = new THREE12.Group();
+  group = new THREE14.Group();
   near = [];
   own = [];
-  box = new THREE12.Box3(new THREE12.Vector3(STRIP_PARTS.end.x0 - 1, -3, STRIP_PARTS.end.z0 - 1), new THREE12.Vector3(STRIP_PARTS.pad.x1 + 1, 8, STRIP_PARTS.link.z1));
-  pyramid = new THREE12.Frustum();
-  m = new THREE12.Matrix4();
+  box = new THREE14.Box3(new THREE14.Vector3(STRIP_PARTS.end.x0 - 1, -3, STRIP_PARTS.end.z0 - 1), new THREE14.Vector3(STRIP_PARTS.pad.x1 + 1, 8, STRIP_PARTS.link.z1));
+  pyramid = new THREE14.Frustum();
+  m = new THREE14.Matrix4();
   lamps = Array.from({ length: 23 }, (_, i) => [STRIP.from - 14 - i * 26, STRIP.z + (i % 2 ? 1 : -1) * (STRIP.half + 0.1)]);
   road(b) {
-    const { run, end, pad, link } = STRIP_PARTS, { z, from, to, half, lane } = STRIP, up = [0, 1, 0], R4 = { fx: FX.ROAD }, flat = (x0, x1, z0, z1, c, y = 0.012, cell = 6) => b.surface(Math.max(1, Math.round((x1 - x0) / cell)), Math.max(1, Math.round((z1 - z0) / cell)), (u, v3) => ({ p: [x0 + (x1 - x0) * u, y, z1 + (z0 - z1) * v3], n: up, c }), R4), line2 = (x0, x1, z0, z1, c = WHITE) => flat(x0, x1, z0, z1, c, 0.022);
+    const { run, end, pad, link } = STRIP_PARTS, { z, from, to, half, lane } = STRIP, up = [0, 1, 0], R4 = { fx: FX.ROAD }, flat = (x0, x1, z0, z1, c, y = 0.012, cell = 6) => b.surface(Math.max(1, Math.round((x1 - x0) / cell)), Math.max(1, Math.round((z1 - z0) / cell)), (u, v3) => ({ p: [x0 + (x1 - x0) * u, y, z1 + (z0 - z1) * v3], n: up, c }), R4), line3 = (x0, x1, z0, z1, c = WHITE) => flat(x0, x1, z0, z1, c, 0.022);
     const cross2 = [-half, -lane - 1.5, -lane, -lane + 1.5, 0, lane - 1.5, lane, lane + 1.5, half], n = 140;
     b.surface(n, cross2.length - 1, (u, v3) => {
       const s = cross2[Math.round(v3 * (cross2.length - 1))], x = run.x1 + (run.x0 - run.x1) * u;
@@ -4937,16 +5213,16 @@ var Dragstrip = class {
     flat(end.x0, end.x1, end.z0, end.z1, ASPHALT);
     flat(pad.x0, pad.x1, pad.z0, pad.z1, ASPHALT);
     flat(link.x0, link.x1, link.z0, link.z1, ASPHALT);
-    for (const s of [-1, 1]) line2(run.x0, run.x1, z + s * (half - 0.3) - 0.09, z + s * (half - 0.3) + 0.09);
-    for (let x = from - 9; x > run.x0 + 4; x -= 6) line2(x - 3, x, z - 0.07, z + 0.07, "#ffe2a0");
-    for (let q = link.z1 - 3; q > link.z0; q -= 4) line2((link.x0 + link.x1) / 2 - 0.07, (link.x0 + link.x1) / 2 + 0.07, q - 2, q, "#ffe2a0");
-    line2(from - 0.15, from + 0.15, z - half + 0.3, z + half - 0.3);
-    for (const s of [-1, 1]) for (const d of [-1.35, 1.35]) line2(from + 0.6, from + 5.8, z + s * lane + d - 0.06, z + s * lane + d + 0.06);
+    for (const s of [-1, 1]) line3(run.x0, run.x1, z + s * (half - 0.3) - 0.09, z + s * (half - 0.3) + 0.09);
+    for (let x = from - 9; x > run.x0 + 4; x -= 6) line3(x - 3, x, z - 0.07, z + 0.07, "#ffe2a0");
+    for (let q = link.z1 - 3; q > link.z0; q -= 4) line3((link.x0 + link.x1) / 2 - 0.07, (link.x0 + link.x1) / 2 + 0.07, q - 2, q, "#ffe2a0");
+    line3(from - 0.15, from + 0.15, z - half + 0.3, z + half - 0.3);
+    for (const s of [-1, 1]) for (const d of [-1.35, 1.35]) line3(from + 0.6, from + 5.8, z + s * lane + d - 0.06, z + s * lane + d + 0.06);
     const k = 14, w = (2 * half - 0.6) / k;
-    for (let j = 0; j < 3; j++) for (let i = 0; i < k; i++) line2(to - 0.9 + j * 0.6, to - 0.3 + j * 0.6, z - half + 0.3 + i * w, z - half + 0.3 + (i + 1) * w, (i + j) % 2 ? BLACK3 : WHITE);
+    for (let j = 0; j < 3; j++) for (let i = 0; i < k; i++) line3(to - 0.9 + j * 0.6, to - 0.3 + j * 0.6, z - half + 0.3 + i * w, z - half + 0.3 + (i + 1) * w, (i + j) % 2 ? BLACK3 : WHITE);
     for (let i = 0; i < 9; i++) {
       const x = to - 12 - 52 * (1 - (1 - i / 9) ** 1.6);
-      line2(x - 0.25, x + 0.25, z - half + 0.3, z + half - 0.3, RED);
+      line3(x - 0.25, x + 0.25, z - half + 0.3, z + half - 0.3, RED);
     }
     for (const x of [from - 24, from - 30]) for (const s of [-1, 1]) for (const d of [-1, 1]) b.at(x, 0.02, z + s * lane + d * 0.42, -d * 0.85, () => b.box(1.25, 4e-3, 0.2, 0, 0, 0, { c: WHITE, ink: "none" }));
   }
@@ -4995,7 +5271,7 @@ var Dragstrip = class {
     b.surface(80, 1, (u, v3) => ({ p: [run.x0 + (pad.x1 - run.x0) * u, WATER_Y + 0.2, run.z0 + (run.z1 - run.z0) * v3], n: [0, -1, 0], c: "#8d8168" }), {});
   }
   furniture(b, house) {
-    const col = house.collisions, uv = this.way.signs, { z, from, to, half, yaw } = STRIP, { pad, end, link } = STRIP_PARTS, both2 = (fn) => {
+    const col = house.collisions, uv = this.way.signs, { z, from, to, half, yaw } = STRIP, { pad, end, link } = STRIP_PARTS, both3 = (fn) => {
       for (const r of [0, Math.PI]) b.at(0, 0, 0, r, fn);
     }, ads = ["ad1", "ad2", "ad3", "ad4"];
     const gantry = (x, sign, c) => b.at(x, 0, z, yaw, () => {
@@ -5006,7 +5282,7 @@ var Dragstrip = class {
         for (let y = 0.6; y < 5; y += 0.9) b.bar([[s * w, y, -0.28], [s * w, y + 0.9, 0.28]], 0.03, { c: "#e8e2d4", ink: "none" }, 4);
       }
       b.box(2 * w + 0.5, 1.05, 0.5, 0, 5.2, 0, { c, bottom: true });
-      both2(() => b.decal(6.6, 0.92, 0, 5.72, 0.256, uv[sign], 0.25));
+      both3(() => b.decal(6.6, 0.92, 0, 5.72, 0.256, uv[sign], 0.25));
     });
     gantry(from - 12, "speedway", TEAL);
     gantry(to, "finish", BLACK3);
@@ -5021,13 +5297,13 @@ var Dragstrip = class {
     for (const n of [125, 250, 375]) for (const s of [-1, 1]) b.at(from - n, 0, z + s * (half + 0.17), yaw, () => {
       b.bar([[0, 0.6, 0], [0, 1.5, 0]], 0.05, hull3(BLACK3), 6);
       b.box(1.14, 1.06, 0.07, 0, 1.4, 0, { c: DARK3, bottom: true });
-      both2(() => b.decal(1.04, 0.97, 0, 1.93, 0.04, uv["m" + n * 2], 0.12));
+      both3(() => b.decal(1.04, 0.97, 0, 1.93, 0.04, uv["m" + n * 2], 0.12));
     });
     for (let i = 0; i < 20; i++) {
       const x = from - 26 - i * 23, s = i % 2 ? 1 : -1;
       b.at(x, 0.64, z + s * (half + 0.17), s > 0 ? Math.PI : 0, () => {
         b.box(3.3, 0.86, 0.08, 0, 0, 0, { c: DARK3 });
-        both2(() => b.decal(3.16, 0.78, 0, 0.43, 0.045, uv[ads[(i >> 1) % 4]], 0.08));
+        both3(() => b.decal(3.16, 0.78, 0, 0.43, 0.045, uv[ads[(i >> 1) % 4]], 0.08));
       });
     }
     for (const [x, q] of this.lamps) {
@@ -5061,7 +5337,7 @@ var Dragstrip = class {
           b.box(0.4, 0.3, 0.4, k * w, 0, 0, { c: STONE });
         }
         b.box(2 * w + 0.5, 0.78, 0.2, 0, 3.3, 0, { c: DARK3, bottom: true });
-        both2(() => b.decal(4.7, 0.66, 0, 3.69, 0.106, uv.finish, 0.2));
+        both3(() => b.decal(4.7, 0.66, 0, 3.69, 0.106, uv.finish, 0.2));
       });
       for (const k of [-1, 1]) col.add(m + k * w, q, 0.4, 0.4);
     }
@@ -5183,10 +5459,10 @@ var Signs = class {
       c.stroke();
     });
     this.jobs.forEach((f) => f());
-    this.texture = new THREE13.CanvasTexture(canvas);
-    this.texture.colorSpace = THREE13.NoColorSpace;
+    this.texture = new THREE15.CanvasTexture(canvas);
+    this.texture.colorSpace = THREE15.NoColorSpace;
     this.texture.generateMipmaps = true;
-    this.texture.minFilter = THREE13.LinearMipmapLinearFilter;
+    this.texture.minFilter = THREE15.LinearMipmapLinearFilter;
     this.texture.anisotropy = 4;
     void document.fonts?.ready.then(() => {
       this.jobs.forEach((f) => f());
@@ -5212,16 +5488,16 @@ var Speedway = class {
     const U = house.uniforms, M = house.mats, keep = (o) => {
       this.own.push(o);
       return o;
-    }, signs = new Signs(cars), dark = keep(new THREE13.DataTexture(new Uint8Array(4), 1, 1));
+    }, signs = new Signs(cars), dark = keep(new THREE15.DataTexture(new Uint8Array(4), 1, 1));
     dark.needsUpdate = true;
     keep(signs.texture);
     this.signs = signs.uv;
-    const size = high ? 2048 : 1024, rt = keep(shadowTarget(size)), cam = new THREE13.OrthographicCamera(-66, 66, 60, -60, 1, 200), key = U.uKey.value;
-    cam.position.copy(key).multiplyScalar(90).add(new THREE13.Vector3(SPEEDWAY.cx - 2, 0, SPEEDWAY.cz));
+    const size = high ? 2048 : 1024, rt = keep(shadowTarget(size)), cam = new THREE15.OrthographicCamera(-66, 66, 60, -60, 1, 200), key = U.uKey.value;
+    cam.position.copy(key).multiplyScalar(90).add(new THREE15.Vector3(SPEEDWAY.cx - 2, 0, SPEEDWAY.cz));
     cam.lookAt(SPEEDWAY.cx - 2, 0, SPEEDWAY.cz);
     cam.updateMatrixWorld();
-    const my = this.uniforms = { ...U, uShadow: { value: rt.depthTexture }, uShMat: { value: new THREE13.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse) }, uShCfg: { value: new THREE13.Vector3(1 / size, 14e-4, 1) }, uAO: { value: dark }, uAORect: { value: new THREE13.Vector4(0, 0, 1, 1) }, uCast: { value: dark }, uCastRect: { value: new THREE13.Vector4(0, 0, 1, 1) }, uAtlas: { value: signs.texture }, uLamp: { value: this.lights } };
-    const paint = (s) => keep(new THREE13.ShaderMaterial({ uniforms: my, vertexShader: s.vertexShader, fragmentShader: s.fragmentShader, defines: { ...s.defines }, side: s.side }));
+    const my = this.uniforms = { ...U, uShadow: { value: rt.depthTexture }, uShMat: { value: new THREE15.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse) }, uShCfg: { value: new THREE15.Vector3(1 / size, 14e-4, 1) }, uAO: { value: dark }, uAORect: { value: new THREE15.Vector4(0, 0, 1, 1) }, uCast: { value: dark }, uCastRect: { value: new THREE15.Vector4(0, 0, 1, 1) }, uAtlas: { value: signs.texture }, uLamp: { value: this.lights } };
+    const paint = (s) => keep(new THREE15.ShaderMaterial({ uniforms: my, vertexShader: s.vertexShader, fragmentShader: s.fragmentShader, defines: { ...s.defines }, side: s.side }));
     this.mats = { fill: paint(M.fill), decal: paint(M.decal) };
     const b = new MeshBatch((x, y, z, _nx, ny) => {
       const hall = HALL.wings.some((w) => x > HALL.x0 - 0.3 && x < HALL.x1 + 2.5 && z > w.z0 - 1 && z < w.z1 + 1) ? 0.62 * Math.min(1, 1 - Math.max(0, x - HALL.x1) / 2.8) * (0.7 + 0.3 * ny) : 0;
@@ -5235,28 +5511,28 @@ var Speedway = class {
     this.showroom(b, signs.uv);
     this.furniture(b, signs.uv);
     this.roofs(b, signs.uv);
-    const add2 = (g, m, order, close) => {
-      const x = new THREE13.Mesh(keep(g), m);
+    const add2 = (g, m, order2, close) => {
+      const x = trim(new THREE15.Mesh(keep(g), m));
       x.frustumCulled = false;
       x.matrixAutoUpdate = false;
-      x.renderOrder = order;
+      x.renderOrder = order2;
       this.group.add(x);
       if (close) this.near.push(x);
       return x;
-    }, fill = MeshBatch.geometry(b.fill);
+    }, fill = group(MeshBatch.geometry(b.fill), [b.zones[0].fill]);
     this.ahead = add2(fill, M.first, -5, false);
     const top = b.zones[0], drawn = add2(fill, this.mats.fill, 0.42, false), lines = b.edgeGeometry(), all = lines.instanceCount;
-    this.hulls = add2(MeshBatch.geometry(b.hull), M.hull, 0.42, true);
+    this.hulls = add2(group(MeshBatch.geometry(b.hull), [top.hull], true), M.hull, 0.42, true);
     const ink = add2(lines, M.edge, 0.42, true);
     this.boards = add2(MeshBatch.geometry(b.decals), this.mats.decal, 0.42, true);
     this.lift = (off) => {
       for (const [q, n] of [[drawn, top.fill], [this.hulls, top.hull], [this.boards, top.decal]]) q.geometry.setDrawRange(0, off ? n : Infinity);
       ink.geometry.instanceCount = off ? top.edge : all;
     };
-    this.grass = add2(this.meadow(), keep(new THREE13.ShaderMaterial({ uniforms: my, vertexShader: GRASS_VERT, fragmentShader: GRASS_FRAG, side: THREE13.DoubleSide })), 1, true);
+    this.grass = add2(this.meadow(), keep(new THREE15.ShaderMaterial({ uniforms: my, vertexShader: GRASS_VERT, fragmentShader: GRASS_FRAG, side: THREE15.DoubleSide })), 1, true);
     this.tufts = this.grass.geometry.instanceCount;
     {
-      const x = new THREE13.Mesh(fill, M.depth);
+      const x = new THREE15.Mesh(fill, M.depth);
       x.frustumCulled = false;
       this.scene.add(x);
       const r = house.renderer, was = r.getRenderTarget();
@@ -5269,16 +5545,16 @@ var Speedway = class {
     this.strip = new Dragstrip(house, this);
   }
   house;
-  group = new THREE13.Group();
+  group = new THREE15.Group();
   uniforms;
   mats;
   near = [];
   own = [];
-  scene = new THREE13.Scene();
+  scene = new THREE15.Scene();
   lights = new Float32Array(LIGHT_SLOTS * 4);
-  ball = new THREE13.Sphere(new THREE13.Vector3(SPEEDWAY.cx - 3, 1, SPEEDWAY.cz), 74);
-  pyramid = new THREE13.Frustum();
-  m = new THREE13.Matrix4();
+  ball = new THREE15.Sphere(new THREE15.Vector3(SPEEDWAY.cx - 3, 1, SPEEDWAY.cz), 74);
+  pyramid = new THREE15.Frustum();
+  m = new THREE15.Matrix4();
   grass;
   tufts;
   /** close enough for ink and small things */
@@ -5372,16 +5648,16 @@ var Speedway = class {
       const k = i * 2 % SAMPLES;
       return [T2.x[k] + T2.dz[k] * side, y, T2.z[k] - T2.dx[k] * side];
     }, up = [0, 1, 0];
-    const line2 = new Float32Array(SAMPLES);
+    const line3 = new Float32Array(SAMPLES);
     for (let i = 0; i < SAMPLES; i++) {
       let s = 0;
       for (let o = -14; o <= 14; o++) s += T2.bend[(i + o + SAMPLES) % SAMPLES];
-      line2[i] = Math.max(-1, Math.min(1, s / 29 * 16)) * (HALF - 1.7);
+      line3[i] = Math.max(-1, Math.min(1, s / 29 * 16)) * (HALF - 1.7);
     }
     const cross2 = [-HALF, -HALF + 0.22, -HALF + 0.2201, -3, -1.9, -0.9, 0, 0.9, 1.9, 3, HALF - 0.2201, HALF - 0.22, HALF], mix = (t) => t > 0.66 ? "#5a5560" : t > 0.33 ? "#635e68" : ASPHALT2;
     b.surface(n, cross2.length - 1, (u, v3) => {
       const i = Math.round(u * n), s = cross2[Math.round(v3 * (cross2.length - 1))], edge = Math.abs(s) > HALF - 0.2201 && Math.abs(s) >= HALF - 0.22;
-      return { p: P2(i, s, 0.016), n: up, c: edge ? WHITE2 : mix(1 - Math.abs(s - line2[i * 2 % SAMPLES]) / 1.7) };
+      return { p: P2(i, s, 0.016), n: up, c: edge ? WHITE2 : mix(1 - Math.abs(s - line3[i * 2 % SAMPLES]) / 1.7) };
     }, { fx: FX.ROAD });
     const curb = (from, to, side) => {
       for (let i = from; i < to; i++) {
@@ -5664,7 +5940,7 @@ var Speedway = class {
       tint.push(c[0], c[1], c[2], flower ? 1 : 0);
       i++;
     }
-    const g = new THREE13.InstancedBufferGeometry(), P2 = [], I = [];
+    const g = new THREE15.InstancedBufferGeometry(), P2 = [], I = [];
     for (let i = 0; i < 5; i++) {
       const a = i * 1.257, r = 0.2 + 0.06 * (i % 2), h = 0.72 + 0.28 * (i * 3 % 5) / 4, s = Math.sin(a), c = Math.cos(a), n = P2.length / 3;
       P2.push(s * 0.1 - c * 0.09, 0, c * 0.1 + s * 0.09, s * 0.1 + c * 0.09, 0, c * 0.1 - s * 0.09, s * r * 1.7, h, c * r * 1.7);
@@ -5675,10 +5951,10 @@ var Speedway = class {
       P2.push(0, 3.1, 0, Math.sin(a) * 0.26, 3.22, Math.cos(a) * 0.26, Math.sin(b) * 0.26, 3.22, Math.cos(b) * 0.26);
       I.push(n, n + 1, n + 2);
     }
-    g.setAttribute("position", new THREE13.BufferAttribute(new Float32Array(P2), 3));
+    g.setAttribute("position", new THREE15.BufferAttribute(new Float32Array(P2), 3));
     g.setIndex(I);
-    g.setAttribute("aAt", new THREE13.InstancedBufferAttribute(new Float32Array(at), 4));
-    g.setAttribute("aTint", new THREE13.InstancedBufferAttribute(new Float32Array(tint), 4));
+    g.setAttribute("aAt", new THREE15.InstancedBufferAttribute(new Float32Array(at), 4));
+    g.setAttribute("aTint", new THREE15.InstancedBufferAttribute(new Float32Array(tint), 4));
     g.instanceCount = at.length / 4;
     return g;
   }
@@ -5717,7 +5993,7 @@ var Speedway = class {
 };
 
 // src/reference/paintbox.ts
-import * as THREE14 from "three";
+import * as THREE16 from "three";
 var baked = /* @__PURE__ */ new WeakMap();
 function surfaces(r) {
   let b = baked.get(r);
@@ -5728,18 +6004,18 @@ function surfaces(r) {
   return b.target.texture;
 }
 var Paintbox = class {
-  bones = Array.from({ length: BONE.COUNT }, () => new THREE14.Matrix4());
+  bones = Array.from({ length: BONE.COUNT }, () => new THREE16.Matrix4());
   uniforms;
   mats;
-  size = new THREE14.Vector2();
+  size = new THREE16.Vector2();
   constructor(ink = 1.35, shadows = false) {
-    const v3 = (x, y, z) => ({ value: new THREE14.Vector3(x, y, z) }), none = new THREE14.DataTexture(new Uint8Array(4), 1, 1);
+    const v3 = (x, y, z) => ({ value: new THREE16.Vector3(x, y, z) }), none = new THREE16.DataTexture(new Uint8Array(4), 1, 1);
     none.needsUpdate = true;
     this.none = none;
-    const U = this.uniforms = { uPbr: { value: null }, uFine: { value: 1 }, uBones: { value: this.bones }, uTime: { value: 0 }, uKey: { value: new THREE14.Vector3(...KEY_LIGHT).normalize() }, uKeyCol: v3(1.08, 1.02, 0.9), uShadeCol: v3(0.7, 0.63, 0.72), uRoomCol: v3(0.93, 0.84, 0.76), uRoof: { value: 0 }, uLamp: { value: new Float32Array(LIGHT_SLOTS * 4) }, uShadow: { value: null }, uShMat: { value: new THREE14.Matrix4() }, uShCfg: v3(1 / 2048, 11e-4, 0), uAO: { value: none }, uAORect: { value: new THREE14.Vector4(0, 0, 1, 1) }, uCast: { value: none }, uCastRect: { value: new THREE14.Vector4(0, 0, 1, 1) }, uHaze: v3(0.97, 0.78, 0.52), uGlow: { value: 1 }, uAch: { value: new Float32Array(achievements.length + 1) }, uAtlas: { value: none }, uPx: { value: 1 }, uUnitPx: { value: 1e-3 }, uInkPx: { value: ink }, uRes: { value: new THREE14.Vector2(1, 1) }, uInk: v3(0.165, 0.1, 0.08), uNight: { value: 0 } };
-    const mat = (vertexShader, fragmentShader, side, defines = {}) => new THREE14.ShaderMaterial({ uniforms: U, vertexShader, fragmentShader, side, defines: shadows ? defines : { ...defines, NO_SHADOW: "" } });
+    const U = this.uniforms = { uPbr: { value: null }, uLattice: noiseTable(), uFine: { value: 1 }, uBones: { value: this.bones }, uTime: { value: 0 }, uKey: { value: new THREE16.Vector3(...KEY_LIGHT).normalize() }, uKeyCol: v3(1.08, 1.02, 0.9), uShadeCol: v3(0.7, 0.63, 0.72), uRoomCol: v3(0.93, 0.84, 0.76), uRoof: { value: 0 }, uLamp: { value: new Float32Array(LIGHT_SLOTS * 4) }, uShadow: { value: null }, uShMat: { value: new THREE16.Matrix4() }, uShCfg: v3(1 / 2048, 11e-4, 0), uAO: { value: none }, uAORect: { value: new THREE16.Vector4(0, 0, 1, 1) }, uCast: { value: none }, uCastRect: { value: new THREE16.Vector4(0, 0, 1, 1) }, uHaze: v3(0.97, 0.78, 0.52), uGlow: { value: 1 }, uAch: { value: new Float32Array(achievements.length + 1) }, uAtlas: { value: none }, uPx: { value: 1 }, uUnitPx: { value: 1e-3 }, uInkPx: { value: ink }, uRes: { value: new THREE16.Vector2(1, 1) }, uInk: v3(0.165, 0.1, 0.08), uNight: { value: 0 } };
+    const mat = (vertexShader, fragmentShader, side, defines = {}) => new THREE16.ShaderMaterial({ uniforms: U, vertexShader, fragmentShader, side, defines: shadows ? defines : { ...defines, NO_SHADOW: "" } });
     this.ink = ink;
-    this.mats = { fill: mat(HOUSE_VERT, HOUSE_FRAG, THREE14.DoubleSide), hull: mat(HULL_VERT, INK_FRAG, THREE14.BackSide), edge: mat(EDGE_VERT, EDGE_FRAG, THREE14.DoubleSide), decal: mat(HOUSE_VERT, HOUSE_FRAG, THREE14.DoubleSide, { DECAL: "" }), depth: mat(DEPTH_VERT, DEPTH_FRAG, THREE14.DoubleSide), first: mat(DEPTH_VERT, DEPTH_FRAG, THREE14.DoubleSide) };
+    this.mats = { fill: mat(HOUSE_VERT, HOUSE_FRAG, THREE16.DoubleSide), hull: mat(HULL_VERT, INK_FRAG, THREE16.BackSide), edge: mat(EDGE_VERT, EDGE_FRAG, THREE16.DoubleSide), decal: mat(HOUSE_VERT, HOUSE_FRAG, THREE16.DoubleSide, { DECAL: "" }), depth: mat(DEPTH_VERT, DEPTH_FRAG, THREE16.DoubleSide), first: mat(DEPTH_VERT, DEPTH_FRAG, THREE16.DoubleSide) };
     Object.assign(this.mats.first, { colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
   }
   none;
@@ -5911,7 +6187,7 @@ function bounce(s, nx, nz, arm) {
 
 // src/reference/trackModel.ts
 var TrackModel = class {
-  group = new THREE15.Group();
+  group = new THREE17.Group();
   paint;
   /** what stands in the way: `collisions.free(x, z, radius)` */
   collisions = new CollisionSystem();

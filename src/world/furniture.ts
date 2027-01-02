@@ -151,10 +151,10 @@ export function gallery(o: Build, skillCount: number): void {
     b.box(7.2, .05, .14, 6.35, 2.25, .09, { c: GOLD }); for (let i = 0; i < 6; i++) b.cyl(.05, .07, .07, 3.6 + i * 1.10, 2.17, .12, hull('#ffe2a0', { glow: .8, lamp: bulb('ach-pictures') }), 8);
   });
   o.add({ id: 'skills', kind: 'skills', room: 'achievements', label: 'View skills', spot: [6.35, -9.95], r: 2.4, anchor: [6.35, 2.52, -10.9], box: pick(6.35, -10.9, 6.8, .2, 2.0, .2) });
-  // three steps of golden trophies, one for each house achievement
-  b.box(6.3, .12, 1.72, 6.35, 0, -6.58, grain(DARK, { top: '#6e4328' })); STEPS.y.forEach((y, i) => b.box(6.0, y - .12, i < 2 ? .50 : .54, 6.35, .12, STEPS.z[i] + (i < 2 ? .03 : 0), grain('#a8733a', { top: '#c58d50' }))); col.add(6.35, -6.58, 6.3, 1.72);
+  // four steps of golden trophies, one for each house achievement
+  b.box(6.3, .12, 2.24, 6.35, 0, -6.84, grain(DARK, { top: '#6e4328' })); STEPS.y.forEach((y, i) => b.box(6.0, y - .12, i < 2 ? .50 : .54, 6.35, .12, STEPS.z[i] + (i < 2 ? .03 : 0), grain('#a8733a', { top: '#c58d50' }))); col.add(6.35, -6.84, 6.3, 2.24);
   achievements.forEach((_, i) => { const [x, y, z] = trophyAt(i); b.decal(.63, .160, x, y - .095, z + (i < 16 ? .286 : .276), uv['trophy' + i], .15); b.asTrophy(i + 1, () => trophy(o, x, y, z, i + 1)); });
-  o.add({ id: 'trophies', kind: 'trophies', room: 'achievements', label: 'House achievements', spot: [6.35, -5.30], r: 2.3, anchor: [6.35, 1.95, -6.6], box: pick(6.35, -6.58, 6.3, 1.72, 1.7) });
+  o.add({ id: 'trophies', kind: 'trophies', room: 'achievements', label: 'House achievements', spot: [6.35, -5.30], r: 2.3, anchor: [6.35, 2.20, -6.9], box: pick(6.35, -6.84, 6.3, 2.24, 2.05) });
   // glass cases for the milestones along the west wall
   [-9.75, -7.85, -5.95].forEach((z, i) => {
     b.at(.42, 0, z, Math.PI / 2, () => { b.box(.86, .82, .74, 0, 0, 0, grain('#6e4328', { top: '#b8434a' })); b.decal(.76, .38, 0, .52, .375, uv['milestone' + i], .18); b.glassBox(.76, .74, .64, 0, .82, 0);

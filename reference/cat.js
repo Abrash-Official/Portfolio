@@ -35,6 +35,63 @@ import * as THREE5 from "three";
 // src/world/catSkin.ts
 import * as THREE4 from "three";
 
+// src/world/order.ts
+var KEPT = 20;
+var ids = new Int32Array(0);
+function order(list2) {
+  const total = list2.length, corner = new Int32Array(total), name = [];
+  let high = 0;
+  for (let i = 0; i < total; i++) if (list2[i] > high) high = list2[i];
+  if (ids.length <= high) ids = new Int32Array(high * 2 + 1);
+  for (let i = 0; i < total; i++) {
+    const v2 = list2[i];
+    if (!ids[v2]) ids[v2] = name.push(v2);
+    corner[i] = ids[v2] - 1;
+  }
+  for (const v2 of name) ids[v2] = 0;
+  const n = name.length, left = new Int32Array(n), from = new Int32Array(n + 1), seen = new Int32Array(n), done = new Uint8Array(total / 3), out = new Uint32Array(total), stack = [];
+  let to = 0;
+  for (const v2 of corner) left[v2]++;
+  for (let v2 = 0; v2 < n; v2++) from[v2 + 1] = from[v2] + left[v2];
+  const fill = from.slice(), at = new Int32Array(total);
+  for (let i = 0; i < total; i++) at[fill[corner[i]]++] = i / 3 | 0;
+  let now = KEPT + 1, v = 0, next = 0;
+  while (v >= 0) {
+    const ring = [];
+    for (let j = from[v]; j < from[v + 1]; j++) {
+      const t = at[j];
+      if (done[t]) continue;
+      done[t] = 1;
+      for (let k = 0; k < 3; k++) {
+        const c = corner[t * 3 + k];
+        out[to++] = name[c];
+        stack.push(c);
+        ring.push(c);
+        left[c]--;
+        if (now - seen[c] > KEPT) seen[c] = now++;
+      }
+    }
+    let best = -1, most = -1;
+    for (const c of ring) if (left[c] > 0) {
+      const age = now - seen[c], p = age + 2 * left[c] <= KEPT ? age : 0;
+      if (p > most) {
+        most = p;
+        best = c;
+      }
+    }
+    while (best < 0 && stack.length) {
+      const c = stack.pop();
+      if (left[c] > 0) best = c;
+    }
+    while (best < 0 && next < n) {
+      if (left[next] > 0) best = next;
+      next++;
+    }
+    v = best;
+  }
+  return out;
+}
+
 // src/world/MeshBatch.ts
 import * as THREE2 from "three";
 
@@ -1062,7 +1119,7 @@ var CatSlot = class {
 };
 var WIDE = 89;
 var DEEP = 18;
-var FAR = [[2.6, 0.0125], [6.5, 0.021]];
+var FAR = [[1.25, 0.0125], [3.4, 0.021]];
 function thin(pos, nor, info, idx, cell, all) {
   const n = pos.length / 3, to = new Int32Array(n), lead = /* @__PURE__ */ new Map(), key = new Float64Array(n);
   for (let i = 0; i < n; i++) {
@@ -1113,10 +1170,10 @@ var CatCoats = class {
     const lists = [Array.from(idx), ...FAR.map(([, c], i) => thin(pos, nor, info, idx, c, i > 0))], furs = [idx.slice(0, furry), ...FAR.map(([, c]) => thin(pos, nor, info, idx.slice(0, furry), c, true))];
     const body = (list2, most) => {
       const at = new THREE4.InstancedBufferAttribute(new Float32Array(most * 2), 2).setUsage(THREE4.DynamicDrawUsage);
-      this.bodies.push({ at, lods: list2.map((l) => {
+      this.bodies.push({ at, lods: list2.map(order).map((l) => {
         const g = new THREE4.InstancedBufferGeometry();
         for (const [k, a] of Object.entries(geo.attributes)) g.setAttribute(k, a);
-        g.setIndex(n > 65535 ? new THREE4.BufferAttribute(new Uint32Array(l), 1) : new THREE4.BufferAttribute(new Uint16Array(l), 1));
+        g.setIndex(n > 65535 ? new THREE4.BufferAttribute(l, 1) : new THREE4.BufferAttribute(new Uint16Array(l), 1));
         g.setAttribute("aAt", at);
         g.instanceCount = 0;
         return g;
@@ -1125,11 +1182,11 @@ var CatCoats = class {
     body(lists, looks.length);
     body(furs, looks.length * DEEP);
     body(furs, looks.length * DEEP);
-    const make = (k, d, order, side) => {
+    const make = (k, d, order2, side) => {
       const m = new THREE4.Mesh(this.bodies[k].lods[0], new THREE4.ShaderMaterial({ uniforms: { ...light, uRig: { value: this.rig }, uFur: { value: this.coats }, uRows: { value: rows }, uCell: this.cells[k] }, vertexShader: VERT, fragmentShader: FRAG, defines: { ...defines, ...d }, side }));
       m.frustumCulled = false;
       m.matrixAutoUpdate = false;
-      m.renderOrder = order;
+      m.renderOrder = order2;
       return m;
     };
     this.skin = make(0, {}, 0.3, THREE4.DoubleSide);

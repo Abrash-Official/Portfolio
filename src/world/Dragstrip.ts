@@ -1,3 +1,4 @@
+import { group, trim } from './Clusters';
 import * as THREE from 'three';
 import { FX, MeshBatch } from './MeshBatch';
 import type { Look } from './MeshBatch';
@@ -22,8 +23,8 @@ export class Dragstrip {
     const M = house.mats, keep = <T extends { dispose(): void }>(o: T): T => { this.own.push(o); return o; }, { pad, link, end } = STRIP_PARTS; this.lamps.push([pad.x1 - .3, STRIP.z], [link.x0, -40], [end.x0 + .3, STRIP.z]);
     const b = new MeshBatch((x, y, z) => { let f = 0; for (const l of this.lamps) f = Math.max(f, 1 - Math.hypot(x - l[0], (y - 3) * .4, z - l[1]) / 13); return [0, Math.max(0, f) ** 1.5 * .75, 0, 0, 0, 0, 0, 0, NIGHT]; });
     this.road(b); this.walls(b, house); this.furniture(b, house);
-    const add = (g: THREE.BufferGeometry, m: THREE.Material, order: number, close: boolean): void => { const x = new THREE.Mesh(keep(g), m); x.frustumCulled = false; x.matrixAutoUpdate = false; x.renderOrder = order; this.group.add(x); if (close) this.near.push(x); };
-    add(MeshBatch.geometry(b.fill), way.mats.fill, .42, false); add(MeshBatch.geometry(b.hull), M.hull, .42, true); add(b.edgeGeometry(), M.edge, .42, true); add(MeshBatch.geometry(b.decals), way.mats.decal, .42, true); house.group.add(this.group);
+    const add = (g: THREE.BufferGeometry, m: THREE.Material, order: number, close: boolean): void => { const x = trim(new THREE.Mesh(keep(g), m)); x.frustumCulled = false; x.matrixAutoUpdate = false; x.renderOrder = order; this.group.add(x); if (close) this.near.push(x); };
+    add(group(MeshBatch.geometry(b.fill)), way.mats.fill, .42, false); add(group(MeshBatch.geometry(b.hull), [], true), M.hull, .42, true); add(b.edgeGeometry(), M.edge, .42, true); add(MeshBatch.geometry(b.decals), way.mats.decal, .42, true); house.group.add(this.group);
   }
 
   private road(b: MeshBatch): void {

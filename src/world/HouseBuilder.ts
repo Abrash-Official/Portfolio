@@ -1,3 +1,4 @@
+import { group, trim } from './Clusters';
 import * as THREE from 'three';
 import { MeshBatch, FX, hex } from './MeshBatch';
 import { bulb, HALOS, lampSampler, LightBoard, SWITCHES } from './lights';
@@ -12,7 +13,7 @@ import { arcade, gallery, garage, garden, living, projectsRoom, switches } from 
 import type { WallWindow } from './windows';
 import type { Look } from './MeshBatch';
 import type { Build, Interactable, SeatDef } from './furniture';
-import { DEPTH_FRAG, DEPTH_VERT, EDGE_FRAG, EDGE_VERT, GLASS_FRAG, GLASS_VERT, HALO_FRAG, HALO_VERT, HOUSE_FRAG, HOUSE_VERT, HULL_VERT, INK_FRAG } from './shaders';
+import { DEPTH_FRAG, DEPTH_VERT, EDGE_FRAG, EDGE_VERT, GLASS_FRAG, GLASS_VERT, HALO_FRAG, HALO_VERT, HOUSE_FRAG, HOUSE_VERT, HULL_VERT, INK_FRAG, noiseTable } from './shaders';
 import { MaterialBake } from './materials';
 import { lush } from './procedural';
 import { BONE, BOWLS, CAMERA_AZIMUTH, CAMERA_PITCH, CEIL, DOOR_H, DOOR_W, DOORS, FLAP, GATE, groundAt, KEY_LIGHT, LOWERED, onSand, roomAt, ROOMS, trophyAt, WALL_COL, WALL_H, WALL_LOW, WALL_T, WALLS } from './layout';
@@ -67,7 +68,7 @@ export class HouseBuilder {
     const U: Uniforms = this.uniforms = {
       uBones: { value: this.bones }, uTime: { value: 0 }, uKey: { value: key }, uKeyCol: { value: new THREE.Vector3() }, uShadeCol: { value: new THREE.Vector3() }, uRoomCol: { value: new THREE.Vector3() }, uRoof: { value: 0 }, uLamp: { value: this.lights.values },
       uShadow: { value: null }, uShMat: { value: new THREE.Matrix4() }, uShCfg: { value: new THREE.Vector3(1 / 2048, .0011, 0) }, uAO: { value: null }, uAORect: { value: new THREE.Vector4() }, uCast: { value: null }, uCastRect: { value: new THREE.Vector4() }, uHaze: { value: new THREE.Vector3() }, uGlow: { value: 1 }, uAch: { value: new Float32Array(achievements.length + 1) }, uHop: { value: new THREE.Vector4(-1, 0, 0, 0) }, uHopY: { value: 0 }, uAtlas: { value: this.atlas.texture },
-      uPx: { value: 1 }, uUnitPx: { value: .001 }, uInkPx: { value: 1.3 }, uRes: { value: new THREE.Vector2(1, 1) }, uInk: { value: v3('#2a1a14') }, uHalo: { value: 0 }, uNight: { value: 0 }, uPbr: { value: null }, uFine: { value: high ? 1 : 0 },
+      uPx: { value: 1 }, uUnitPx: { value: .001 }, uInkPx: { value: 1.3 }, uRes: { value: new THREE.Vector2(1, 1) }, uInk: { value: v3('#2a1a14') }, uHalo: { value: 0 }, uNight: { value: 0 }, uPbr: { value: null }, uLattice: noiseTable(), uFine: { value: high ? 1 : 0 },
     };
     lush.k = high ? 1 : .55; this.bake = new MaterialBake(renderer, high ? 512 : 256, high ? 2 : 1); this.own.push(this.bake); U.uPbr.value = this.bake.target.texture;
     const mat = (p: THREE.ShaderMaterialParameters) => { const m = new THREE.ShaderMaterial({ uniforms: U, ...p }); this.own.push(m); return m; };
@@ -104,8 +105,8 @@ export class HouseBuilder {
 
     b.sortFrontToBack([Math.sin(CAMERA_AZIMUTH) * Math.cos(CAMERA_PITCH), Math.sin(CAMERA_PITCH), Math.cos(CAMERA_AZIMUTH) * Math.cos(CAMERA_PITCH)]);
     const geo = <T extends THREE.BufferGeometry>(g: T): T => { this.own.push(g); return g; };
-    const add = (g: THREE.BufferGeometry, m: THREE.Material, order: number, scene: THREE.Object3D = this.group) => { const x = new THREE.Mesh(g, m); x.frustumCulled = false; x.renderOrder = order; x.matrixAutoUpdate = false; scene.add(x); return x; };
-    const fill = this.fillGeo = geo(MeshBatch.geometry(b.fill)), hull = geo(MeshBatch.geometry(b.hull));
+    const add = (g: THREE.BufferGeometry, m: THREE.Material, order: number, scene: THREE.Object3D = this.group) => { const x = new THREE.Mesh(g, m); x.frustumCulled = false; x.renderOrder = order; x.matrixAutoUpdate = false; scene.add(x); return trim(x); };
+    const fill = this.fillGeo = geo(group(MeshBatch.geometry(b.fill))), hull = geo(group(MeshBatch.geometry(b.hull), b.zones.map(z => z.hull), true));
     this.whole.push(add(fill, M.fill, 0), add(hull, M.hull, 0), add(geo(b.edgeGeometry()), M.edge, 0), add(geo(MeshBatch.geometry(b.decals)), M.decal, 0));
     this.whole.push(add(fill, M.first, -5)); add(geo(MeshBatch.geometry(b.glass)), M.glass, 19);
     add(fill, M.depth, 0, this.shadowScene);
@@ -121,16 +122,16 @@ export class HouseBuilder {
     if (this.lid.length) return; this.gates = PORTALS.map(p => { const flat = p.box[5] - p.box[2] < .3, at = flat ? (p.box[2] + p.box[5]) / 2 : (p.box[0] + p.box[3]) / 2, r = ROOMS[p.a as keyof typeof ROOMS]; return { a: p.a, b: p.b, id: p.id, box: p.box, shut: p.shut, flat, at, side: Math.sign((flat ? r.z0 + r.z1 : r.x0 + r.x1) / 2 - at), door: this.doors.find(d => d.def.id === p.id) ?? null }; });
     const b = new MeshBatch(lampSampler); b.bone = BONE.ROOF; this.blocks = buildRoof(b); const M = this.mats;
     const add = (g: THREE.BufferGeometry, m: THREE.Material, order: number, scene: THREE.Object3D = this.group) => { if (!this.own.includes(g)) this.own.push(g); const x = new THREE.Mesh(g, m); x.frustumCulled = false; x.renderOrder = order; x.matrixAutoUpdate = false; x.visible = false; scene.add(x); this.lid.push(x); };
-    const fill = MeshBatch.geometry(b.fill), hull = MeshBatch.geometry(b.hull); this.split(b, fill, hull, null, m => this.lid.push(m)); add(MeshBatch.geometry(b.glass), M.glass, 19); add(fill, M.depth, 0, this.shadowScene);
-    const raw = this.raw!, [f, h, , d] = this.whole.map(m => m.geometry), plain = new THREE.BufferGeometry(); for (const k in f.attributes) plain.setAttribute(k, f.attributes[k]); plain.setIndex(new THREE.BufferAttribute(new Uint32Array(raw.index), 1)); this.own.push(plain); this.split(raw.batch, plain, h, d); this.raw = null;
+    const fill = group(MeshBatch.geometry(b.fill), b.zones.map(z => z.fill)), hull = group(MeshBatch.geometry(b.hull), b.zones.map(z => z.hull), true); this.split(b, fill, hull, null, m => this.lid.push(m)); add(MeshBatch.geometry(b.glass), M.glass, 19); add(fill, M.depth, 0, this.shadowScene);
+    const raw = this.raw!, [f, h, , d] = this.whole.map(m => m.geometry), plain = new THREE.BufferGeometry(); for (const k in f.attributes) plain.setAttribute(k, f.attributes[k]); plain.setIndex(new THREE.BufferAttribute(new Uint32Array(raw.index), 1)); this.own.push(plain); group(plain, raw.batch.zones.map(z => z.fill)); this.split(raw.batch, plain, h, d); this.raw = null;
     const soft = new Map<THREE.Material, THREE.ShaderMaterial>(); for (const { name, mesh } of this.zones) if (name === 'garden') { const p = mesh.material as THREE.ShaderMaterial; let s = soft.get(p); if (!s) { s = new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: p.vertexShader, fragmentShader: p.fragmentShader, side: p.side, defines: { ...p.defines, VEIL: this.veil.k.length } }); soft.set(p, s); this.own.push(s); } this.veil.meshes.push({ x: mesh, plain: p, soft: s }); }
     { const g = new THREE.PlaneGeometry(.01, .01), s = new THREE.Scene(); for (const m of soft.values()) s.add(new THREE.Mesh(g, m)); this.renderer.compile(s, new THREE.Camera()); g.dispose(); }   // ready before the first tree gets in the way
     this.furnitureBlocks(); this.blocks.push(...this.farBlocks); this.syncBlocks();
   }
   /** One small mesh per zone and material. They share the big buffers and only differ in the stretch they draw. */
   private split(b: MeshBatch, fill: THREE.BufferGeometry, hull: THREE.BufferGeometry, decal: THREE.BufferGeometry | null, each?: (m: THREE.Mesh) => void): void {
-    const ahead = new THREE.BufferGeometry(); for (const k of ['position', 'aMeta']) ahead.setAttribute(k, fill.attributes[k]); ahead.setIndex(fill.index); const first: HouseBuilder['first'][number] = { mesh: new THREE.Mesh(ahead, this.mats.first), parts: [] }; { const q = first.mesh; q.frustumCulled = false; q.matrixAutoUpdate = false; q.visible = false; q.renderOrder = -5; this.own.push(ahead); this.group.add(q); this.first.push(first); }
-    const runs = new Map<THREE.Material, { name: string; mesh: THREE.Mesh; from: number; to: number }[]>(), Z = b.zones, M = this.mats, put = (name: string, g: THREE.BufferGeometry, m: THREE.Material) => { const x = new THREE.Mesh(g, m); x.frustumCulled = false; x.matrixAutoUpdate = false; x.visible = false; this.own.push(g); this.group.add(x); this.zones.push({ name, mesh: x }); each?.(x); return x; };
+    const ahead = new THREE.BufferGeometry(); for (const k of ['position', 'aMeta']) ahead.setAttribute(k, fill.attributes[k]); ahead.setIndex(fill.index); const first: HouseBuilder['first'][number] = { mesh: new THREE.Mesh(ahead, this.mats.first), parts: [] }; { const q = trim(first.mesh); q.frustumCulled = false; q.matrixAutoUpdate = false; q.visible = false; q.renderOrder = -5; this.own.push(ahead); this.group.add(q); this.first.push(first); }
+    const runs = new Map<THREE.Material, { name: string; mesh: THREE.Mesh; from: number; to: number }[]>(), Z = b.zones, M = this.mats, put = (name: string, g: THREE.BufferGeometry, m: THREE.Material) => { const x = trim(new THREE.Mesh(g, m)); x.frustumCulled = false; x.matrixAutoUpdate = false; x.visible = false; this.own.push(g); this.group.add(x); this.zones.push({ name, mesh: x }); each?.(x); return x; };
     Z.forEach((z, i) => {
       const n = Z[i + 1], part = (g: THREE.BufferGeometry, from: number, to: number, m: THREE.Material) => { if (to <= from) return; const q = new THREE.BufferGeometry(); for (const k in g.attributes) q.setAttribute(k, g.attributes[k]); q.setIndex(g.index); q.setDrawRange(from, to - from); const x = put(z.name, q, m); if (m === M.fill) first.parts.push({ name: z.name, x, from, to }); if (z.name in ROOMS) { const l = runs.get(m); if (l) l.push({ name: z.name, mesh: x, from, to }); else runs.set(m, [{ name: z.name, mesh: x, from, to }]); } };
       part(fill, z.fill, n?.fill ?? fill.index!.count, M.fill); part(hull, z.hull, n?.hull ?? hull.index!.count, M.hull); if (decal) part(decal, z.decal, n?.decal ?? decal.index!.count, M.decal); const e0 = z.edge, e1 = n?.edge ?? b.edgeMeta.length / 4; if (e1 > e0) put(z.name, b.edgeGeometry(e0, e1), M.edge);

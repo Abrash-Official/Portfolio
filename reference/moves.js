@@ -34,6 +34,65 @@ import * as THREE9 from "three";
 
 // src/avatar/geo.ts
 import * as THREE from "three";
+
+// src/world/order.ts
+var KEPT = 20;
+var ids = new Int32Array(0);
+function order(list2) {
+  const total = list2.length, corner = new Int32Array(total), name = [];
+  let high = 0;
+  for (let i = 0; i < total; i++) if (list2[i] > high) high = list2[i];
+  if (ids.length <= high) ids = new Int32Array(high * 2 + 1);
+  for (let i = 0; i < total; i++) {
+    const v3 = list2[i];
+    if (!ids[v3]) ids[v3] = name.push(v3);
+    corner[i] = ids[v3] - 1;
+  }
+  for (const v3 of name) ids[v3] = 0;
+  const n = name.length, left = new Int32Array(n), from = new Int32Array(n + 1), seen = new Int32Array(n), done = new Uint8Array(total / 3), out = new Uint32Array(total), stack = [];
+  let to = 0;
+  for (const v3 of corner) left[v3]++;
+  for (let v3 = 0; v3 < n; v3++) from[v3 + 1] = from[v3] + left[v3];
+  const fill = from.slice(), at = new Int32Array(total);
+  for (let i = 0; i < total; i++) at[fill[corner[i]]++] = i / 3 | 0;
+  let now = KEPT + 1, v2 = 0, next = 0;
+  while (v2 >= 0) {
+    const ring2 = [];
+    for (let j = from[v2]; j < from[v2 + 1]; j++) {
+      const t = at[j];
+      if (done[t]) continue;
+      done[t] = 1;
+      for (let k = 0; k < 3; k++) {
+        const c = corner[t * 3 + k];
+        out[to++] = name[c];
+        stack.push(c);
+        ring2.push(c);
+        left[c]--;
+        if (now - seen[c] > KEPT) seen[c] = now++;
+      }
+    }
+    let best = -1, most = -1;
+    for (const c of ring2) if (left[c] > 0) {
+      const age = now - seen[c], p = age + 2 * left[c] <= KEPT ? age : 0;
+      if (p > most) {
+        most = p;
+        best = c;
+      }
+    }
+    while (best < 0 && stack.length) {
+      const c = stack.pop();
+      if (left[c] > 0) best = c;
+    }
+    while (best < 0 && next < n) {
+      if (left[next] > 0) best = next;
+      next++;
+    }
+    v2 = best;
+  }
+  return out;
+}
+
+// src/avatar/geo.ts
 var V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 var rgb = (h) => {
   const n = parseInt(h.slice(1), 16);
@@ -244,15 +303,20 @@ function merge(list2, defaults) {
   out.setIndex(joinIndex(list2, offsets(list2)));
   return out;
 }
+var quick = (g) => {
+  const a = g.index?.array;
+  if (a) a.set(order(a));
+  return g;
+};
 function bucket(pieces, defaults) {
   const geos = pieces.map((p) => p.geo), fill = merge(geos, defaults), at = offsets(geos);
   const sub = (want) => {
     const pick = pieces.map((_, i) => i).filter((i) => want(pieces[i])), g = new THREE.BufferGeometry();
     for (const k in fill.attributes) g.setAttribute(k, fill.attributes[k]);
     g.setIndex(joinIndex(pick.map((i) => geos[i]), pick.map((i) => at[i])));
-    return g;
+    return quick(g);
   };
-  return { fill, line: sub((p) => p.line !== false), shadow: sub((p) => p.cast !== false) };
+  return { fill: quick(fill), line: sub((p) => p.line !== false), shadow: sub((p) => p.cast !== false) };
 }
 
 // src/avatar/body.ts
@@ -1479,7 +1543,7 @@ async function buildBody(onProgress) {
   const inkCol = colour(PAL.ink), asInk = (g) => fillAttr(fillAttr(g, "aCol", inkCol), "aPen", [1]);
   onProgress(1);
   return {
-    skull,
+    skull: quick(skull),
     neck,
     ears: merge(earGeo),
     eyes,
@@ -2045,23 +2109,23 @@ var MeshBatch = class {
     this.fill.marks.push(this.fill.idx.length);
     const n = rings[0].length, C = hex(k.c), T = k.top ? hex(k.top) : C, mid = rings.map((r) => [0, 1, 2].map((a) => r.reduce((s, p) => s + p[a], 0) / n)), sum = rings.map((r) => r.map(() => [0, 0, 0]));
     const sub = (a, b2) => [a[0] - b2[0], a[1] - b2[1], a[2] - b2[2]], cross = (a, b2) => [a[1] * b2[2] - a[2] * b2[1], a[2] * b2[0] - a[0] * b2[2], a[0] * b2[1] - a[1] * b2[0]], dot = (a, b2) => a[0] * b2[0] + a[1] * b2[1] + a[2] * b2[2], hullTri = [], faces = [];
-    const face = (ids, out, tint) => {
-      let q = ids.map(([j, i]) => rings[j][i]), f = cross(sub(q[2], q[0]), sub(q[3] ?? q[1], q[1] === q[3] ? q[0] : q[1]));
-      if (ids.length === 3) f = cross(sub(q[1], q[0]), sub(q[2], q[0]));
+    const face = (ids2, out, tint) => {
+      let q = ids2.map(([j, i]) => rings[j][i]), f = cross(sub(q[2], q[0]), sub(q[3] ?? q[1], q[1] === q[3] ? q[0] : q[1]));
+      if (ids2.length === 3) f = cross(sub(q[1], q[0]), sub(q[2], q[0]));
       const l = Math.hypot(f[0], f[1], f[2]);
       if (l < 1e-9) return;
       f = f.map((e) => e / l);
       const m = [0, 1, 2].map((a) => q.reduce((s, p) => s + p[a], 0) / q.length);
       if (out(m, f) < 0) {
         f = f.map((e) => -e);
-        ids = ids.slice().reverse();
+        ids2 = ids2.slice().reverse();
         q = q.slice().reverse();
       }
-      faces.push({ ids, f, c: tint ?? (f[1] > 0.62 ? T : C) });
+      faces.push({ ids: ids2, f, c: tint ?? (f[1] > 0.62 ? T : C) });
       for (let i = 1; i < q.length - 1; i++) {
-        hullTri.push([...ids[0], ...ids[i], ...ids[i + 1]]);
+        hullTri.push([...ids2[0], ...ids2[i], ...ids2[i + 1]]);
       }
-      for (const [j, i] of ids) for (let a = 0; a < 3; a++) sum[j][i][a] += f[a];
+      for (const [j, i] of ids2) for (let a = 0; a < 3; a++) sum[j][i][a] += f[a];
     };
     for (let j = 0; j < rings.length - 1; j++) for (let i = 0; i < n; i++) {
       const e = (i + 1) % n, c = [0, 1, 2].map((a) => (mid[j][a] + mid[j + 1][a]) / 2);
@@ -2072,20 +2136,20 @@ var MeshBatch = class {
       for (const t of tris) face(t.map((i) => [j, i]), (_m, f) => dot(w, f), j && cap ? hex(cap) : void 0);
     }
     const round = /* @__PURE__ */ new Map();
-    for (const { ids, f } of faces) for (const [j, i] of ids) {
+    for (const { ids: ids2, f } of faces) for (const [j, i] of ids2) {
       const a = round.get(j * n + i);
       if (a) a.push(f);
       else round.set(j * n + i, [f]);
     }
-    for (const { ids, f, c } of faces) {
+    for (const { ids: ids2, f, c } of faces) {
       const b2 = this.fill.count;
-      for (const [j, i] of ids) {
+      for (const [j, i] of ids2) {
         const s = [0, 0, 0], p = rings[j][i];
         for (const g of round.get(j * n + i)) if (dot(g, f) > 0.76) for (let a = 0; a < 3; a++) s[a] += g[a];
         const l = Math.hypot(s[0], s[1], s[2]) || 1;
         this.vert(this.fill, p[0], p[1], p[2], s[0] / l, s[1] / l, s[2] / l, c, k);
       }
-      for (let i = 1; i < ids.length - 1; i++) this.fill.idx.push(b2, b2 + i, b2 + i + 1);
+      for (let i = 1; i < ids2.length - 1; i++) this.fill.idx.push(b2, b2 + i, b2 + i + 1);
     }
     if (k.ink === "none") return;
     const b = this.hull.count;
@@ -3222,11 +3286,17 @@ var GhibliAvatar = class _GhibliAvatar {
     this.onSeated = null;
   }
   /** Up he goes. Pressed a moment too early, it is remembered until he lands. */
+  /** Tells whether this starts a new jump. */
   jump() {
     const S = this.state;
-    if (this.busySitting || this.ride || S.deep > 0.85 || S.sip >= 0) return;
-    if (this.airborne) S.again = 0.14;
-    else S.crouch = 0.055;
+    if (this.busySitting || this.ride || S.deep > 0.85 || S.sip >= 0) return false;
+    if (this.airborne) {
+      S.again = 0.14;
+      return false;
+    }
+    const fresh = !S.crouch;
+    S.crouch = 0.055;
+    return fresh;
   }
   grounded() {
     const S = this.state, p = this.root.position;

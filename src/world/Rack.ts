@@ -1,3 +1,4 @@
+import { group, trim } from './Clusters';
 import * as THREE from 'three';
 import { Bike } from './Bike';
 import type { Beam } from './Bike';
@@ -22,8 +23,8 @@ export class Rack {
   constructor(private readonly house: HouseBuilder, private readonly track: Speedway) {
     const M = house.mats, keep = <T extends { dispose(): void }>(o: T): T => { this.own.push(o); return o; }, bones = Array.from({ length: BONE.COUNT }, () => new THREE.Matrix4()), b = new MeshBatch((_x, _y, _z, _nx, ny) => [.42 + .16 * ny, 0, 0, 0]);
     const ranges = BIKES.map((d, i): [number, number] => { const from = b.fill.idx.length; d.build((part, fn) => b.withBone(i * PARTS + part, () => fn(b))); return [from, b.fill.idx.length - from]; }), U: Record<string, THREE.IUniform> = this.uniforms = { ...track.uniforms, uBones: { value: bones }, uLamp: { value: this.lit } }; for (const k of PLACE) U[k] = { value: track.uniforms[k].value };
-    const skin = (s: THREE.ShaderMaterial) => keep(new THREE.ShaderMaterial({ uniforms: U, vertexShader: s.vertexShader, fragmentShader: s.fragmentShader, defines: { ...s.defines }, side: s.side })), add = (g: THREE.BufferGeometry, m: THREE.Material, order: number, close: boolean) => { const x = new THREE.Mesh(keep(g), m); x.frustumCulled = false; x.matrixAutoUpdate = false; x.renderOrder = order; this.group.add(x); if (close) this.near.push(x); return x; };
-    const shape = MeshBatch.geometry(b.fill); add(shape, skin(M.fill), .34, false); add(MeshBatch.geometry(b.hull), skin(M.hull), .34, true); add(b.edgeGeometry(), skin(M.edge), .34, true);
+    const skin = (s: THREE.ShaderMaterial) => keep(new THREE.ShaderMaterial({ uniforms: U, vertexShader: s.vertexShader, fragmentShader: s.fragmentShader, defines: { ...s.defines }, side: s.side })), add = (g: THREE.BufferGeometry, m: THREE.Material, order: number, close: boolean) => { const x = trim(new THREE.Mesh(keep(g), m), g === shape); x.frustumCulled = false; x.matrixAutoUpdate = false; x.renderOrder = order; this.group.add(x); if (close) this.near.push(x); return x; };
+    const shape = group(MeshBatch.geometry(b.fill), ranges.map(r => r[0])); add(shape, skin(M.fill), .34, false); add(group(MeshBatch.geometry(b.hull), [], true), skin(M.hull), .34, true); add(b.edgeGeometry(), skin(M.edge), .34, true);
     const beamU: Beam = { uOn: { value: 0 }, uNight: { value: 0 }, uReach: { value: 5.6 } }; this.beam = add(new THREE.PlaneGeometry(4.4, 8).rotateX(-Math.PI / 2).translate(0, 0, 2.6), keep(new THREE.ShaderMaterial({ uniforms: beamU, vertexShader: BEAM_VERT, fragmentShader: BEAM_FRAG, transparent: true, depthWrite: false })), 2, false); this.beam.visible = false;
     house.group.add(this.group); this.bikes = BIKES.map((design, i) => new Bike(house, { design, index: i + 1, home: { ...STALLS[i], yaw: Math.PI / 2 }, bones, base: i * PARTS, shape, range: ranges[i], beam: this.beam, beamU, lit: this.lit }));
   }

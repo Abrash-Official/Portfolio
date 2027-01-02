@@ -19,8 +19,8 @@ export class RaceDay {
   readonly race: Race; /** the straight one */ readonly drag: DragRun; private me: Racer | null = null; private readonly tape = new Recorder(); private since = -1; private best: Playback | null = null; private readonly where = { at: 0, side: 0, i: 0 }; private readonly ghostState: VehicleState = { kind: 'bike', x: 0, z: 0, yaw: 0, v: 0, steer: 0, roll: 0 }; private shown = ''; private wrong = 0; private said = false;
   /** The ghost where it is now, or null. */ ghost: VehicleState | null = null;
 
-  constructor(private readonly hud: HudController, sound: SoundManager, private readonly signal: (red: number, green: boolean) => void, tree: (red: number, green: boolean) => void, done: (what: 'lap' | 'finish') => void) {
-    this.drag = new DragRun(hud, sound, tree); this.race = new Race({
+  constructor(private readonly hud: HudController, sound: SoundManager, private readonly signal: (red: number, green: boolean) => void, tree: (red: number, green: boolean) => void, done: (what: 'lap' | 'finish' | 'drag') => void) {
+    this.drag = new DragRun(hud, sound, tree, () => done('drag')); this.race = new Race({
       light: () => sound.blip(440, .22, .09), go: () => { sound.blip(880, .6, .10); hud.call('Go!', 1.1); }, cut: () => hud.call('Off the track, this lap does not count', 2),
       lap: (r, t, record) => { done('lap'); const old = this.load(r.kind); if (record && this.tape.length > 10) { if (old) hud.call(`New best lap ${clockText(t)}`, 2.4); else hud.call(`First lap ${clockText(t)}`, 2.4); this.save(r.kind, { t, data: this.tape.take() }); sound.chime(); } else hud.call(`${clockText(t)}  (+${(t - r.best).toFixed(2)})`, 2); },
       finish: (_r, _place, t) => { done('finish'); hud.toast(`${LAPS} laps in ${clockText(t)}`, icon.flag, 'Finished'); },

@@ -6,8 +6,8 @@ An interactive, hand-painted 3D house built with Vite, TypeScript and Three.js. 
 
 | View | What it is | Direct link |
 |---|---|---|
-| 3D | The open dollhouse, seen from above | `/` |
-| TPP | Third-person view: the camera follows the character, with ceilings and a roof on the house | `/#tpp` |
+| TPP | Third-person view, where a visit starts: the camera follows the character, with ceilings and a roof on the house | `/` |
+| 3D | The open dollhouse, seen from above | `/#3d` |
 | FPP | First-person view: through his own eyes, on foot, on the motorbike and at the wheel | `/#fpp` |
 | 2D | A plain page with the same content. It does not download the 3D code | `/#classic` |
 
@@ -128,11 +128,28 @@ Five cats live here: Tux, Ginger, Smokey, Patches and Mocha, each with its own c
 
 While they follow you they come along through doors and room buttons and sit next to you on the sofa, and one rides on the back of the motorbike. A cat in your arms goes where you go; before you sit down, drive or swim you put it down.
 
+### Achievements
+
+There are 32, and each one lights a golden trophy on the four steps in the Achievement Gallery. Walk up to them, or sit on the bench there, for the list with a hint for each. They are kept in the browser, and the same list has a button to start again.
+
+- **In the house:** Welcome Home, Couch Potato, Channel Surfer, Open Sesame, Code Inspector, Arcade Regular, Lights Out, Musical Chairs, Vinyl Lover
+- **Getting about:** Grand Tour, Spring Heels
+- **Cats:** Cat Person, Armful of Cat, Cat Parade
+- **Beach and sea:** Shark Spotter, Into the Blue, Shark Bait, Island Time, Do Not Disturb, Night Owl
+- **Cars and motorbikes:** Full Throttle, Behind the Wheel, Shotgun, Make Some Noise, Eyes on the Road, Two Wheels Good, The Collector
+- **Track and strip:** Need for Speed, Clean Lap, Chequered Flag, Straight Shooter, The 300 Club
+
 ### Materials, plants and motion blur
 
 Plaster, planks, bark, tiles, stone, cloth, leather, brushed metal, car paint and the rest are physically based textures (relief, roughness, metal and lacquer) under the painted light. There are no image files for them: the graphics card draws all 22 once while the page loads. Trees, bushes, ferns, flowers, ivy, toadstools and rocks are grown in code, each one different.
 
-Motion blur shows when something is fast: driving, riding and, a little, running. The road streaks past and the wheels blur round their axles, while the car or bike stays sharp. The *FPS* button at the top shows live how many frames a second really reach the screen. The *Motion blur* button (in the menu on small screens) turns it off. It is off in Low quality, and off to begin with for visitors whose system asks for less motion.
+Motion blur shows when something is fast: driving, riding and, a little, running. The road streaks past and the wheels blur round their axles, while the car or bike stays sharp. The *FPS* button at the top shows live how many frames a second really reach the screen. The *Motion blur* button (in the menu on small screens) turns it off. It works in High and Low quality, a little lighter in Low, and is off to begin with for visitors whose system asks for less motion.
+
+### Speed
+
+There is no limit on frames per second other than the screen's own. To keep the number up, only what can be seen is drawn: the triangles of the house, the track, the cars and the motorbikes are sorted into small groups that lie close together, and each frame only the groups inside the picture go to the graphics card, still in one call per mesh. Cars and motorbikes are drawn nearest first, so what they hide is never painted. If a device still falls below about 42 frames per second, the picture gets a little less sharp, and then the quality goes to Low. A quality you choose yourself is left alone.
+
+Laptops with two graphics chips often give the browser the slower one. In Windows, *Settings, System, Display, Graphics* lets you set your browser to *High performance*; restart the browser after that.
 
 ### Phones and tablets
 
@@ -176,6 +193,9 @@ src/world/cockpit.ts        dashboards, seats and steering wheels
 src/world/Mirrors.ts        what the mirrors show in first person
 src/systems/horns.ts        the horn of every car and motorbike
 src/world/carKit.ts         what car bodies are made with
+src/world/Clusters.ts       leaves out what the camera cannot see
+src/world/order.ts          puts triangles in the order that is quickest to draw
+src/world/shaders.ts        how walls, floors, sky and sea are painted
 src/world/letters.ts        the lettering on cars and bikes
 src/race/DragRun.ts         a timed run down the speed strip
 src/race/                   how cars drive, laps and races, recorded laps, vehicle states for multiplayer

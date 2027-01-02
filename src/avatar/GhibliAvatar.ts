@@ -276,7 +276,8 @@ export class GhibliAvatar {
   }
 
   /** Up he goes. Pressed a moment too early, it is remembered until he lands. */
-  jump(): void { const S = this.state; if (this.busySitting || this.ride || S.deep > .85 || S.sip >= 0) return; if (this.airborne) S.again = .14; else S.crouch = .055; }
+  /** Tells whether this starts a new jump. */
+  jump(): boolean { const S = this.state; if (this.busySitting || this.ride || S.deep > .85 || S.sip >= 0) return false; if (this.airborne) { S.again = .14; return false; } const fresh = !S.crouch; S.crouch = .055; return fresh; }
   private grounded(): void { const S = this.state, p = this.root.position; S.vy = S.air = S.bend = S.bendT = S.crouch = S.again = 0; S.y = S.ground = this.terrain?.(p.x, p.z) ?? 0; }
   /** His shadow lies on the floor, `y` above his feet, tipped with the slope. */
   private lay(y: number): void { const p = this.root.position, f = this.terrain, d = .3, r = this.shade.rotation; this.shade.position.y = y / SCALE; if (!f) return; r.set(Math.atan((f(p.x, p.z + d) - f(p.x, p.z - d)) / (2 * d)) * -1, 0, Math.atan((f(p.x + d, p.z) - f(p.x - d, p.z)) / (2 * d))); }

@@ -10,7 +10,7 @@ import { HudController } from './ui/HudController';
 const root = document.getElementById('app')!, loader = document.getElementById('loader')!, bar = loader.querySelector<HTMLElement>('[role="progressbar"]')!, fill = bar.firstElementChild as HTMLElement, skip = loader.querySelector<HTMLAnchorElement>('a')!;
 const mobile = matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 const themeMeta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
-let mode = store.get<Mode>('mode', 'day'), app: App | null = null, starting: Promise<void> | null = null, view: Exclude<ViewName, 'classic'> = location.hash === '#tpp' ? 'tpp' : location.hash === '#fpp' ? 'fpp' : 'house';
+let mode = store.get<Mode>('mode', 'day'), app: App | null = null, starting: Promise<void> | null = null, view: Exclude<ViewName, 'classic'> = location.hash === '#3d' ? 'house' : location.hash === '#fpp' ? 'fpp' : 'tpp';
 
 const sound = new SoundManager();
 const feats = new Achievements((id, index) => { hud.achieved(id); sound.chime(); app?.celebrate(index); });
@@ -25,7 +25,7 @@ const setHash = (h: string): void => { if (location.hash !== h) history.replaceS
 /** Moves between the open 3D house, the third-person view and the 2D page. The address follows, so each view can be linked to. */
 function go(v: ViewName): void {
   if (v === 'classic') { hud.close(); classic.show(); hud.el.inert = true; app?.setPaused('classic', true); setHash('#classic'); return; }
-  const fromPage = classic.open; view = v; classic.hide(); hud.el.inert = false; setHash(v === 'house' ? '' : '#' + v); if (!app) { hud.setView(v); void startHouse(); return; } app.setView(v, fromPage); if (fromPage) app.setPaused('classic', false);
+  const fromPage = classic.open; view = v; classic.hide(); hud.el.inert = false; setHash(v === 'tpp' ? '' : v === 'house' ? '#3d' : '#' + v); if (!app) { hud.setView(v); void startHouse(); return; } app.setView(v, fromPage); if (fromPage) app.setPaused('classic', false);
 }
 
 const progress = (f: number): void => { const p = Math.round(Math.min(1, f) * 100); fill.style.transform = `scaleX(${Math.max(.04, f)})`; bar.setAttribute('aria-valuenow', String(p)); };
@@ -41,6 +41,6 @@ function startHouse(): Promise<void> {
 }
 
 setMode(mode); hud.setMuted(sound.muted); skip.addEventListener('click', e => { e.preventDefault(); go('classic'); });
-window.addEventListener('hashchange', () => { const h = location.hash; if (h === '#classic') go('classic'); else if (h === '#tpp') go('tpp'); else if (h === '#fpp') go('fpp'); else if (!h) go('house'); });
+window.addEventListener('hashchange', () => { const h = location.hash; if (h === '#classic') go('classic'); else if (h === '#3d') go('house'); else if (h === '#fpp') go('fpp'); else if (!h || h === '#tpp') go('tpp'); });
 window.addEventListener('pagehide', e => { if (!e.persisted) { app?.dispose(); sound.dispose(); } });
 if (location.hash === '#classic') { loader.hidden = true; go('classic'); } else void startHouse();

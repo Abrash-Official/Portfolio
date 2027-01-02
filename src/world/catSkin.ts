@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { order } from './order';
 import { hex } from './MeshBatch';
 import type { RGB } from './MeshBatch';
 import { fbm } from './procedural';
@@ -210,7 +211,7 @@ export class CatSlot {
 }
 const WIDE = 89, /** most shells on one cat */ DEEP = 18;
 /** From here on a lighter version of the mesh looks the same: metres, and the size of the cells whose points become one. */
-const FAR: [at: number, cell: number][] = [[2.6, .0125], [6.5, .021]];
+const FAR: [at: number, cell: number][] = [[1.25, .0125], [3.4, .021]];
 /** The same skin with fewer corners: all points in one cell that face the same way become one of them. Only the list of triangles is new. */
 function thin(pos: ArrayLike<number>, nor: ArrayLike<number>, info: ArrayLike<number>, idx: ArrayLike<number>, cell: number, all: boolean): number[] {
   const n = pos.length / 3, to = new Int32Array(n), lead = new Map<number, { i: number; off: number }>(), key = new Float64Array(n);
@@ -230,7 +231,7 @@ export class CatCoats {
     this.data = new Float32Array(WIDE * looks.length * 4); this.rig = new THREE.DataTexture(this.data, WIDE, looks.length, THREE.RGBAFormat, THREE.FloatType); looks.forEach((l, i) => { const o = i * WIDE * 4; [l.eyes[0], l.eyes[1], l.nose].forEach((c, k) => this.data.set(hex(c), o + (86 + k) * 4)); });
     const all = new Uint8Array(256 * rows * looks.length * 4); paint.forEach((p, i) => all.set(p, 256 * rows * 4 * i)); this.coats = new THREE.DataTexture(all, 256, rows * looks.length); this.coats.needsUpdate = true;
     const lists = [Array.from(idx), ...FAR.map(([, c], i) => thin(pos, nor, info, idx, c, i > 0))], furs = [idx.slice(0, furry), ...FAR.map(([, c]) => thin(pos, nor, info, idx.slice(0, furry), c, true))];
-    const body = (list: number[][], most: number): void => { const at = new THREE.InstancedBufferAttribute(new Float32Array(most * 2), 2).setUsage(THREE.DynamicDrawUsage); this.bodies.push({ at, lods: list.map(l => { const g = new THREE.InstancedBufferGeometry(); for (const [k, a] of Object.entries(geo.attributes)) g.setAttribute(k, a); g.setIndex(n > 65535 ? new THREE.BufferAttribute(new Uint32Array(l), 1) : new THREE.BufferAttribute(new Uint16Array(l), 1)); g.setAttribute('aAt', at); g.instanceCount = 0; return g; }) }); };
+    const body = (list: number[][], most: number): void => { const at = new THREE.InstancedBufferAttribute(new Float32Array(most * 2), 2).setUsage(THREE.DynamicDrawUsage); this.bodies.push({ at, lods: list.map(order).map(l => { const g = new THREE.InstancedBufferGeometry(); for (const [k, a] of Object.entries(geo.attributes)) g.setAttribute(k, a); g.setIndex(n > 65535 ? new THREE.BufferAttribute(l, 1) : new THREE.BufferAttribute(new Uint16Array(l), 1)); g.setAttribute('aAt', at); g.instanceCount = 0; return g; }) }); };
     body(lists, looks.length); body(furs, looks.length * DEEP); body(furs, looks.length * DEEP);
     const make = (k: number, d: Record<string, string>, order: number, side: THREE.Side) => { const m = new THREE.Mesh(this.bodies[k].lods[0], new THREE.ShaderMaterial({ uniforms: { ...light, uRig: { value: this.rig }, uFur: { value: this.coats }, uRows: { value: rows }, uCell: this.cells[k] }, vertexShader: VERT, fragmentShader: FRAG, defines: { ...defines, ...d }, side })); m.frustumCulled = false; m.matrixAutoUpdate = false; m.renderOrder = order; return m; };
     this.skin = make(0, {}, .3, THREE.DoubleSide); this.fur = [make(1, { FUR: '' }, .31, THREE.FrontSide), make(2, { FUR: '' }, .31, THREE.FrontSide)];

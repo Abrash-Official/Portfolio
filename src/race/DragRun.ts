@@ -15,7 +15,7 @@ const KEY = 'drag-km-', LIGHT = .6, MODEL = 2, kmh = (v: number): number => Math
 export class DragRun {
   phase: 'free' | 'lights' | 'run' | 'done' = 'free'; private kind: string | null = null; private clock = 0; private wait = 0; private time = 0; private top = 0; private last = 0; private best: Record | null = null; private film: Playback | null = null; private readonly tape = new Recorder(); private red = -1; private shownGreen = false; private said = false; /** the lane he started in: -1 or 1 */ private lane = -1;
   private readonly ghost: VehicleState = { kind: 'bike', x: 0, z: 0, yaw: 0, v: 0, steer: 0, roll: 0 };
-  constructor(private readonly hud: HudController, private readonly sound: SoundManager, private readonly tree: (red: number, green: boolean) => void) {}
+  constructor(private readonly hud: HudController, private readonly sound: SoundManager, private readonly tree: (red: number, green: boolean) => void, private readonly done: () => void) {}
 
   get here(): boolean { return this.kind !== null; }
   get held(): boolean { return this.phase === 'lights'; }
@@ -39,7 +39,7 @@ export class DragRun {
     const g = running && this.film ? this.film.at(this.time, this.ghost) : null; if (g && (g.z - STRIP.z) * this.lane > 0) { g.z = 2 * STRIP.z - g.z; g.yaw = 2 * STRIP.yaw - g.yaw; g.steer *= -1; g.roll *= -1; } return g;   // in the other lane, beside him and not inside him
   }
   private finish(s: VehicleState): void {
-    const over = Math.abs(s.v) > 1 ? (STRIP.to - s.x) / Math.abs(s.v) : 0, t = this.time = Math.max(.01, this.clock - over), old = this.best, v = kmh(this.top); this.last = t; this.phase = 'done'; this.show(0, false);
+    const over = Math.abs(s.v) > 1 ? (STRIP.to - s.x) / Math.abs(s.v) : 0, t = this.time = Math.max(.01, this.clock - over), old = this.best, v = kmh(this.top); this.last = t; this.phase = 'done'; this.done(); this.show(0, false);
     if (!old || t < old.t) { const r: Record = this.best = { t, v, data: this.tape.take() }; store.set(KEY + s.kind, r); this.film = replay(s.kind, r.data); this.hud.call(old ? `New best ${clockText(t)}` : clockText(t), 2.4); this.sound.chime(); } else this.hud.call(`${clockText(t)}  (+${(t - old.t).toFixed(2)})`, 2.4);
     this.hud.toast(`${t.toFixed(2)} s at ${v} km/h. Brake!`, icon.strip, 'Finished');
   }

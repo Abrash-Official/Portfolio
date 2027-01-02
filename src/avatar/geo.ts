@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { order } from '../world/order';
 
 /** Small maths and surface-building helpers shared by the avatar's geometry (ported from reference/character.html). */
 export type Vec3 = THREE.Vector3;
@@ -151,6 +152,8 @@ export function merge(list: THREE.BufferGeometry[], defaults?: Record<string, nu
   out.setIndex(joinIndex(list, offsets(list))); return out;
 }
 
+/** The same triangles, in an order that is quicker to draw. */
+export const quick = <T extends THREE.BufferGeometry>(g: T): T => { const a = g.index?.array; if (a) a.set(order(a)); return g; };
 export interface Piece { geo: THREE.BufferGeometry; line?: boolean; cast?: boolean }
 export interface Bucket { fill: THREE.BufferGeometry; line: THREE.BufferGeometry; shadow: THREE.BufferGeometry }
 /** One set of vertex buffers with three index lists: what is filled, what is inked, what casts a shadow. */
@@ -159,7 +162,7 @@ export function bucket(pieces: Piece[], defaults: Record<string, number[]>): Buc
   const sub = (want: (p: Piece) => boolean): THREE.BufferGeometry => {
     const pick = pieces.map((_, i) => i).filter(i => want(pieces[i])), g = new THREE.BufferGeometry();
     for (const k in fill.attributes) g.setAttribute(k, fill.attributes[k]);
-    g.setIndex(joinIndex(pick.map(i => geos[i]), pick.map(i => at[i]))); return g;
+    g.setIndex(joinIndex(pick.map(i => geos[i]), pick.map(i => at[i]))); return quick(g);
   };
-  return { fill, line: sub(p => p.line !== false), shadow: sub(p => p.cast !== false) };
+  return { fill: quick(fill), line: sub(p => p.line !== false), shadow: sub(p => p.cast !== false) };
 }

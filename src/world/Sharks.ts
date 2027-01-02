@@ -5,7 +5,7 @@ import { atStrip } from './circuit';
 import { SharkPod } from './sharkBody';
 import { attack, CATCH, CRASH, held } from './attack';
 import type { Hold } from './attack';
-import { DROP_FRAG, DROP_VERT, WAKE_FRAG, WAKE_VERT } from './shaders';
+import { DROP_FRAG, DROP_VERT, WAKE_FRAG, WAKE_VERT, noiseTable } from './shaders';
 
 interface Swimmer { x: number; z: number; yaw: number; v: number; way: number; /** how far out it keeps, on the scale of coastAt */ out: number; deep: number; dive: number; next: number; leap: number; wake: number; ring: number }
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (x: number, a: number, b: number): number => Math.max(a, Math.min(b, x)), between = (a: number, b: number): number => a + Math.random() * (b - a);
@@ -24,7 +24,7 @@ export class Sharks {
     this.all = Array.from({ length: COUNT }, (_, i) => { const a = [.55, 3.5, 2.9, 4.2, 5.4][i], out = [1.49, 1.53, 1.62, 1.57, 1.72][i], [x, z] = this.on(a, out), way = i % 2 ? 1 : -1; this.slope(x, z); this.pod.poses[i].size = [1.12, .92, 1.25, 1.0, 1.3][i]; return { x, z, yaw: Math.atan2(-this.g.z * way, this.g.x * way), v: 1.5, way, out, deep: .40, dive: 0, next: between(5, 16) + i * 4, leap: -1, wake: 1, ring: 9 }; });
     const list = () => new THREE.InstancedBufferAttribute(new Float32Array((COUNT + 1) * 4), 4).setUsage(THREE.DynamicDrawUsage), wake = new THREE.InstancedBufferGeometry(); wake.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, 0, -1, 1, 0, -1, -1, 0, 1, 1, 0, 1]), 3)); wake.setIndex([0, 2, 1, 1, 2, 3]); wake.setAttribute('iAt', this.wakeAt = list()); wake.setAttribute('iK', this.wakeK = list()); wake.instanceCount = COUNT + 1;   // the last one is the swimmer's own
     const seeds = new Float32Array(DROPS * 4), zero = new Float32Array(DROPS * 3); for (let i = 0; i < seeds.length; i++) seeds[i] = Math.random(); const drop = new THREE.BufferGeometry(); drop.setAttribute('position', new THREE.BufferAttribute(zero, 3)); drop.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 4)); this.dropU.uNight = U.uNight;
-    const mw = new THREE.ShaderMaterial({ uniforms: { uTime: U.uTime, uNight: U.uNight }, vertexShader: WAKE_VERT, fragmentShader: WAKE_FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide }), md = new THREE.ShaderMaterial({ uniforms: this.dropU, vertexShader: DROP_VERT, fragmentShader: DROP_FRAG, transparent: true, depthWrite: false }), m = new THREE.Mesh(wake, mw); this.drops = new THREE.Points(drop, md); this.own.push(wake, drop, mw, md); m.renderOrder = -.4; this.drops.renderOrder = -.3; this.drops.visible = false; for (const o of [m, this.drops]) { o.frustumCulled = false; this.group.add(o); }
+    const mw = new THREE.ShaderMaterial({ uniforms: { uLattice: noiseTable(), uTime: U.uTime, uNight: U.uNight }, vertexShader: WAKE_VERT, fragmentShader: WAKE_FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide }), md = new THREE.ShaderMaterial({ uniforms: this.dropU, vertexShader: DROP_VERT, fragmentShader: DROP_FRAG, transparent: true, depthWrite: false }), m = new THREE.Mesh(wake, mw); this.drops = new THREE.Points(drop, md); this.own.push(wake, drop, mw, md); m.renderOrder = -.4; this.drops.renderOrder = -.3; this.drops.visible = false; for (const o of [m, this.drops]) { o.frustumCulled = false; this.group.add(o); }
     this.update(.016, 0, 0, false);
   }
   /** A point round the island in direction a, this far out. */

@@ -32,6 +32,8 @@ export class MotionBlur {
     const mat4 = () => ({ value: new THREE.Matrix4() }); this.mat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: FRAG, uniforms: { tScene: { value: null }, tDepth: { value: null }, uInv: mat4(), uWas: mat4(), uNow: mat4(), uBox: { value: [new THREE.Matrix4(), new THREE.Matrix4()] }, uSize: { value: new THREE.Vector2() }, uShutter: { value: 1 }, uMost: { value: .05 }, uSpin: { value: 0 }, uWide: { value: .2 }, uWheel: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }, uAxle: { value: [new THREE.Vector3(1, 0, 0), new THREE.Vector3(1, 0, 0)] }, uTaps: { value: 10 } } });
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mat); this.quad.frustumCulled = false; this.scene.add(this.quad); r.compile(this.scene, this.cam);
   }
+  /** How many looks along the way each point takes: fewer are quicker, and a little grainier. */
+  set taps(n: number) { this.mat.uniforms.uTaps.value = n; }
   /** The texture the picture goes into, as large as the screen. */
   private sheet(): THREE.WebGLRenderTarget {
     const U = this.mat.uniforms, s = this.r.getDrawingBufferSize(this.size); let t = this.target;

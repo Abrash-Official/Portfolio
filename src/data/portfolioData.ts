@@ -82,7 +82,8 @@ export const milestones = [
 ];
 
 export type AchievementId = 'welcome' | 'couch' | 'channel' | 'sesame' | 'code' | 'arcade' | 'rider' | 'cat' | 'lights' | 'seats' | 'music' | 'sharks'
-  | 'driver' | 'passenger' | 'horns' | 'speed' | 'lap' | 'finish' | 'bikes' | 'collector' | 'swim' | 'bait' | 'coconut' | 'hammock';
+  | 'driver' | 'passenger' | 'horns' | 'speed' | 'lap' | 'finish' | 'bikes' | 'collector' | 'swim' | 'bait' | 'coconut' | 'hammock'
+  | 'tour' | 'jumps' | 'armful' | 'parade' | 'eyes' | 'drag' | 'fast' | 'night';
 export const achievements: { id: AchievementId; title: string; hint: string }[] = [
   { id: 'welcome', title: 'Welcome Home', hint: 'Take a walk around the house' },
   { id: 'couch', title: 'Couch Potato', hint: 'Sit on the living room sofa' },
@@ -108,6 +109,14 @@ export const achievements: { id: AchievementId; title: string; hint: string }[] 
   { id: 'bait', title: 'Shark Bait', hint: 'Swim out too far and meet the sharks' },
   { id: 'coconut', title: 'Island Time', hint: 'Drink a coconut at the beach bar' },
   { id: 'hammock', title: 'Do Not Disturb', hint: 'Lie down in the hammock on the beach' },
+  { id: 'tour', title: 'Grand Tour', hint: 'See all five rooms, the beach, the race track and the speed strip' },
+  { id: 'jumps', title: 'Spring Heels', hint: 'Jump 25 times' },
+  { id: 'armful', title: 'Armful of Cat', hint: 'Pick up each of the five cats once' },
+  { id: 'parade', title: 'Cat Parade', hint: 'Call the cats and walk 40 metres with them' },
+  { id: 'eyes', title: 'Eyes on the Road', hint: 'Drive or ride 300 metres in first person' },
+  { id: 'drag', title: 'Straight Shooter', hint: 'Finish a timed run down the speed strip' },
+  { id: 'fast', title: 'The 300 Club', hint: 'Reach 300 km/h on the speed strip' },
+  { id: 'night', title: 'Night Owl', hint: 'Light the campfire on the beach at night' },
 ];
 
 /** What the living-room TV cycles through. */

@@ -1,3 +1,4 @@
+import { group, trim } from './Clusters';
 import * as THREE from 'three';
 import { MeshBatch } from './MeshBatch';
 import type { Collider } from './CollisionSystem';
@@ -38,7 +39,7 @@ export class Cars {
       return { model, i, ...home, v: 0, u: 0, w: 0, steer: 0, y: 0, pitch: 0, roll: 0, dive: 0, spin: 0, grip: wheelAt(model), chairs, pit, base: s.front.z - s.rear.z, half, boxes, item, other, home };
     });
     const own = { ...U, uBones: { value: this.bones } }, skin = (s: THREE.ShaderMaterial, uniforms: Record<string, THREE.IUniform>) => keep(new THREE.ShaderMaterial({ uniforms, vertexShader: s.vertexShader, fragmentShader: s.fragmentShader, defines: { ...s.defines }, side: s.side })), glass = keep(new THREE.ShaderMaterial({ uniforms: own, vertexShader: CARGLASS_VERT, fragmentShader: CARGLASS_FRAG, transparent: true, depthWrite: false }));
-    const add = (g: THREE.BufferGeometry, m: THREE.Material, order: number, close: boolean) => { const x = new THREE.Mesh(g, m); x.frustumCulled = false; x.matrixAutoUpdate = false; x.renderOrder = order; this.group.add(x); if (close) this.near.push(x); return x; }; this.fill = keep(MeshBatch.geometry(b.fill)); this.hull = keep(MeshBatch.geometry(b.hull));
+    const add = (g: THREE.BufferGeometry, m: THREE.Material, order: number, close: boolean) => { const x = trim(new THREE.Mesh(g, m), g === this.fill); x.frustumCulled = false; x.matrixAutoUpdate = false; x.renderOrder = order; this.group.add(x); if (close) this.near.push(x); return x; }; this.fill = keep(group(MeshBatch.geometry(b.fill), [...this.parts.map(p => p[0]), ...this.all.flatMap(c => c.pit.behind.flatMap(l => l.flatMap(([at, n]) => [at, at + n])))])); this.hull = keep(group(MeshBatch.geometry(b.hull), this.hulls.map(p => p[0]), true));
     add(this.fill, skin(M.fill, own), .36, false); add(this.hull, skin(M.hull, own), .36, true); add(keep(b.edgeGeometry()), skin(M.edge, own), .36, true); add(keep(MeshBatch.geometry(b.glass)), glass, 3.2, true);
     // shadows on the ground, and one patch of headlight
     const g = keep(new THREE.InstancedBufferGeometry()), list = () => new THREE.InstancedBufferAttribute(new Float32Array((CARS.length + bikes.length + 1) * 4), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, 0, -1, 1, 0, -1, -1, 0, 1, 1, 0, 1]), 3)); g.setIndex([0, 2, 1, 1, 2, 3]); g.setAttribute('iAt', this.shadeAt = list()); g.setAttribute('iK', this.shadeK = list()); g.instanceCount = CARS.length + bikes.length + 1; this.shade = add(g, keep(new THREE.ShaderMaterial({ uniforms: { uNight: U.uNight }, vertexShader: CARSHADE_VERT, fragmentShader: CARSHADE_FRAG, transparent: true, depthWrite: false })), 1.9, false); house.group.add(this.shade);

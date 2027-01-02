@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { MeshBatch, FX, hex } from './MeshBatch';
 import type { CollisionSystem } from './CollisionSystem';
-import { DOME_FRAG, GRASS_FRAG, GRASS_VERT, MOTE_FRAG, MOTE_VERT, SKY_FRAG, SKY_VERT, WATER_FRAG, WATER_VERT } from './shaders';
+import { DOME_FRAG, GRASS_FRAG, GRASS_VERT, MOTE_FRAG, MOTE_VERT, SKY_FRAG, SKY_VERT, WATER_FRAG, WATER_VERT, noiseTable } from './shaders';
 import { Sharks } from './Sharks';
 import { ShoreLife } from './ShoreLife';
 import { onDeck, SPEEDWAY } from './circuit';
@@ -62,7 +62,7 @@ export class Environment {
     this.grass = new THREE.Mesh(g, this.keep(new THREE.ShaderMaterial({ uniforms: U, vertexShader: GRASS_VERT, fragmentShader: GRASS_FRAG, side: THREE.DoubleSide }))); this.add(this.grass, 1);
 
     const sea = this.keep(new THREE.CircleGeometry(640, 96)); sea.rotateX(-Math.PI / 2);
-    this.water = new THREE.Mesh(sea, this.keep(new THREE.ShaderMaterial({ uniforms: { uTime: U.uTime, uNight: U.uNight, uPx: U.uPx, uKey: U.uKey, uKeyCol: U.uKeyCol, uHaze: U.uHaze, uIsland: { value: new THREE.Vector4(COAST.cx, COAST.cz, COAST.rx, COAST.rz) }, uFar: { value: new THREE.Vector4(SPEEDWAY.cx, SPEEDWAY.cz, SPEEDWAY.rx, SPEEDWAY.rz) }, uEdge: this.edge }, vertexShader: WATER_VERT, fragmentShader: WATER_FRAG, transparent: true, depthWrite: false })));
+    this.water = new THREE.Mesh(sea, this.keep(new THREE.ShaderMaterial({ uniforms: { uLattice: noiseTable(), uTime: U.uTime, uNight: U.uNight, uPx: U.uPx, uKey: U.uKey, uKeyCol: U.uKeyCol, uHaze: U.uHaze, uIsland: { value: new THREE.Vector4(COAST.cx, COAST.cz, COAST.rx, COAST.rz) }, uFar: { value: new THREE.Vector4(SPEEDWAY.cx, SPEEDWAY.cz, SPEEDWAY.rx, SPEEDWAY.rz) }, uEdge: this.edge }, vertexShader: WATER_VERT, fragmentShader: WATER_FRAG, transparent: true, depthWrite: false })));
     this.water.position.set(COAST.cx, WATER_Y, COAST.cz); this.add(this.water, -1); this.sharks = new Sharks(U, WATER_Y); this.life = new ShoreLife({ uKey: U.uKey, uKeyCol: U.uKeyCol, uShadeCol: U.uShadeCol, uHaze: U.uHaze, uNight: U.uNight, uInk: U.uInk, uUnitPx: U.uUnitPx, uInkPx: U.uInkPx, uSea: { value: WATER_Y } }, col); this.group.add(this.sharks.group, this.life.group);   // first of the see-through things, so glass and halos still draw over it
 
     const n = 150, mp = new Float32Array(n * 3), ms = new Float32Array(n * 4); for (let i = 0; i < n; i++) { const a = rnd() * 6.283, k = Math.sqrt(rnd()); mp[i * 3] = ISLAND.cx + Math.sin(a) * k * 20; mp[i * 3 + 1] = .5 + rnd() * 3.2; mp[i * 3 + 2] = ISLAND.cz + Math.cos(a) * k * 16; for (let j = 0; j < 4; j++) ms[i * 4 + j] = rnd(); }

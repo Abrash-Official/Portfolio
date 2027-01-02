@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { V, rgb, TAU, rad, clamp, mix, smooth, spow, run, curve, profile, power, ring, frontZ, inside, grid, tube, pen, spline, merge, fillAttr, bucket } from './geo';
+import { quick, V, rgb, TAU, rad, clamp, mix, smooth, spow, run, curve, profile, power, ring, frontZ, inside, grid, tube, pen, spline, merge, fillAttr, bucket } from './geo';
 import { HAND_MARK } from './grasp';
 import { unpackHand } from './handData';
 import type { Vec3, Fn1, Pts, Piece, Profile } from './geo';
@@ -598,7 +598,7 @@ export async function buildBody(onProgress: (f: number) => void) {
   const inkCol = colour(PAL.ink), asInk = (g: THREE.BufferGeometry) => fillAttr(fillAttr(g, 'aCol', inkCol), 'aPen', [1]);
   onProgress(1);
   return {
-    skull, neck, ears: merge(earGeo), eyes, hair, jaw, headPaint: merge(headPaint), chest, chestInk,
+    skull: quick(skull), neck, ears: merge(earGeo), eyes, hair, jaw, headPaint: merge(headPaint), chest, chestInk,
     pants: bucket(pantsParts, { ...base3, ...limb, aCrease: [-4] }), pantsInk: asInk(merge(legLines, { ...base3, ...limb })),
     shoes: bucket(shoesParts, { ...base3, ...limb, aMat: [0] }), laces: both(laces), shoeInk: asInk(both(shoeInk)),
     bodyMats, earMats, shoeMats, views, sculpt, mouthAt, mouthFrames, JOINT, TIP, PALM, hairC: HC.clone().sub(PIVOT), hairR: HR,
